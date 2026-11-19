@@ -1,0 +1,220 @@
+extends Node2D
+## Plain Pong: player (left) vs. simple AI (right), first to WIN_SCORE.
+## Everything is drawn with _draw() and moved by hand — no physics engine —
+## so the bounce rules are easy to read and tweak.
+
+const FIELD := Vector2(1152, 648)
+const PADDLE_SIZE := Vector2(16, 100)
+const PADDLE_MARGIN := 40.0        # gap between screen edge and paddle
+const BALL_SIZE := 14.0
+const PLAYER_SPEED := 520.0
+const AI_SPEED := 360.0            # slower than the player so the AI can be beaten
+const AI_AIM_ERROR := 45.0         # AI aims up to this many px off the ball
+const BALL_START_SPEED := 420.0
+const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
+const BALL_MAX_SPEED := 950.0
+const MAX_BOUNCE_ANGLE := 0.96     # radians (~55°) when hitting the paddle tip
+const WIN_SCORE := 5
+const SERVE_DELAY := 1.0
+
+const COLOR_BG := Color(0.05, 0.05, 0.07)
+const COLOR_FG := Color(0.92, 0.92, 0.92)
+
+enum State { SERVING, PLAYING, GAME_OVER }
+
+var state := State.SERVING
+var scores := [0, 0]               # [player, ai]
+var left_y := FIELD.y / 2.0        # paddle centres
+var right_y := FIELD.y / 2.0
+var ball_pos := FIELD / 2.0        # ball centre
+var ball_vel := Vector2.ZERO
+var serve_timer := SERVE_DELAY
+var serve_dir := 1                 # +1 = towards AI, -1 = towards player
+var ai_offset := 0.0
+
+var score_label: Label
+var message_label: Label
+
+
+func _ready() -> void:
+	randomize()
+	score_label = _make_label(64, Vector2(0, 24))
+	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60))
+	serve_dir = 1 if randf() < 0.5 else -1
+	_reset_ball()
+	_update_labels()
+
+
+func _make_label(font_size: int, pos: Vector2) -> Label:
+	var label := Label.new()
+	label.position = pos
+	label.size = Vector2(FIELD.x, font_size + 16)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", COLOR_FG)
+	add_child(label)
+	return label
+
+
+func _physics_process(delta: float) -> void:
+	_move_player(delta)
+	_move_ai(delta)
+
+	match state:
+		State.SERVING:
+			serve_timer -= delta
+			if serve_timer <= 0.0:
+				_launch_ball()
+		State.PLAYING:
+			_move_ball(delta)
+
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if state == State.GAME_OVER and event.is_action_pressed("ui_accept"):
+		_new_match()
+
+
+# --- Paddles ---------------------------------------------------------------
+
+func _move_player(delta: float) -> void:
+	var dir := 0.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		dir -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		dir += 1.0
+	left_y = _clamp_paddle(left_y + dir * PLAYER_SPEED * delta)
+
+
+func _move_ai(delta: float) -> void:
+	# Chase the ball only while it's heading our way; otherwise drift to centre.
+	var target := FIELD.y / 2.0
+	if state == State.PLAYING and ball_vel.x > 0.0:
+		target = ball_pos.y + ai_offset
+	var diff := target - right_y
+	if absf(diff) > 4.0:
+		right_y += signf(diff) * minf(AI_SPEED * delta, absf(diff))
+	right_y = _clamp_paddle(right_y)
+
+
+func _clamp_paddle(y: float) -> float:
+	var half := PADDLE_SIZE.y / 2.0
+	return clampf(y, half, FIELD.y - half)
+
+
+# --- Ball ------------------------------------------------------------------
+
+func _move_ball(delta: float) -> void:
+	var r := BALL_SIZE / 2.0
+	var prev := ball_pos
+	ball_pos += ball_vel * delta
+
+	# Top / bottom walls.
+	if ball_pos.y - r < 0.0:
+		ball_pos.y = r
+		ball_vel.y = absf(ball_vel.y)
+	elif ball_pos.y + r > FIELD.y:
+		ball_pos.y = FIELD.y - r
+		ball_vel.y = -absf(ball_vel.y)
+
+	# Paddles: check whether the ball's front edge crossed the paddle's face
+	# this frame (so a fast ball can't tunnel through).
+	var left_face := PADDLE_MARGIN + PADDLE_SIZE.x
+	var right_face := FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x
+	if ball_vel.x < 0.0 and prev.x - r >= left_face and ball_pos.x - r <= left_face \
+			and _overlaps_paddle(left_y):
+		ball_pos.x = left_face + r
+		_bounce(left_y, 1)
+		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+	elif ball_vel.x > 0.0 and prev.x + r <= right_face and ball_pos.x + r >= right_face \
+			and _overlaps_paddle(right_y):
+		ball_pos.x = right_face - r
+		_bounce(right_y, -1)
+
+	# Out of bounds -> point.
+	if ball_pos.x < -BALL_SIZE:
+		_score(1)
+	elif ball_pos.x > FIELD.x + BALL_SIZE:
+		_score(0)
+
+
+func _overlaps_paddle(paddle_y: float) -> bool:
+	return absf(ball_pos.y - paddle_y) <= PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
+
+
+## Where the ball hits the paddle sets the return angle: centre = straight,
+## tips = steep. Each hit also speeds the ball up a little.
+func _bounce(paddle_y: float, dir: int) -> void:
+	var reach := PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
+	var offset := clampf((ball_pos.y - paddle_y) / reach, -1.0, 1.0)
+	var angle := offset * MAX_BOUNCE_ANGLE
+	var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
+	ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
+
+
+func _reset_ball() -> void:
+	ball_pos = FIELD / 2.0
+	ball_vel = Vector2.ZERO
+	serve_timer = SERVE_DELAY
+	state = State.SERVING
+
+
+func _launch_ball() -> void:
+	var angle := randf_range(-0.45, 0.45)
+	ball_vel = Vector2(cos(angle) * serve_dir, sin(angle)) * BALL_START_SPEED
+	ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+	state = State.PLAYING
+
+
+# --- Scoring ---------------------------------------------------------------
+
+func _score(side: int) -> void:
+	scores[side] += 1
+	# Serve towards whoever just lost the point.
+	serve_dir = -1 if side == 1 else 1
+	if scores[side] >= WIN_SCORE:
+		state = State.GAME_OVER
+		ball_vel = Vector2.ZERO
+	else:
+		_reset_ball()
+	_update_labels()
+
+
+func _new_match() -> void:
+	scores = [0, 0]
+	left_y = FIELD.y / 2.0
+	right_y = FIELD.y / 2.0
+	_reset_ball()
+	_update_labels()
+
+
+func _update_labels() -> void:
+	score_label.text = "%d     %d" % [scores[0], scores[1]]
+	if state == State.GAME_OVER:
+		var winner := "YOU WIN!" if scores[0] > scores[1] else "CPU WINS"
+		message_label.text = "%s\nPress Enter or Space to play again" % winner
+	elif scores == [0, 0]:
+		message_label.text = "W/S or Up/Down to move — first to %d" % WIN_SCORE
+	else:
+		message_label.text = ""
+
+
+# --- Drawing ---------------------------------------------------------------
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, FIELD), COLOR_BG)
+
+	# Dashed centre line.
+	var y := 0.0
+	while y < FIELD.y:
+		draw_rect(Rect2(FIELD.x / 2.0 - 2.0, y, 4.0, 16.0), COLOR_FG * Color(1, 1, 1, 0.35))
+		y += 32.0
+
+	var half := PADDLE_SIZE / 2.0
+	draw_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_FG)
+	draw_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_FG)
+
+	if state != State.GAME_OVER:
+		var r := BALL_SIZE / 2.0
+		draw_rect(Rect2(ball_pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE)), COLOR_FG)
