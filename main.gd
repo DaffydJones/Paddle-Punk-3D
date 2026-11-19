@@ -13,7 +13,11 @@ const AI_AIM_ERROR := 45.0         # AI aims up to this many px off the ball
 const BALL_START_SPEED := 420.0
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
 const BALL_MAX_SPEED := 950.0
-const MAX_BOUNCE_ANGLE := 0.96     # radians (~55°) when hitting the paddle tip
+# Return angle = hit-spot tilt + paddle-movement tilt, capped at MAX_BOUNCE_ANGLE.
+# Movement is the main aiming control: move up while hitting -> ball goes up.
+const HIT_SPOT_ANGLE := 0.7        # radians (~40°) from hitting the paddle tip
+const MOVE_ANGLE := 0.6            # radians (~34°) from moving at full player speed
+const MAX_BOUNCE_ANGLE := 1.0      # radians (~57°) overall cap
 const WIN_SCORE := 5
 const SERVE_DELAY := 1.0
 
@@ -32,6 +36,8 @@ var state := State.SERVING
 var scores := [0, 0]               # [player, ai]
 var left_y := FIELD.y / 2.0        # paddle centres
 var right_y := FIELD.y / 2.0
+var left_vel := 0.0               # paddle speeds this frame (px/s, + = down)
+var right_vel := 0.0
 var ball_pos := FIELD / 2.0        # ball centre
 var ball_vel := Vector2.ZERO
 var serve_timer := SERVE_DELAY
@@ -102,7 +108,9 @@ func _move_player(delta: float) -> void:
 		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN):
 			dir += 1.0
 	dir = clampf(dir, -1.0, 1.0)
+	var old_y := left_y
 	left_y = _clamp_paddle(left_y + dir * PLAYER_SPEED * delta)
+	left_vel = (left_y - old_y) / delta   # 0 when pinned against a wall
 
 
 func _move_ai(delta: float) -> void:
@@ -110,10 +118,12 @@ func _move_ai(delta: float) -> void:
 	var target := FIELD.y / 2.0
 	if state == State.PLAYING and ball_vel.x > 0.0:
 		target = ball_pos.y + ai_offset
+	var old_y := right_y
 	var diff := target - right_y
 	if absf(diff) > 4.0:
 		right_y += signf(diff) * minf(AI_SPEED * delta, absf(diff))
 	right_y = _clamp_paddle(right_y)
+	right_vel = (right_y - old_y) / delta
 
 
 func _clamp_paddle(y: float) -> float:
@@ -143,12 +153,12 @@ func _move_ball(delta: float) -> void:
 	if ball_vel.x < 0.0 and prev.x - r >= left_face and ball_pos.x - r <= left_face \
 			and _overlaps_paddle(left_y):
 		ball_pos.x = left_face + r
-		_bounce(left_y, 1)
+		_bounce(left_y, left_vel, 1)
 		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
 	elif ball_vel.x > 0.0 and prev.x + r <= right_face and ball_pos.x + r >= right_face \
 			and _overlaps_paddle(right_y):
 		ball_pos.x = right_face - r
-		_bounce(right_y, -1)
+		_bounce(right_y, right_vel, -1)
 
 	# Out of bounds -> point.
 	if ball_pos.x < -BALL_SIZE:
@@ -161,12 +171,14 @@ func _overlaps_paddle(paddle_y: float) -> bool:
 	return absf(ball_pos.y - paddle_y) <= PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
 
 
-## Where the ball hits the paddle sets the return angle: centre = straight,
-## tips = steep. Each hit also speeds the ball up a little.
-func _bounce(paddle_y: float, dir: int) -> void:
+## Return angle: moving the paddle while hitting tilts the ball the same way,
+## and hitting off-centre adds more tilt (top half = up, bottom half = down).
+## Each hit also speeds the ball up a little.
+func _bounce(paddle_y: float, paddle_vel: float, dir: int) -> void:
 	var reach := PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
 	var offset := clampf((ball_pos.y - paddle_y) / reach, -1.0, 1.0)
-	var angle := offset * MAX_BOUNCE_ANGLE
+	var motion := clampf(paddle_vel / PLAYER_SPEED, -1.0, 1.0)
+	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
 	var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
 	ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
 
