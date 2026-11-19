@@ -1,7 +1,7 @@
 extends Node2D
-## Paddle Punk, milestone 2: player (left) vs. simple AI (right), first to WIN_SCORE.
+## Paddle Punk: player (left) vs. simple AI (right), first to WIN_SCORE.
 ## Everything is drawn with _draw() and moved by hand — no physics engine —
-## so the bounce rules are easy to read and tweak.
+## so the bounce rules are easy to read and tweak. Sounds live in sfx.gd.
 
 const FIELD := Vector2(1152, 648)
 const PADDLE_SIZE := Vector2(16, 100)
@@ -38,6 +38,30 @@ const COLOR_PLAYER := Color(0.2, 0.95, 1.0)     # cyan
 const COLOR_AI := Color(1.0, 0.25, 0.75)        # magenta
 const COLOR_BALL := Color(1.0, 0.95, 0.55)      # warm yellow
 
+# Game feel ("juice"). Rule from DESIGN.md: effects never hide the ball.
+const SHAKE_MAX_OFFSET := 9.0      # px at full shake
+const SHAKE_DECAY := 2.2           # shake fades by this much per second
+const SHAKE_HIT_MIN_SPEED := 600.0 # paddle hits slower than this don't shake
+const GOAL_FREEZE := 0.14          # seconds the game holds still on a goal
+const SAVE_FREEZE := 0.06          # brief hit-stop on a side save
+const SQUASH_TIME := 0.12
+const SQUASH_AMOUNT := 0.45        # 0.45 = squashed to 55% on impact
+const TRAIL_MAX := 16              # trail length at top speed
+const FLASH_TIME := 0.18           # paddle / goal-edge flash
+const SPARK_LIFE := 0.35
+const PITCH_RANGE := 0.8           # sounds rise up to +80% pitch at top speed
+
+var sfx := preload("res://sfx.gd").new()
+var shake := 0.0                   # 0..1, offset grows with shake²
+var freeze_timer := 0.0
+var reset_pending := false        # serve the next point once the goal freeze ends
+var squash_timer := 0.0
+var squash_scale := Vector2.ONE    # ball scale at full squash
+var trail: Array[Vector2] = []
+var paddle_flash: Array[float] = [0.0, 0.0]   # [player, ai]
+var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
+var sparks := []                   # each: {pos, vel, life, color}
+
 enum State { SERVING, PLAYING, GAME_OVER }
 
 var state := State.SERVING
@@ -59,6 +83,7 @@ var message_label: Label
 
 func _ready() -> void:
 	randomize()
+	add_child(sfx)
 	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
 	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
 	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
@@ -79,6 +104,14 @@ func _make_label(font_size: int, pos: Vector2, color: Color) -> Label:
 
 
 func _physics_process(delta: float) -> void:
+	# Freeze-frame: gameplay holds still; effects in _process keep animating.
+	if freeze_timer > 0.0:
+		freeze_timer -= delta
+		return
+	if reset_pending:
+		reset_pending = false
+		_reset_ball()
+
 	_move_player(delta)
 	_move_ai(delta)
 
@@ -89,7 +122,22 @@ func _physics_process(delta: float) -> void:
 				_launch_ball()
 		State.PLAYING:
 			_move_ball(delta)
+			_update_trail()
 
+
+## Visual effects run every rendered frame, independent of the freeze.
+func _process(delta: float) -> void:
+	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
+	position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * SHAKE_MAX_OFFSET * shake * shake
+	squash_timer = maxf(squash_timer - delta, 0.0)
+	for i in 2:
+		paddle_flash[i] = maxf(paddle_flash[i] - delta, 0.0)
+		goal_flash[i] = maxf(goal_flash[i] - delta, 0.0)
+	for s in sparks:
+		s.pos += s.vel * delta
+		s.vel *= 1.0 - 4.0 * delta     # drag
+		s.life -= delta
+	sparks = sparks.filter(func(s): return s.life > 0.0)
 	queue_redraw()
 
 
@@ -150,9 +198,11 @@ func _move_ball(delta: float) -> void:
 	if ball_pos.y - r < 0.0:
 		ball_pos.y = r
 		ball_vel.y = absf(ball_vel.y)
+		_on_wall_hit()
 	elif ball_pos.y + r > FIELD.y:
 		ball_pos.y = FIELD.y - r
 		ball_vel.y = -absf(ball_vel.y)
+		_on_wall_hit()
 
 	# Paddles: check whether the ball's front edge crossed the paddle's face
 	# this frame (so a fast ball can't tunnel through).
@@ -172,10 +222,11 @@ func _move_ball(delta: float) -> void:
 	elif ball_vel.x > 0.0:
 		_side_hit(right_y, right_vel, right_face, -1)
 
-	# Out of bounds -> point.
-	if ball_pos.x < -BALL_SIZE:
+	# Ball centre past the screen edge -> point. (Paddles sit well inside the
+	# edge, so it's unreachable by then.) The goal freeze shows it half in.
+	if ball_pos.x < 0.0:
 		_score(1)
-	elif ball_pos.x > FIELD.x + BALL_SIZE:
+	elif ball_pos.x > FIELD.x:
 		_score(0)
 
 
@@ -205,9 +256,11 @@ func _side_hit(paddle_y: float, paddle_vel: float, paddle_x: float, dir: int) ->
 		var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
 		var angle := edge * SIDE_SAVE_ANGLE
 		ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
+		_on_side_save(0 if dir == 1 else 1)
 		return true
 
 	ball_vel.y = edge * maxf(absf(ball_vel.y), absf(paddle_vel) + SIDE_ESCAPE_MARGIN)
+	_on_deflect()
 	return false
 
 
@@ -225,11 +278,13 @@ func _bounce(paddle_y: float, paddle_vel: float, dir: int) -> void:
 	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
 	var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
 	ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
+	_on_paddle_hit(0 if dir == 1 else 1)
 
 
 func _reset_ball() -> void:
 	ball_pos = FIELD / 2.0
 	ball_vel = Vector2.ZERO
+	trail.clear()
 	serve_timer = SERVE_DELAY
 	state = State.SERVING
 
@@ -239,6 +294,7 @@ func _launch_ball() -> void:
 	ball_vel = Vector2(cos(angle) * serve_dir, sin(angle)) * BALL_START_SPEED
 	ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
 	state = State.PLAYING
+	message_label.text = ""        # the controls hint must not cover the ball
 
 
 # --- Scoring ---------------------------------------------------------------
@@ -247,16 +303,23 @@ func _score(side: int) -> void:
 	scores[side] += 1
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
+	_on_goal(side)
 	if scores[side] >= WIN_SCORE:
 		state = State.GAME_OVER
 		ball_vel = Vector2.ZERO
+		trail.clear()
+		sfx.play("win" if side == 0 else "lose")
 	else:
-		_reset_ball()
+		sfx.play("goal")
+		state = State.SERVING      # stops the ball; _reset_ball runs after the freeze
+		serve_timer = INF
+		reset_pending = true
 	_update_labels()
 
 
 func _new_match() -> void:
 	scores = [0, 0]
+	reset_pending = false
 	left_y = FIELD.y / 2.0
 	right_y = FIELD.y / 2.0
 	_reset_ball()
@@ -275,27 +338,137 @@ func _update_labels() -> void:
 		message_label.text = ""
 
 
+# --- Game feel events ------------------------------------------------------
+
+## 0 at serve speed, 1 at top speed.
+func _speed_frac() -> float:
+	return clampf((ball_vel.length() - BALL_START_SPEED) / (BALL_MAX_SPEED - BALL_START_SPEED), 0.0, 1.0)
+
+
+func _speed_pitch() -> float:
+	return 1.0 + PITCH_RANGE * _speed_frac()
+
+
+func _paddle_color(side: int) -> Color:
+	return COLOR_PLAYER if side == 0 else COLOR_AI
+
+
+func _on_paddle_hit(side: int) -> void:
+	var frac := _speed_frac()
+	sfx.play("hit", _speed_pitch())
+	paddle_flash[side] = FLASH_TIME
+	_squash(Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
+	_spawn_sparks(ball_pos, Vector2(1 if side == 0 else -1, 0), _paddle_color(side), 4 + int(8 * frac))
+	if ball_vel.length() >= SHAKE_HIT_MIN_SPEED:
+		_add_shake(0.25 + 0.3 * frac)
+
+
+func _on_wall_hit() -> void:
+	sfx.play("wall", _speed_pitch())
+	_squash(Vector2(1.0 + SQUASH_AMOUNT * 0.7, 1.0 - SQUASH_AMOUNT * 0.7))
+	_spawn_sparks(ball_pos, Vector2(0, signf(ball_vel.y)), COLOR_BALL, 3)
+
+
+func _on_side_save(side: int) -> void:
+	sfx.play("save", _speed_pitch())
+	paddle_flash[side] = FLASH_TIME * 1.5
+	_squash(Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
+	_spawn_sparks(ball_pos, ball_vel.normalized(), _paddle_color(side), 16)
+	_add_shake(0.5)
+	freeze_timer = SAVE_FREEZE
+
+
+func _on_deflect() -> void:
+	sfx.play("deflect")
+	_squash(Vector2(1.0 + SQUASH_AMOUNT * 0.7, 1.0 - SQUASH_AMOUNT * 0.7))
+	_spawn_sparks(ball_pos, Vector2(0, signf(ball_vel.y)), COLOR_FG, 5)
+
+
+## `side` scored; the goal edge on the other side lights up in the scorer's colour.
+func _on_goal(side: int) -> void:
+	var edge := 1 if side == 0 else 0
+	goal_flash[edge] = FLASH_TIME * 2.0
+	var x := 0.0 if edge == 0 else FIELD.x
+	var burst_y := clampf(ball_pos.y, 0.0, FIELD.y)
+	_spawn_sparks(Vector2(x, burst_y), Vector2(1 if edge == 0 else -1, 0), _paddle_color(side), 32)
+	_add_shake(0.7)
+	freeze_timer = GOAL_FREEZE
+
+
+func _add_shake(amount: float) -> void:
+	shake = minf(shake + amount, 1.0)
+
+
+func _squash(full_scale: Vector2) -> void:
+	squash_scale = full_scale
+	squash_timer = SQUASH_TIME
+
+
+func _spawn_sparks(at: Vector2, dir: Vector2, color: Color, count: int) -> void:
+	for i in count:
+		var v := dir.rotated(randf_range(-1.1, 1.1)) * randf_range(120.0, 420.0)
+		sparks.append({pos = at, vel = v, life = SPARK_LIFE * randf_range(0.6, 1.0), color = color})
+
+
+## Trail length grows with ball speed: none at serve speed, TRAIL_MAX at top.
+func _update_trail() -> void:
+	trail.append(ball_pos)
+	var length := int(round(TRAIL_MAX * _speed_frac())) + 2
+	while trail.size() > length:
+		trail.pop_front()
+
+
 # --- Drawing ---------------------------------------------------------------
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, FIELD), COLOR_BG)
+	# Background is oversized so screen shake never reveals the edge.
+	draw_rect(Rect2(Vector2.ZERO, FIELD).grow(SHAKE_MAX_OFFSET * 2.0), COLOR_BG)
 
 	# Thin solid midline, faintly tinted.
 	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), Color(COLOR_FG, 0.12), 2.0)
 
-	var half := PADDLE_SIZE / 2.0
-	_draw_glow_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_PLAYER)
-	_draw_glow_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_AI)
+	# Goal edges flash in the scorer's colour.
+	for edge in 2:
+		if goal_flash[edge] > 0.0:
+			var a := goal_flash[edge] / (FLASH_TIME * 2.0)
+			var gx := 0.0 if edge == 0 else FIELD.x - 6.0
+			var scorer_color := _paddle_color(1 - edge)
+			draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
+			draw_rect(Rect2(gx, 0, 6.0, FIELD.y), Color(scorer_color, 0.9 * a))
 
-	if state != State.GAME_OVER:
-		var r := BALL_SIZE / 2.0
-		for i in range(3, 0, -1):
-			draw_circle(ball_pos, r + i * 4.0, Color(COLOR_BALL, 0.08))
-		draw_circle(ball_pos, r, COLOR_BALL)
+	var half := PADDLE_SIZE / 2.0
+	_draw_glow_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_PLAYER, paddle_flash[0] / FLASH_TIME)
+	_draw_glow_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_AI, paddle_flash[1] / FLASH_TIME)
+
+	# Sparks are small and drawn under the ball so they never hide it.
+	for s in sparks:
+		var life_frac: float = s.life / SPARK_LIFE
+		draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
+
+	if state == State.GAME_OVER:
+		return
+
+	var r := BALL_SIZE / 2.0
+	# Trail: fading, shrinking copies of the ball, oldest first.
+	var n := trail.size()
+	for i in n - 1:                 # skip the newest point (that's the ball itself)
+		var k := float(i + 1) / n
+		draw_circle(trail[i], r * (0.35 + 0.55 * k), Color(COLOR_BALL, 0.35 * k))
+
+	# Ball, squashed briefly on impact.
+	var squash_k := squash_timer / SQUASH_TIME
+	var ball_scale := Vector2.ONE.lerp(squash_scale, squash_k)
+	draw_set_transform(ball_pos, 0.0, ball_scale)
+	for i in range(3, 0, -1):
+		draw_circle(Vector2.ZERO, r + i * 4.0, Color(COLOR_BALL, 0.08))
+	draw_circle(Vector2.ZERO, r, COLOR_BALL)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Cheap neon glow: a few translucent, larger copies behind the solid shape.
-func _draw_glow_rect(rect: Rect2, color: Color) -> void:
+## `flash` (0..1) brightens the shape toward white and widens the glow.
+func _draw_glow_rect(rect: Rect2, color: Color, flash := 0.0) -> void:
+	var glow_alpha := 0.08 + 0.1 * flash
 	for i in range(3, 0, -1):
-		draw_rect(rect.grow(i * 4.0), Color(color, 0.08))
-	draw_rect(rect, color)
+		draw_rect(rect.grow(i * (4.0 + 3.0 * flash)), Color(color, glow_alpha))
+	draw_rect(rect, color.lerp(Color.WHITE, 0.6 * flash))
