@@ -1,5 +1,5 @@
 extends Node2D
-## Plain Pong: player (left) vs. simple AI (right), first to WIN_SCORE.
+## Paddle Punk, milestone 2: player (left) vs. simple AI (right), first to WIN_SCORE.
 ## Everything is drawn with _draw() and moved by hand — no physics engine —
 ## so the bounce rules are easy to read and tweak.
 
@@ -17,8 +17,14 @@ const MAX_BOUNCE_ANGLE := 0.96     # radians (~55°) when hitting the paddle tip
 const WIN_SCORE := 5
 const SERVE_DELAY := 1.0
 
-const COLOR_BG := Color(0.05, 0.05, 0.07)
-const COLOR_FG := Color(0.92, 0.92, 0.92)
+const STICK_DEADZONE := 0.2
+
+# Neon-on-black (see DESIGN.md "Art, audio and feel").
+const COLOR_BG := Color(0.02, 0.01, 0.05)
+const COLOR_FG := Color(0.92, 0.92, 0.98)
+const COLOR_PLAYER := Color(0.2, 0.95, 1.0)     # cyan
+const COLOR_AI := Color(1.0, 0.25, 0.75)        # magenta
+const COLOR_BALL := Color(1.0, 0.95, 0.55)      # warm yellow
 
 enum State { SERVING, PLAYING, GAME_OVER }
 
@@ -32,26 +38,28 @@ var serve_timer := SERVE_DELAY
 var serve_dir := 1                 # +1 = towards AI, -1 = towards player
 var ai_offset := 0.0
 
-var score_label: Label
+var player_score_label: Label
+var ai_score_label: Label
 var message_label: Label
 
 
 func _ready() -> void:
 	randomize()
-	score_label = _make_label(64, Vector2(0, 24))
-	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60))
+	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
+	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
+	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
 	serve_dir = 1 if randf() < 0.5 else -1
 	_reset_ball()
 	_update_labels()
 
 
-func _make_label(font_size: int, pos: Vector2) -> Label:
+func _make_label(font_size: int, pos: Vector2, color: Color) -> Label:
 	var label := Label.new()
 	label.position = pos
 	label.size = Vector2(FIELD.x, font_size + 16)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", COLOR_FG)
+	label.add_theme_color_override("font_color", color)
 	add_child(label)
 	return label
 
@@ -84,6 +92,16 @@ func _move_player(delta: float) -> void:
 		dir -= 1.0
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		dir += 1.0
+	# Gamepad: left stick or d-pad on any connected controller.
+	for pad in Input.get_connected_joypads():
+		var stick := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
+		if absf(stick) > STICK_DEADZONE:
+			dir += stick
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP):
+			dir -= 1.0
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN):
+			dir += 1.0
+	dir = clampf(dir, -1.0, 1.0)
 	left_y = _clamp_paddle(left_y + dir * PLAYER_SPEED * delta)
 
 
@@ -190,12 +208,13 @@ func _new_match() -> void:
 
 
 func _update_labels() -> void:
-	score_label.text = "%d     %d" % [scores[0], scores[1]]
+	player_score_label.text = str(scores[0])
+	ai_score_label.text = str(scores[1])
 	if state == State.GAME_OVER:
 		var winner := "YOU WIN!" if scores[0] > scores[1] else "CPU WINS"
 		message_label.text = "%s\nPress Enter or Space to play again" % winner
 	elif scores == [0, 0]:
-		message_label.text = "W/S or Up/Down to move — first to %d" % WIN_SCORE
+		message_label.text = "W/S, arrows or stick to move — first to %d" % WIN_SCORE
 	else:
 		message_label.text = ""
 
@@ -205,16 +224,22 @@ func _update_labels() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, FIELD), COLOR_BG)
 
-	# Dashed centre line.
-	var y := 0.0
-	while y < FIELD.y:
-		draw_rect(Rect2(FIELD.x / 2.0 - 2.0, y, 4.0, 16.0), COLOR_FG * Color(1, 1, 1, 0.35))
-		y += 32.0
+	# Thin solid midline, faintly tinted.
+	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), Color(COLOR_FG, 0.12), 2.0)
 
 	var half := PADDLE_SIZE / 2.0
-	draw_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_FG)
-	draw_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_FG)
+	_draw_glow_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_PLAYER)
+	_draw_glow_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_AI)
 
 	if state != State.GAME_OVER:
 		var r := BALL_SIZE / 2.0
-		draw_rect(Rect2(ball_pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE)), COLOR_FG)
+		for i in range(3, 0, -1):
+			draw_circle(ball_pos, r + i * 4.0, Color(COLOR_BALL, 0.08))
+		draw_circle(ball_pos, r, COLOR_BALL)
+
+
+## Cheap neon glow: a few translucent, larger copies behind the solid shape.
+func _draw_glow_rect(rect: Rect2, color: Color) -> void:
+	for i in range(3, 0, -1):
+		draw_rect(rect.grow(i * 4.0), Color(color, 0.08))
+	draw_rect(rect, color)
