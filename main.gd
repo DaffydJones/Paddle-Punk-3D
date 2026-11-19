@@ -18,6 +18,14 @@ const BALL_MAX_SPEED := 950.0
 const HIT_SPOT_ANGLE := 0.7        # radians (~40°) from hitting the paddle tip
 const MOVE_ANGLE := 0.6            # radians (~34°) from moving at full player speed
 const MAX_BOUNCE_ANGLE := 1.0      # radians (~57°) overall cap
+
+# Side hits: the ball has already slipped past the paddle's face and touches
+# its top/bottom edge. Caught within SIDE_SAVE_WINDOW seconds of passing the
+# face -> a steep save back to the opponent. Later -> only knocked up/down,
+# still heading for your goal.
+const SIDE_SAVE_WINDOW := 0.04     # seconds (~2.5 frames at 60 fps)
+const SIDE_SAVE_ANGLE := 1.13      # radians (~65°), steeper than any normal return
+const SIDE_ESCAPE_MARGIN := 60.0   # deflects leave this much faster than the paddle so it can't re-catch the ball
 const WIN_SCORE := 5
 const SERVE_DELAY := 1.0
 
@@ -159,12 +167,48 @@ func _move_ball(delta: float) -> void:
 			and _overlaps_paddle(right_y):
 		ball_pos.x = right_face - r
 		_bounce(right_y, right_vel, -1)
+	elif ball_vel.x < 0.0 and _side_hit(left_y, left_vel, PADDLE_MARGIN, 1):
+		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+	elif ball_vel.x > 0.0:
+		_side_hit(right_y, right_vel, right_face, -1)
 
 	# Out of bounds -> point.
 	if ball_pos.x < -BALL_SIZE:
 		_score(1)
 	elif ball_pos.x > FIELD.x + BALL_SIZE:
 		_score(0)
+
+
+## Handles the ball touching a paddle's top or bottom edge after it has
+## already passed the front face. `paddle_x` is the paddle's left edge;
+## `dir` is the direction a save sends the ball (+1 = right). Returns true
+## if the ball was sent back (a save), false for a deflect or no contact.
+func _side_hit(paddle_y: float, paddle_vel: float, paddle_x: float, dir: int) -> bool:
+	var r := BALL_SIZE / 2.0
+	var paddle_rect := Rect2(Vector2(paddle_x, paddle_y - PADDLE_SIZE.y / 2.0), PADDLE_SIZE)
+	var ball_rect := Rect2(ball_pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
+	if not paddle_rect.intersects(ball_rect):
+		return false
+
+	# Which edge: -1 = top (push ball up), +1 = bottom (push ball down).
+	var edge := -1.0 if ball_pos.y < paddle_y else 1.0
+	ball_pos.y = paddle_y + edge * (PADDLE_SIZE.y / 2.0 + r + 0.5)
+
+	# How long ago did the ball's leading edge pass the face?
+	var face_x := paddle_x + PADDLE_SIZE.x if dir == 1 else paddle_x
+	var depth := absf((ball_pos.x - r * dir) - face_x)
+	var time_past := depth / maxf(absf(ball_vel.x), 1.0)
+
+	if time_past <= SIDE_SAVE_WINDOW:
+		# Pop the ball back in front of the face so it's clear of the paddle.
+		ball_pos.x = face_x + r * dir
+		var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
+		var angle := edge * SIDE_SAVE_ANGLE
+		ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
+		return true
+
+	ball_vel.y = edge * maxf(absf(ball_vel.y), absf(paddle_vel) + SIDE_ESCAPE_MARGIN)
+	return false
 
 
 func _overlaps_paddle(paddle_y: float) -> bool:
