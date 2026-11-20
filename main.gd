@@ -346,16 +346,31 @@ func _count_bounce(b: Ball) -> void:
 		_split(b)
 
 
-## Split Shot: the ball fans out into two.
+## Split Shot: the ball splits into two halves flying off at right angles
+## to its path, one to each side, at the same speed.
 func _split(b: Ball) -> void:
 	b.bounces = 0
 	var twin := b.clone() as Ball
 	twin.bounces = 0
-	b.vel = b.vel.rotated(Upgrades.SPLIT_ANGLE)
-	twin.vel = twin.vel.rotated(-Upgrades.SPLIT_ANGLE)
+	var forward := 1.0 if b.vel.x >= 0.0 else -1.0
+	b.vel = _keep_crossing(b.vel.rotated(Upgrades.SPLIT_ANGLE), forward)
+	twin.vel = _keep_crossing(twin.vel.rotated(-Upgrades.SPLIT_ANGLE), forward)
 	balls.append(twin)
 	sfx.play("split", _speed_pitch(b))
 	_spawn_sparks(b.pos, b.vel.normalized(), COLOR_BALL, 10)
+
+
+## Safety net for split halves: a ball moving (almost) straight up and down
+## would bounce between the walls forever and the point could never end. If
+## less than SPLIT_MIN_ACROSS of its speed goes across the field, tilt it to
+## that minimum, drifting in the `forward` direction the ball was travelling.
+func _keep_crossing(v: Vector2, forward: float) -> Vector2:
+	var speed := v.length()
+	if absf(v.x) >= speed * Upgrades.SPLIT_MIN_ACROSS:
+		return v
+	var across := speed * Upgrades.SPLIT_MIN_ACROSS
+	var updown := 1.0 if v.y >= 0.0 else -1.0
+	return Vector2(forward * across, updown * sqrt(speed * speed - across * across))
 
 
 # --- Run map ---------------------------------------------------------------

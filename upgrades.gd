@@ -20,7 +20,8 @@ const CURVE_DIRECTION := -1.0      # -1 = curves against your movement (real spi
 const RICOCHET_BONUS := 0.05       # +5% ball speed per wall bounce (balls you hit last)
 const RICOCHET_MAX_MULT := 1.3     # wall boosts stop at 130% of max rally speed
 const SPLIT_EVERY := 5             # Split Shot: every 5th bounce (walls or paddles); each extra stack: 1 sooner
-const SPLIT_ANGLE := 0.35          # radians the two halves fan out (~20° each way)
+const SPLIT_ANGLE := PI / 2.0      # halves fly off at right angles to the ball's path
+const SPLIT_MIN_ACROSS := 0.26     # …but keep >= 26% of their speed across the field (<= 75° from horizontal)
 const MAX_BALLS := 6               # safety cap on balls in play
 const TWIN_HEIGHT := 50.0          # Twin Paddle: half a normal paddle
 const TWIN_X := 290.0              # distance of the twin's left edge from your goal
@@ -59,7 +60,7 @@ const ALL := {
 	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
 	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
 	"ricochet": {name = "Ricochet", type = "Ball", rarity = "Uncommon", desc = "Your shots gain speed off the top and bottom walls", max_stacks = 3},
-	"split_shot": {name = "Split Shot", type = "Ball", rarity = "Rare", desc = "Every 5th bounce (walls or paddles) splits the ball in two", max_stacks = 3},
+	"split_shot": {name = "Split Shot", type = "Ball", rarity = "Rare", desc = "Every 5th bounce (walls or paddles) splits the ball in two, flying off at right angles", max_stacks = 3},
 	"twin_paddle": {name = "Twin Paddle", type = "Paddle", rarity = "Rare", desc = "A second small paddle guards mid-field", max_stacks = 1},
 	"magnet": {name = "Magnet", type = "Paddle", rarity = "Rare", desc = "Paddle pulls the ball slightly toward its centre", max_stacks = 3},
 	"ghost_ball": {name = "Ghost Ball", type = "Ball", rarity = "Rare", desc = "Your shots turn invisible to the opponent for a moment mid-flight", max_stacks = 1},

@@ -42,7 +42,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | Pulse Shot | Active | Uncommon | Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s |
 | Shield Wall | Survival | Uncommon | Blocks the first goal against you each match |
 | Ricochet | Ball | Uncommon | Ball gains speed off the top and bottom walls |
-| Split Shot | Ball | Rare | Every 5th bounce (walls or paddles) splits the ball in two |
+| Split Shot | Ball | Rare | Every 5th bounce (walls or paddles) splits the ball in two, flying off at right angles to its path |
 | Twin Paddle | Paddle | Rare | A second small paddle guards mid-field |
 | Magnet | Paddle | Rare | Paddle pulls the ball slightly toward its centre |
 | Ghost Ball | Ball | Rare | Ball turns invisible for a moment mid-flight |
