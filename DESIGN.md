@@ -12,11 +12,11 @@ Nov 19, 2026 · @Dave
 
 ## Core gameplay
 
-**A match is first to 5 points against one AI paddle; the player is on the left.** The ball speeds up a little on each paddle hit and resets to base speed after a point.
+**A match is first to 3 points against one AI paddle; the player is on the left.** The ball speeds up a little on each paddle hit and resets to base speed after a point.
 
 - **Controls:** W/S or arrow keys to move; gamepad stick supported. One action button triggers your Active upgrade. You hold one Active at a time; picking a new one replaces it.
 - **Paddle angle:** where the ball hits the paddle sets its bounce angle, so aiming is a skill.
-- **One loss ends the run:** losing any match ends the run, unless Second Wind is still unused. Matches go to 5 points, so one unlucky bounce doesn't decide a match. Revisit after playtesting if it's too hard.
+- **One loss ends the run:** losing any match ends the run, unless Second Wind is still unused. Matches go to 3 points to keep runs short (changed from 5 after playtesting on 2026-11-19). Revisit after playtesting if it's too hard.
 - **Points as currency:** each point scored drops 1 coin, spent in the shop between matches.
 
 ## Run structure
@@ -47,7 +47,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | Magnet | Paddle | Rare | Paddle pulls the ball slightly toward its centre |
 | Ghost Ball | Ball | Rare | Ball turns invisible for a moment mid-flight |
 | Second Wind | Survival | Rare | Once per run, a lost match is replayed instead of ending the run |
-| Overtime | Rule-bender | Legendary | You win matches at 4 points instead of 5 |
+| Overtime | Rule-bender | Legendary | You win matches at 2 points instead of 3 |
 
 **Pulse Shot variants to unlock later:** a shorter cooldown, a version that also curves the ball, or one that charges up only when you score.
 

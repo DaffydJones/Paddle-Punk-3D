@@ -36,7 +36,7 @@ const MAX_BOUNCE_ANGLE := 1.0      # radians (~57°) overall cap
 const SIDE_SAVE_WINDOW := 0.04     # seconds (~2.5 frames at 60 fps)
 const SIDE_SAVE_ANGLE := 1.13      # radians (~65°), steeper than any normal return
 const SIDE_ESCAPE_MARGIN := 60.0   # deflects leave this much faster than the paddle so it can't re-catch the ball
-const WIN_SCORE := 5
+const WIN_SCORE := 3             # first to 3 (was 5; shortened after playtesting)
 const SERVE_DELAY := 1.0
 const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
 
