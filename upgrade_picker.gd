@@ -12,13 +12,15 @@ const INPUT_DELAY := 0.5           # ignore input briefly so a held key can't au
 var _choices: Array
 var _owned: Dictionary
 var _title: String
+var _active_id: String          # Active currently held ("" = none)
 var _buttons: Array[Button] = []
 
 
-func setup(choices: Array, owned: Dictionary, title: String) -> void:
+func setup(choices: Array, owned: Dictionary, title: String, active_id := "") -> void:
 	_choices = choices
 	_owned = owned
 	_title = title
+	_active_id = active_id
 
 
 func _ready() -> void:
@@ -59,7 +61,7 @@ func _ready() -> void:
 func _make_card(id: String) -> Button:
 	var def: Dictionary = Upgrades.ALL[id]
 	var color: Color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE)
-	var card := UI.card_button(Vector2(250, 190), color)
+	var card := UI.card_button(Vector2(280, 290), color)
 	card.disabled = true
 	card.pressed.connect(_on_card_pressed.bind(id))
 	_buttons.append(card)
@@ -72,7 +74,12 @@ func _make_card(id: String) -> Button:
 	if cap > 0:
 		info += " · %d/%d" % [_owned.get(id, 0), cap]
 	content.add_child(UI.label(info, 15, UI.COLOR_DIM))
-	content.add_child(UI.label(def.desc, 19, UI.COLOR_TEXT, true))
+	content.add_child(UI.label(def.desc, 17, UI.COLOR_TEXT, true))
+	if Upgrades.is_active(id):
+		var note := "Use with Space / gamepad A"
+		if _active_id != "":
+			note += "\nReplaces " + Upgrades.ALL[_active_id].name
+		content.add_child(UI.label(note, 14, color, true))
 	return card
 
 

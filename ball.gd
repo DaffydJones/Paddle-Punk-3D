@@ -1,0 +1,27 @@
+extends RefCounted
+## One ball in play. Several can exist at once (Split Shot, later The Juggler).
+
+var pos := Vector2.ZERO
+var vel := Vector2.ZERO
+var spin := 0.0                    # Curveball: vertical pull in px/s², fades over time
+var last_hitter := -1              # side that last hit it: 0 player, 1 AI, -1 serve
+var ghost_armed := false           # Ghost Ball: goes invisible to the AI at mid-field
+var ghost_timer := 0.0             # > 0 while invisible to the AI
+var trail: Array[Vector2] = []
+var squash_timer := 0.0
+var squash_scale := Vector2.ONE
+
+
+func _init(at := Vector2.ZERO) -> void:
+	pos = at
+
+
+## A copy flying in the same state (for Split Shot). Trail starts fresh.
+func clone() -> RefCounted:
+	var b: RefCounted = (get_script() as GDScript).new(pos)
+	b.vel = vel
+	b.spin = spin
+	b.last_hitter = last_hitter
+	b.ghost_armed = ghost_armed
+	b.ghost_timer = ghost_timer
+	return b

@@ -1,0 +1,31 @@
+extends RefCounted
+## One paddle. Each side has a main paddle; Twin Paddle adds a small second
+## one in mid-field (later: The Twins). Only main paddles do side hits.
+
+var side := 0                      # 0 = player (left, returns go right), 1 = AI
+var x := 0.0                       # left edge
+var y := 0.0                       # centre
+var vel := 0.0                     # px/s this frame, + = down
+var size := Vector2(16, 100)
+var is_main := true
+var flash := 0.0                   # hit flash timer
+
+
+func _init(p_side: int, p_x: float, p_is_main := true) -> void:
+	side = p_side
+	x = p_x
+	is_main = p_is_main
+
+
+func rect() -> Rect2:
+	return Rect2(Vector2(x, y - size.y / 2.0), size)
+
+
+## The face the ball bounces off (the side facing the opponent).
+func face_x() -> float:
+	return x + size.x if side == 0 else x
+
+
+## Direction this paddle sends the ball: +1 = right, -1 = left.
+func dir() -> int:
+	return 1 if side == 0 else -1

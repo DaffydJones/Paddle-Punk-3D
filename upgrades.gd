@@ -1,13 +1,36 @@
 extends RefCounted
 ## Upgrade definitions (see DESIGN.md "Upgrades"). Data only — the effects
 ## are applied where they matter in main.gd, by asking how many stacks of an
-## upgrade the player owns. Upgrades stack: each extra copy adds the bonus again.
+## upgrade a side owns. Upgrades stack (each copy adds the bonus again) up to
+## `max_stacks`. Actives are held one at a time in a separate slot: picking a
+## new Active replaces the old one.
 
-# Effect sizes, per stack.
-const LONG_PADDLE_BONUS := 0.20    # +20% paddle height (max 5 stacks = double height)
+# --- Effect sizes (per stack unless noted) ---------------------------------
+const LONG_PADDLE_BONUS := 0.20    # +20% paddle height
 const QUICK_FEET_BONUS := 0.20     # +20% paddle speed
 const HEAVY_HIT_BONUS := 0.15      # your returns +15% faster
 const LUCKY_COIN_BONUS := 1        # +1 coin per point you score
+
+const CURVE_ACCEL := 250.0         # Curveball: vertical pull (px/s²) at full paddle speed
+const CURVE_DECAY := 0.5           # seconds for the spin to fade to ~37%
+const RICOCHET_BONUS := 0.05       # +5% ball speed per wall bounce (balls you hit last)
+const RICOCHET_MAX_MULT := 1.3     # wall boosts stop at 130% of max rally speed
+const SPLIT_EVERY := 5             # Split Shot: every 5th hit; each extra stack: 1 sooner
+const SPLIT_ANGLE := 0.35          # radians the two halves fan out (~20° each way)
+const MAX_BALLS := 6               # safety cap on balls in play
+const TWIN_HEIGHT := 50.0          # Twin Paddle: half a normal paddle
+const TWIN_X := 290.0              # distance of the twin's left edge from your goal
+const MAGNET_ACCEL := 500.0        # Magnet: pull towards paddle centre, px/s²
+const MAGNET_RANGE := 360.0        # …only within this distance of the paddle
+const GHOST_TIME := 0.4            # Ghost Ball: seconds invisible to the opponent
+
+# Actives (one slot; Space / Shift / gamepad A or RB).
+const DASH_TIME := 0.25
+const DASH_SPEED_MULT := 2.5
+const DASH_COOLDOWN := 4.0
+const PULSE_WINDOW := 0.2          # press within this many seconds of your hit (before or after)
+const PULSE_COOLDOWN := 8.0
+const PULSE_EXTRA := 1.06          # one extra normal speed-up = "twice as much as normal"
 
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const TYPE_COLORS := {
@@ -19,24 +42,53 @@ const TYPE_COLORS := {
 	"Rule-bender": Color(1.0, 0.3, 0.3),   # red
 }
 
+# How often each rarity is rolled, relative to each other.
+const RARITY_WEIGHTS := {"Common": 60, "Uncommon": 28, "Rare": 10, "Legendary": 2}
+
 const ALL := {
 	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", max_stacks = 5},
 	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster"},
 	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster"},
 	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
+	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting curves the ball", max_stacks = 3},
+	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
+	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return speeds up twice as much. Cooldown 8 s"},
+	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
+	"ricochet": {name = "Ricochet", type = "Ball", rarity = "Uncommon", desc = "Your shots gain speed off the top and bottom walls", max_stacks = 3},
+	"split_shot": {name = "Split Shot", type = "Ball", rarity = "Rare", desc = "Every 5th hit splits the ball in two", max_stacks = 3},
+	"twin_paddle": {name = "Twin Paddle", type = "Paddle", rarity = "Rare", desc = "A second small paddle guards mid-field", max_stacks = 1},
+	"magnet": {name = "Magnet", type = "Paddle", rarity = "Rare", desc = "Paddle pulls the ball slightly toward its centre", max_stacks = 3},
+	"ghost_ball": {name = "Ghost Ball", type = "Ball", rarity = "Rare", desc = "Your shots turn invisible to the opponent for a moment mid-flight", max_stacks = 1},
+	"second_wind": {name = "Second Wind", type = "Survival", rarity = "Rare", desc = "Once per run, a lost match is replayed instead of ending the run", max_stacks = 1},
+	"overtime": {name = "Overtime", type = "Rule-bender", rarity = "Legendary", desc = "You win matches at 2 points instead of 3", max_stacks = 1},
 }
 
-## Upgrades that can currently be offered. Milestone 4 = the 4 Commons.
-## An entry may set `max_stacks`; once owned that many times it's no longer offered.
-const POOL := ["long_paddle", "quick_feet", "heavy_hit", "lucky_coin"]
+## Upgrades that can be offered. Later: some start locked (meta-progression).
+const POOL := [
+	"long_paddle", "quick_feet", "heavy_hit", "lucky_coin",
+	"curveball", "dash", "pulse_shot", "shield_wall", "ricochet",
+	"split_shot", "twin_paddle", "magnet", "ghost_ball", "second_wind",
+	"overtime",
+]
 
 
-## Pick `count` different upgrades at random from the pool, skipping any
-## the player already owns at their `max_stacks` cap. `owned`: id -> stacks.
-static func roll_choices(count: int, owned: Dictionary) -> Array:
-	var pool := POOL.filter(func(id): return not is_maxed(id, owned.get(id, 0)))
-	pool.shuffle()
-	return pool.slice(0, mini(count, pool.size()))
+## Pick up to `count` different upgrades, weighted by rarity. Skips upgrades
+## at their stack cap and anything in `excluded` (e.g. the Active you hold).
+static func roll_choices(count: int, owned: Dictionary, excluded: Array) -> Array:
+	var pool := POOL.filter(func(id): return not is_maxed(id, owned.get(id, 0)) and not excluded.has(id))
+	var picks := []
+	while picks.size() < count and not pool.is_empty():
+		var total := 0
+		for id in pool:
+			total += RARITY_WEIGHTS[ALL[id].rarity]
+		var roll := randi() % total
+		for id in pool:
+			roll -= RARITY_WEIGHTS[ALL[id].rarity]
+			if roll < 0:
+				picks.append(id)
+				pool.erase(id)
+				break
+	return picks
 
 
 ## -1 = no cap.
@@ -47,3 +99,7 @@ static func max_stacks(id: String) -> int:
 static func is_maxed(id: String, stacks: int) -> bool:
 	var cap := max_stacks(id)
 	return cap >= 0 and stacks >= cap
+
+
+static func is_active(id: String) -> bool:
+	return ALL[id].type == "Active"
