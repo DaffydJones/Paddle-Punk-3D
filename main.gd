@@ -8,11 +8,11 @@ extends Node2D
 ##
 ## Run flow (DESIGN.md "Run structure"): map -> choose 1 of 2 opponents ->
 ## match -> win -> pick 1 of 3 upgrades -> map ... 3 matches, then the floor
-## boss. Lose any match -> run over (unless Second Wind). Beat the boss ->
-## floor cleared (only floor 1 exists so far). Upgrades and coins last all run.
+## boss. Lose any match -> run over (unless Second Wind). Beat a boss -> next
+## floor; beat the floor 3 boss -> run won. Upgrades and coins last all run.
 ##
 ## Upgrade effects are looked up per side (side_stacks) so opponents can own
-## upgrades too (planned: The Mirror, The Gambler).
+## upgrades too (The Mirror copies yours; The Gambler gets a random one).
 
 const Upgrades := preload("res://upgrades.gd")
 const Opponents := preload("res://opponents.gd")
@@ -71,6 +71,13 @@ const FLASH_TIME := 0.18           # paddle / goal-edge flash
 const SPARK_LIFE := 0.35
 const PITCH_RANGE := 0.8           # sounds rise up to +80% pitch at top speed
 const COLOR_GHOST := Color(0.75, 0.85, 1.0)     # pale blue-white
+const COLOR_WALL := Color(1.0, 0.5, 0.15)       # The Architect's walls, orange
+
+# The Architect's walls.
+const WALL_SIZE := Vector2(16, 90)
+const WALL_HP := 3
+const WALL_ZONE := Rect2(430, 60, 290, 528)     # where wall centres may go (mid-field)
+const SERVE_CLEARANCE := Rect2(516, 184, 120, 280)  # keep the serve spot clear
 
 var sfx := preload("res://sfx.gd").new()
 var shake := 0.0                   # 0..1, offset grows with shake²
@@ -87,7 +94,11 @@ var scores := [0, 0]               # [player, ai]
 var balls: Array = []              # Ball objects in play
 var paddles: Array = []            # every Paddle in play
 var player_paddle: Paddle
-var ai_paddle: Paddle
+var ai_paddle: Paddle              # the AI's (first) main paddle
+var ai_mains: Array = []           # all AI main paddles (two for The Twins)
+var walls: Array = []              # The Architect: each {rect: Rect2, hp: int, flash: float}
+var phase2 := false                # boss's second phase (you're one point from winning)
+var phase_banner := ""             # shown before the next serve when a phase starts
 var rally_speed := BALL_START_SPEED  # base speed, +6% per hit; returns build on this
 var serve_timer := SERVE_DELAY
 var serve_dir := 1                 # +1 = towards AI, -1 = towards player
@@ -99,11 +110,12 @@ var clock := 0.0                   # gameplay time, pauses during freezes
 var floor_number := 1
 var step := 0                      # 0..MATCHES_PER_FLOOR-1 = regular match, last = boss
 var beaten := []                   # opponent ids beaten on this floor, in order
+var matches_won := 0               # across the whole run
 var coins := 0
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
 var active_id := ""                # player's Active upgrade ("" = none)
 var second_wind_used := false
-var map_choices: Array = []        # opponents offered at this step (fixed until you pick)
+var map_choices: Array = []        # opponents (Opponents.make dicts) offered at this step
 var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
 var last_win_bonus := 0            # coins from the point-difference bonus, for the win message
 
@@ -117,8 +129,8 @@ var last_player_hit_ball: Ball = null
 
 # Current opponent (see opponents.gd for the fields).
 var opponent_id := "rookie"
-var opponent: Dictionary = Opponents.ALL["rookie"]
-var ai_owned := {}                 # upgrades the opponent has (none yet)
+var opponent: Dictionary = Opponents.make("rookie")
+var ai_owned := {}                 # upgrades the opponent has (Mirror / Gambler)
 var ai_growth := 0.0               # Gatekeeper: extra paddle height from your points
 
 var player_score_label: Label
@@ -128,6 +140,7 @@ var match_label: Label
 var coins_label: Label
 var upgrades_label: Label
 var active_label: Label
+var ai_upgrades_label: Label
 
 
 func _ready() -> void:
@@ -144,6 +157,7 @@ func _ready() -> void:
 	coins_label = _make_label(18, Vector2(-20, 14), Upgrades.TYPE_COLORS["Economy"], HORIZONTAL_ALIGNMENT_RIGHT)
 	upgrades_label = _make_label(16, Vector2(20, FIELD.y - 34), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
 	active_label = _make_label(16, Vector2(-20, FIELD.y - 34), Upgrades.TYPE_COLORS["Active"], HORIZONTAL_ALIGNMENT_RIGHT)
+	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	_build_paddles()
 	_new_run()
 
@@ -215,6 +229,8 @@ func _process(delta: float) -> void:
 		b.squash_timer = maxf(b.squash_timer - delta, 0.0)
 	for p in paddles:
 		p.flash = maxf(p.flash - delta, 0.0)
+	for w in walls:
+		w.flash = maxf(w.flash - delta, 0.0)
 	for i in 2:
 		goal_flash[i] = maxf(goal_flash[i] - delta, 0.0)
 	for s in sparks:
@@ -301,7 +317,12 @@ func _show_picker() -> void:
 
 func _on_upgrade_picked(id: String) -> void:
 	_grant_upgrade(id)
-	step += 1
+	if _is_boss_step():
+		floor_number += 1          # boss beaten: on to the next floor
+		step = 0
+		beaten.clear()
+	else:
+		step += 1
 	_prepare_step()
 	_show_map()
 
@@ -434,7 +455,7 @@ func _is_boss_step() -> bool:
 ## leaving and re-opening the map or shop doesn't reroll them.
 func _prepare_step() -> void:
 	if _is_boss_step():
-		map_choices = [Opponents.FLOOR_BOSS[floor_number]]
+		map_choices = [Opponents.boss_for(floor_number)]
 	else:
 		map_choices = Opponents.roll_choices(floor_number, 2)
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
@@ -445,27 +466,43 @@ func _show_map() -> void:
 	balls.clear()
 	var map := RunMap.new()
 	map.setup(floor_number, step, beaten, map_choices, coins)
-	map.chosen.connect(_on_opponent_chosen)
+	map.chosen.connect(func(i): _on_opponent_chosen(map_choices[i]))
 	map.shop_requested.connect(_open_shop)
 	add_child(map)
 	_update_labels()
 
 
-func _on_opponent_chosen(id: String) -> void:
-	opponent_id = id
-	opponent = Opponents.ALL[id]
+## `choice` is an opponent dict from Opponents.make (or just an id).
+func _on_opponent_chosen(choice) -> void:
+	if choice is String:
+		choice = Opponents.make(choice)
+	opponent = choice
+	opponent_id = choice.id
 	_start_match()
 
 
 # --- Paddles ---------------------------------------------------------------
 
-## Main paddle each side, plus a Twin Paddle on any side that owns one.
+## Main paddle each side (two small ones for The Twins, each guarding half
+## the goal), plus a Twin Paddle on any side that owns one. Keeps the main
+## paddles where they were, so it's safe to call between points.
 func _build_paddles() -> void:
+	var player_y := player_paddle.y if player_paddle != null else FIELD.y / 2.0
+	var ai_y := ai_paddle.y if ai_paddle != null else FIELD.y / 2.0
 	player_paddle = Paddle.new(0, PADDLE_MARGIN)
-	ai_paddle = Paddle.new(1, FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x)
-	player_paddle.y = FIELD.y / 2.0
-	ai_paddle.y = FIELD.y / 2.0
-	paddles = [player_paddle, ai_paddle]
+	player_paddle.y = player_y
+	var ai_x := FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x
+	ai_paddle = Paddle.new(1, ai_x)
+	ai_paddle.y = ai_y
+	ai_mains = [ai_paddle]
+	if opponent.get("twins", false):
+		var lower := Paddle.new(1, ai_x)
+		ai_paddle.max_y = FIELD.y * 0.55          # top twin; the halves overlap a little
+		lower.min_y = FIELD.y * 0.45
+		ai_paddle.y = FIELD.y * 0.25
+		lower.y = FIELD.y * 0.75
+		ai_mains.append(lower)
+	paddles = [player_paddle] + ai_mains
 	for side in 2:
 		if side_stacks(side, "twin_paddle") > 0:
 			var x := Upgrades.TWIN_X if side == 0 else FIELD.x - Upgrades.TWIN_X - PADDLE_SIZE.x
@@ -478,7 +515,8 @@ func _build_paddles() -> void:
 
 func _update_paddle_sizes() -> void:
 	player_paddle.size = _paddle_size(0)
-	ai_paddle.size = _paddle_size(1)
+	for p in ai_mains:
+		p.size = _paddle_size(1)
 
 
 func _move_player(delta: float) -> void:
@@ -502,18 +540,22 @@ func _move_player(delta: float) -> void:
 
 
 func _move_ai(delta: float) -> void:
-	# Chase the incoming ball that will arrive first; otherwise drift to centre.
-	var target := FIELD.y / 2.0
+	# Chase the incoming ball that will arrive first; otherwise drift back to
+	# the middle of its zone. (The Twins: each paddle only chases balls headed
+	# for its own half.)
 	var incoming := _first_incoming_ball()
-	if state == State.PLAYING and incoming != null:
-		if incoming.ghost_timer <= 0.0:
-			ai_seen_y = incoming.pos.y   # a ghosted ball can't be seen: keep the old guess
-		target = ai_seen_y + ai_offset
-	var diff := target - ai_paddle.y
-	var new_y := ai_paddle.y
-	if absf(diff) > 4.0:
-		new_y += signf(diff) * minf(_paddle_speed(1) * delta, absf(diff))
-	_move_paddle(ai_paddle, new_y, delta)
+	if state == State.PLAYING and incoming != null and incoming.ghost_timer <= 0.0:
+		ai_seen_y = incoming.pos.y   # a ghosted ball can't be seen: keep the old guess
+	for p in ai_mains:
+		var target: float = (p.min_y + p.max_y) / 2.0
+		var aim := ai_seen_y + ai_offset
+		if state == State.PLAYING and incoming != null and aim >= p.min_y and aim <= p.max_y:
+			target = aim
+		var diff: float = target - p.y
+		var new_y: float = p.y
+		if absf(diff) > 4.0:
+			new_y += signf(diff) * minf(_paddle_speed(1) * delta, absf(diff))
+		_move_paddle(p, new_y, delta)
 	_move_twins(1, delta)
 
 
@@ -529,7 +571,7 @@ func _move_twins(side: int, delta: float) -> void:
 func _move_paddle(p: Paddle, new_y: float, delta: float) -> void:
 	var old_y := p.y
 	var half := p.size.y / 2.0
-	p.y = clampf(new_y, half, FIELD.y - half)
+	p.y = clampf(new_y, p.min_y + half, p.max_y - half)
 	p.vel = (p.y - old_y) / delta  # 0 when pinned against a wall
 
 
@@ -611,8 +653,8 @@ func _move_ball(b: Ball, delta: float) -> void:
 
 	if not hit:
 		# Main paddles' top/bottom edges (side saves and deflects).
-		for p in [player_paddle, ai_paddle]:
-			if b.vel.x * p.dir() < 0.0 and _side_hit(b, p):
+		for p in paddles:
+			if p.is_main and b.vel.x * p.dir() < 0.0 and _side_hit(b, p):
 				hit = true
 				break
 	if not hit:
@@ -620,6 +662,10 @@ func _move_ball(b: Ball, delta: float) -> void:
 		for p in paddles:
 			if not p.is_main and _edge_knock(b, p):
 				break
+
+	# The Architect's walls: the ball bounces off any side.
+	if not hit and not walls.is_empty():
+		_collide_walls(b, prev)
 
 	# Shield Wall: an invisible-until-needed barrier in front of the goal.
 	if b.vel.x < 0.0 and shields[0] > 0 and b.pos.x - r <= SHIELD_X:
@@ -728,10 +774,91 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	var aim_vel := player_paddle.vel if p.side == 0 else ai_paddle.vel
 	var motion := clampf(aim_vel / PLAYER_SPEED, -1.0, 1.0)
 	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
+	if p.side == 1 and opponent.get("aim_corners", false):
+		angle = _corner_shot_angle(b)
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
 	_after_hit(b, p.side, motion, out_dir)
 	_on_paddle_hit(b, p, out_dir)
 	_count_bounce(b)
+
+
+## The Sniper: aim straight at the corner of your goal farthest from your
+## paddle (a little noise so it isn't perfect), within the normal angle limit.
+func _corner_shot_angle(b: Ball) -> float:
+	var top_y := BALL_SIZE * 2.0
+	var bottom_y := FIELD.y - BALL_SIZE * 2.0
+	var target_y := top_y if player_paddle.y > FIELD.y / 2.0 else bottom_y
+	var dx := absf(b.pos.x - player_paddle.face_x())
+	var angle := atan2(target_y - b.pos.y, dx) + randf_range(-0.06, 0.06)
+	return clampf(angle, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
+
+
+## The Architect's walls: check the ball's path this frame in small steps
+## (so a fast ball can't skip through a wall), bounce off the side it hit,
+## and chip the wall. Returns true on a hit.
+func _collide_walls(b: Ball, prev: Vector2) -> bool:
+	var r := BALL_SIZE / 2.0
+	var travel: Vector2 = b.pos - prev
+	var steps := maxi(1, ceili(travel.length() / 6.0))
+	var last_free := prev
+	for i in range(1, steps + 1):
+		var at: Vector2 = prev + travel * (float(i) / steps)
+		var ball_rect := Rect2(at - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
+		for w in walls:
+			if not w.rect.intersects(ball_rect):
+				continue
+			# Which side? If the ball was already level with the wall
+			# vertically, it came in from the left/right; otherwise top/bottom.
+			var was := Rect2(last_free - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
+			var level_vertically: bool = was.end.y > w.rect.position.y and was.position.y < w.rect.end.y
+			if level_vertically:
+				b.vel.x = -b.vel.x
+			else:
+				b.vel.y = -b.vel.y
+				b.spin = -b.spin
+			b.pos = last_free
+			_hit_wall(b, w)
+			return true
+		last_free = at
+	return false
+
+
+func _hit_wall(b: Ball, w: Dictionary) -> void:
+	w.hp -= 1
+	w.flash = FLASH_TIME
+	_squash(b, Vector2(1.0 - SQUASH_AMOUNT * 0.7, 1.0 + SQUASH_AMOUNT * 0.7))
+	_count_bounce(b)
+	if w.hp <= 0:
+		walls.erase(w)
+		sfx.play("wallbreak")
+		_spawn_sparks(w.rect.get_center(), Vector2.UP, COLOR_WALL, 18)
+		_spawn_sparks(w.rect.get_center(), Vector2.DOWN, COLOR_WALL, 18)
+		_add_shake(0.35)
+	else:
+		sfx.play("crack", _speed_pitch(b))
+		_spawn_sparks(b.pos, -b.vel.normalized(), COLOR_WALL, 6)
+
+
+## The Architect builds walls until there are `count`. Each goes somewhere
+## in mid-field, clear of the other walls, the serve spot and any ball.
+func _build_walls(count: int) -> void:
+	var built := false
+	for attempt in 60:
+		if walls.size() >= count:
+			break
+		var centre := Vector2(randf_range(WALL_ZONE.position.x, WALL_ZONE.end.x),
+				randf_range(WALL_ZONE.position.y, WALL_ZONE.end.y))
+		var rect := Rect2(centre - WALL_SIZE / 2.0, WALL_SIZE)
+		if rect.grow(20).intersects(SERVE_CLEARANCE):
+			continue
+		if walls.any(func(w): return w.rect.grow(50).intersects(rect)):
+			continue
+		if balls.any(func(x): return rect.grow(40).has_point(x.pos)):
+			continue
+		walls.append({rect = rect, hp = WALL_HP, flash = FLASH_TIME * 2.0})
+		built = true
+	if built:
+		sfx.play("build")
 
 
 ## A mid-field paddle's top or bottom edge touching the ball (e.g. the twin
@@ -768,21 +895,56 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 			_pulse(b)
 
 
+## Set up the next serve: balls waiting at centre (two or three for The
+## Juggler), plus whatever the opponent does between points.
 func _reset_ball() -> void:
-	balls = [Ball.new(FIELD / 2.0)]    # waiting at centre for the serve
+	var n := _serve_ball_count()
+	balls = []
+	for i in n:
+		balls.append(Ball.new(FIELD / 2.0 + Vector2(0, (i - (n - 1) / 2.0) * 70.0)))
 	serve_timer = SERVE_DELAY
 	state = State.SERVING
+	if opponent.get("gambler", false):
+		_gamble()
+	if opponent.has("walls_start"):
+		var cap: int = opponent.phase2_walls_max if phase2 else opponent.walls_max
+		var want: int = opponent.walls_start if scores == [0, 0] else mini(walls.size() + 1, cap)
+		_build_walls(want)
 
 
+func _serve_ball_count() -> int:
+	if phase2 and opponent.has("phase2_serve_balls"):
+		return opponent.phase2_serve_balls
+	return opponent.get("serve_balls", 1)
+
+
+## Serve every waiting ball: the first towards whoever lost the last point,
+## extra ones (The Juggler) alternate directions so both sides are busy.
 func _launch_ball() -> void:
-	var angle := randf_range(-0.45, 0.45)
 	rally_speed = BALL_START_SPEED
 	if balls.is_empty():
 		balls = [Ball.new(FIELD / 2.0)]
-	balls[0].vel = Vector2(cos(angle) * serve_dir, sin(angle)) * BALL_START_SPEED
+	for i in balls.size():
+		var angle := randf_range(-0.45, 0.45)
+		var dir := serve_dir if i % 2 == 0 else -serve_dir
+		balls[i].vel = Vector2(cos(angle) * dir, sin(angle)) * BALL_START_SPEED
 	_roll_ai_offset()
 	state = State.PLAYING
+	phase_banner = ""
 	message_label.text = ""        # the hint is done once the ball is in play
+
+
+## The Gambler: a new random upgrade every point.
+func _gamble() -> void:
+	var had_twin := side_stacks(1, "twin_paddle") > 0
+	var pick: String = Opponents.GAMBLER_POOL.pick_random()
+	ai_owned = {pick: 1}
+	if had_twin or pick == "twin_paddle":
+		_build_paddles()
+	shields[1] = side_stacks(1, "shield_wall")
+	sfx.play("reroll")
+	ai_paddle.flash = FLASH_TIME * 2.0
+	_update_labels()
 
 
 # --- Scoring and run flow --------------------------------------------------
@@ -794,7 +956,13 @@ func _score(side: int, b: Ball = null) -> void:
 		coins += _coins_per_point()
 		if opponent.get("grow_on_score", 0.0) > 0.0 and scores[0] < _win_target(0):
 			ai_growth += opponent.grow_on_score
-			ai_paddle.flash = FLASH_TIME * 2.0
+			for p in ai_mains:
+				p.flash = FLASH_TIME * 2.0
+		# Boss phase 2 once you're one point from winning.
+		if opponent.has("phase2_text") and not phase2 and scores[0] == _win_target(0) - 1:
+			phase2 = true
+			phase_banner = "%s — PHASE 2\n%s" % [opponent.name.to_upper(), opponent.phase2_text]
+			sfx.play("phase")
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
@@ -804,8 +972,9 @@ func _score(side: int, b: Ball = null) -> void:
 			last_win_bonus = scores[0] - scores[1]
 			coins += last_win_bonus
 			beaten.append(opponent_id)
+			matches_won += 1
 			sfx.play("win")
-			if _is_boss_step() and floor_number >= Opponents.LAST_BUILT_FLOOR:
+			if _is_boss_step() and floor_number >= Opponents.FINAL_FLOOR:
 				state = State.RUN_WON
 			else:
 				state = State.MATCH_WON
@@ -829,7 +998,16 @@ func _score(side: int, b: Ball = null) -> void:
 func _start_match() -> void:
 	scores = [0, 0]
 	ai_growth = 0.0
+	phase2 = false
+	phase_banner = ""
+	walls.clear()
 	reset_pending = false
+	# The Mirror copies your upgrades for this match; others start with none.
+	ai_owned = {}
+	if opponent.get("mirror", false):
+		for id in owned:
+			if not Opponents.MIRROR_SKIP.has(id):
+				ai_owned[id] = owned[id]
 	shields = [side_stacks(0, "shield_wall"), side_stacks(1, "shield_wall")]
 	active_cooldown = 0.0
 	dash_timer = 0.0
@@ -837,6 +1015,9 @@ func _start_match() -> void:
 	last_player_hit_at = -INF
 	last_player_hit_ball = null
 	_build_paddles()
+	player_paddle.y = FIELD.y / 2.0
+	for p in ai_mains:
+		p.y = (p.min_y + p.max_y) / 2.0
 	serve_dir = 1 if randf() < 0.5 else -1
 	_reset_ball()
 	_update_labels()
@@ -851,6 +1032,8 @@ func _new_run() -> void:
 	floor_number = 1
 	step = 0
 	beaten.clear()
+	matches_won = 0
+	walls.clear()
 	scores = [0, 0]
 	_build_paddles()
 	_prepare_step()
@@ -875,23 +1058,33 @@ func _update_labels() -> void:
 		names.append(text)
 	upgrades_label.text = "  ·  ".join(names)
 
+	# The opponent's upgrades (Mirror / Gambler), under the coins.
+	var ai_names := []
+	for id in ai_owned:
+		var n: int = ai_owned[id]
+		ai_names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
+	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP \
+			else "%s: %s" % [opponent.name.to_upper(), "  ·  ".join(ai_names)]
+
 	match state:
 		State.MAP:
 			message_label.text = ""
 		State.RUN_OVER:
-			var wins := beaten.size()
-			message_label.text = "RUN OVER — beaten by %s\n%d match%s won · Press Enter or Space for a new run" \
-					% [opponent.name, wins, "" if wins == 1 else "es"]
+			message_label.text = "RUN OVER — beaten by %s on floor %d\n%d match%s won · Press Enter or Space for a new run" \
+					% [opponent.name, floor_number, matches_won, "" if matches_won == 1 else "es"]
 		State.RUN_WON:
-			message_label.text = "FLOOR %d CLEARED! %s is beaten.\nFloors 2–3 aren't built yet · Press Enter or Space for a new run" \
-					% [floor_number, opponent.name]
+			message_label.text = "RUN COMPLETE! %s is beaten.\nAll %d matches won · Press Enter or Space for a new run" \
+					% [opponent.name, matches_won]
 		State.MATCH_WON:
-			message_label.text = "MATCH WON!\n+%d bonus coin%s for winning %d–%d" \
-					% [last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
+			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
+			message_label.text = "%s\n+%d bonus coin%s for winning %d–%d" \
+					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
 		State.SECOND_WIND:
 			message_label.text = "SECOND WIND!\nReplaying the match vs %s" % opponent.name
 		_:
-			if scores == [0, 0]:
+			if phase_banner != "":
+				message_label.text = phase_banner
+			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
 				var hint := "VS %s — %s" % [opponent.name.to_upper(), opponent.twist]
 				if floor_number == 1 and step == 0:
@@ -1034,6 +1227,14 @@ func _draw() -> void:
 		if not p.is_main:
 			color = color.darkened(0.15)
 		_draw_glow_rect(p.rect(), color, p.flash / FLASH_TIME)
+
+	# The Architect's walls: dimmer as they crack, with pips for hits left.
+	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
+		for w in walls:
+			var strength: float = float(w.hp) / WALL_HP
+			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), w.flash / FLASH_TIME)
+			for i in w.hp:
+				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
 	# Active cooldown bar, under the active label.
 	if active_id != "":

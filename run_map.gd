@@ -3,22 +3,23 @@ extends CanvasLayer
 ## Beaten steps show who you beat; the current step offers opponent cards
 ## to choose from (one card for the boss); later steps are hidden, except
 ## the boss, who is always shown so you know what's coming.
-## Emits `chosen(opponent_id)` once and then removes itself.
+## Emits `chosen(index)` (into the choices it was given) once and then
+## removes itself.
 
-signal chosen(opponent_id: String)
+signal chosen(index: int)
 signal shop_requested
 
 const Opponents := preload("res://opponents.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.5           # so a key still held from the last screen can't auto-pick
-const CARD_SIZE := Vector2(220, 120)
+const CARD_SIZE := Vector2(220, 140)
 const COLOR_OPPONENT := Color(1.0, 0.25, 0.75)
 const COLOR_COINS := Color(0.45, 1.0, 0.5)
 
 var _floor: int
 var _step: int                     # 0..MATCHES_PER_FLOOR (last = boss)
 var _beaten: Array                 # opponent ids beaten so far on this floor
-var _choices: Array                # ids offered at the current step
+var _choices: Array                # opponents offered at the current step (dicts from Opponents.make)
 var _coins: int
 var _buttons: Array[Button] = []
 
@@ -110,8 +111,8 @@ func _make_step(i: int, is_boss_step: bool) -> Control:
 		content.add_child(UI.label("Beaten", 15, Color(0.45, 1.0, 0.5, 0.7)))
 		col.add_child(p)
 	elif i == _step:
-		for id in _choices:
-			col.add_child(_make_choice(id))
+		for c in _choices.size():
+			col.add_child(_make_choice(_choices[c], c))
 	elif is_boss_step:
 		# Bosses are announced in advance.
 		var boss_id: String = Opponents.FLOOR_BOSS[_floor]
@@ -129,15 +130,14 @@ func _make_step(i: int, is_boss_step: bool) -> Control:
 	return col
 
 
-func _make_choice(id: String) -> Button:
-	var def: Dictionary = Opponents.ALL[id]
-	var color := UI.COLOR_BOSS if Opponents.is_boss(id) else COLOR_OPPONENT
+func _make_choice(def: Dictionary, index: int) -> Button:
+	var color := UI.COLOR_BOSS if def.get("boss", false) else COLOR_OPPONENT
 	var card := UI.card_button(CARD_SIZE, color)
 	card.disabled = true
 	var content: VBoxContainer = card.get_meta("content")
 	content.add_child(UI.label(def.name, 20, color))
 	content.add_child(UI.label(def.twist, 15, UI.COLOR_TEXT, true))
-	card.pressed.connect(_on_pressed.bind(id))
+	card.pressed.connect(_on_pressed.bind(index))
 	_buttons.append(card)
 	return card
 
@@ -149,8 +149,8 @@ func _on_shop_pressed() -> void:
 	queue_free()
 
 
-func _on_pressed(id: String) -> void:
+func _on_pressed(index: int) -> void:
 	for b in _buttons:
 		b.disabled = true
-	chosen.emit(id)
+	chosen.emit(index)
 	queue_free()
