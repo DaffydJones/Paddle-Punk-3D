@@ -18,6 +18,7 @@ const Upgrades := preload("res://upgrades.gd")
 const Opponents := preload("res://opponents.gd")
 const UpgradePicker := preload("res://upgrade_picker.gd")
 const RunMap := preload("res://run_map.gd")
+const Shop := preload("res://shop.gd")
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -102,6 +103,8 @@ var coins := 0
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
 var active_id := ""                # player's Active upgrade ("" = none)
 var second_wind_used := false
+var map_choices: Array = []        # opponents offered at this step (fixed until you pick)
+var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
 
 # Match state: reset every match.
 var shields := [0, 0]              # Shield Wall blocks left per side
@@ -278,24 +281,71 @@ func _win_target(side: int) -> int:
 	return maxi(1, WIN_SCORE - side_stacks(side, "overtime"))
 
 
-func _show_picker() -> void:
+## Upgrades that can't be offered right now: the Active you already hold,
+## and Second Wind once it's been used. (Maxed-out ones are skipped too.)
+func _excluded_upgrades() -> Array:
 	var excluded := [active_id] if active_id != "" else []
 	if second_wind_used:
 		excluded.append("second_wind")
+	return excluded
+
+
+func _show_picker() -> void:
 	var picker := UpgradePicker.new()
-	picker.setup(Upgrades.roll_choices(3, owned, excluded), owned,
+	picker.setup(Upgrades.roll_choices(3, owned, _excluded_upgrades()), owned,
 			"%s beaten! Pick an upgrade" % opponent.name, active_id)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
 
 func _on_upgrade_picked(id: String) -> void:
+	_grant_upgrade(id)
+	step += 1
+	_prepare_step()
+	_show_map()
+
+
+func _grant_upgrade(id: String) -> void:
 	if Upgrades.is_active(id):
 		active_id = id             # one Active slot: a new one replaces the old
 	else:
 		owned[id] = stacks(id) + 1
-	step += 1
-	_show_map()
+	_update_labels()
+
+
+# --- Shop ------------------------------------------------------------------
+
+func _open_shop() -> void:
+	var shop := Shop.new()
+	shop.setup(shop_stock, coins, owned, active_id)
+	shop.buy_requested.connect(_on_shop_buy.bind(shop))
+	shop.reroll_requested.connect(_on_shop_reroll.bind(shop))
+	shop.closed.connect(_show_map)
+	add_child(shop)
+
+
+func _on_shop_buy(id: String, shop: Node) -> void:
+	var slot := shop_stock.find(id)
+	var cost := Upgrades.price(id)
+	if slot < 0 or coins < cost:
+		sfx.play("denied")
+		return
+	coins -= cost
+	shop_stock[slot] = ""          # sold
+	_grant_upgrade(id)
+	sfx.play("buy")
+	shop.refresh(shop_stock, coins, owned, active_id)
+
+
+func _on_shop_reroll(shop: Node) -> void:
+	if coins < Upgrades.SHOP_REROLL_COST:
+		sfx.play("denied")
+		return
+	coins -= Upgrades.SHOP_REROLL_COST
+	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	sfx.play("reroll")
+	_update_labels()
+	shop.refresh(shop_stock, coins, owned, active_id)
 
 
 ## Active button pressed during play.
@@ -379,17 +429,23 @@ func _is_boss_step() -> bool:
 	return step >= Opponents.MATCHES_PER_FLOOR
 
 
+## New step on the map: roll its opponent choices and shop stock once, so
+## leaving and re-opening the map or shop doesn't reroll them.
+func _prepare_step() -> void:
+	if _is_boss_step():
+		map_choices = [Opponents.FLOOR_BOSS[floor_number]]
+	else:
+		map_choices = Opponents.roll_choices(floor_number, 2)
+	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+
+
 func _show_map() -> void:
 	state = State.MAP
 	balls.clear()
-	var choices: Array
-	if _is_boss_step():
-		choices = [Opponents.FLOOR_BOSS[floor_number]]
-	else:
-		choices = Opponents.roll_choices(floor_number, 2)
 	var map := RunMap.new()
-	map.setup(floor_number, step, beaten, choices, coins)
+	map.setup(floor_number, step, beaten, map_choices, coins)
 	map.chosen.connect(_on_opponent_chosen)
+	map.shop_requested.connect(_open_shop)
 	add_child(map)
 	_update_labels()
 
@@ -793,6 +849,7 @@ func _new_run() -> void:
 	beaten.clear()
 	scores = [0, 0]
 	_build_paddles()
+	_prepare_step()
 	_show_map()
 
 

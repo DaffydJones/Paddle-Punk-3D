@@ -47,6 +47,11 @@ const TYPE_COLORS := {
 	"Rule-bender": Color(1.0, 0.3, 0.3),   # red
 }
 
+# Shop (between matches, opened from the run map).
+const PRICES := {"Common": 4, "Uncommon": 6, "Rare": 9, "Legendary": 14}
+const SHOP_SIZE := 3               # upgrades in stock per visit
+const SHOP_REROLL_COST := 2
+
 # How often each rarity is rolled, relative to each other.
 const RARITY_WEIGHTS := {"Common": 60, "Uncommon": 28, "Rare": 10, "Legendary": 2}
 
@@ -104,6 +109,10 @@ static func max_stacks(id: String) -> int:
 static func is_maxed(id: String, stacks: int) -> bool:
 	var cap := max_stacks(id)
 	return cap >= 0 and stacks >= cap
+
+
+static func price(id: String) -> int:
+	return PRICES[ALL[id].rarity]
 
 
 static func is_active(id: String) -> bool:

@@ -6,12 +6,14 @@ extends CanvasLayer
 ## Emits `chosen(opponent_id)` once and then removes itself.
 
 signal chosen(opponent_id: String)
+signal shop_requested
 
 const Opponents := preload("res://opponents.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.5           # so a key still held from the last screen can't auto-pick
 const CARD_SIZE := Vector2(220, 120)
 const COLOR_OPPONENT := Color(1.0, 0.25, 0.75)
+const COLOR_COINS := Color(0.45, 1.0, 0.5)
 
 var _floor: int
 var _step: int                     # 0..MATCHES_PER_FLOOR (last = boss)
@@ -48,7 +50,7 @@ func _ready() -> void:
 	var heading := UI.label("FLOOR %d" % _floor, 40, UI.COLOR_TEXT)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(heading)
-	var sub := UI.label("Choose your next opponent  ·  coins %d" % _coins, 18, UI.COLOR_DIM)
+	var sub := UI.label("Choose your next opponent", 18, UI.COLOR_DIM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)
 
@@ -64,6 +66,25 @@ func _ready() -> void:
 			arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(arrow)
 		row.add_child(_make_step(i, i == steps - 1))
+
+	# Shop: spend coins between matches.
+	var shop_row := CenterContainer.new()
+	column.add_child(shop_row)
+	var shop := Button.new()
+	shop.text = "SHOP  ·  %d coins" % _coins
+	shop.custom_minimum_size = Vector2(260, 50)
+	shop.focus_mode = Control.FOCUS_ALL
+	shop.disabled = true
+	UI.style_button(shop, COLOR_COINS)
+	shop.add_theme_font_size_override("font_size", 18)
+	shop.add_theme_color_override("font_color", COLOR_COINS)
+	shop.add_theme_color_override("font_focus_color", COLOR_COINS)
+	shop.add_theme_color_override("font_hover_color", COLOR_COINS)
+	shop.add_theme_color_override("font_disabled_color", Color(COLOR_COINS, 0.4))
+	shop.mouse_entered.connect(func(): if not shop.disabled: shop.grab_focus())
+	shop.pressed.connect(_on_shop_pressed)
+	shop_row.add_child(shop)
+	_buttons.append(shop)          # enabled with the cards, focused after them
 
 	await get_tree().create_timer(INPUT_DELAY).timeout
 	for b in _buttons:
@@ -119,6 +140,13 @@ func _make_choice(id: String) -> Button:
 	card.pressed.connect(_on_pressed.bind(id))
 	_buttons.append(card)
 	return card
+
+
+func _on_shop_pressed() -> void:
+	for b in _buttons:
+		b.disabled = true
+	shop_requested.emit()
+	queue_free()
 
 
 func _on_pressed(id: String) -> void:
