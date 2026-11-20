@@ -533,25 +533,35 @@ func _move_ball(b: Ball, delta: float) -> void:
 
 	# Paddle faces: did the ball's leading edge cross a face this frame?
 	# (Checked against the movement, so a fast ball can't tunnel through.)
+	# Main paddles have one face (towards the opponent). Mid-field paddles
+	# (Twin Paddle) are solid all round: front, back, top and bottom.
 	var hit := false
 	for p in paddles:
-		var d: int = p.dir()
-		if b.vel.x * d >= 0.0:
-			continue               # moving away from this paddle
-		var face: float = p.face_x()
-		var lead_prev := prev.x - r * d
-		var lead_now: float = b.pos.x - r * d
-		if (lead_prev - face) * d >= 0.0 and (lead_now - face) * d <= 0.0 \
-				and absf(b.pos.y - p.y) <= p.size.y / 2.0 + r:
-			b.pos.x = face + r * d
-			_paddle_return(b, p)
-			hit = true
+		for d: int in ([p.dir()] if p.is_main else [1, -1]):   # d = direction this face sends the ball
+			if b.vel.x * d >= 0.0:
+				continue           # moving away from this face
+			var face: float = p.x + p.size.x if d == 1 else p.x
+			var lead_prev := prev.x - r * d
+			var lead_now: float = b.pos.x - r * d
+			if (lead_prev - face) * d >= 0.0 and (lead_now - face) * d <= 0.0 \
+					and absf(b.pos.y - p.y) <= p.size.y / 2.0 + r:
+				b.pos.x = face + r * d
+				_paddle_return(b, p, d)
+				hit = true
+				break
+		if hit:
 			break
 
-	# Main paddles' top/bottom edges (side saves and deflects).
 	if not hit:
+		# Main paddles' top/bottom edges (side saves and deflects).
 		for p in [player_paddle, ai_paddle]:
 			if b.vel.x * p.dir() < 0.0 and _side_hit(b, p):
+				hit = true
+				break
+	if not hit:
+		# Mid-field paddles' top/bottom edges: knocked away up or down.
+		for p in paddles:
+			if not p.is_main and _edge_knock(b, p):
 				break
 
 	# Shield Wall: an invisible-until-needed barrier in front of the goal.
@@ -637,7 +647,7 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 		b.pos.x = face_x + r * d
 		var angle := edge * SIDE_SAVE_ANGLE
 		b.vel = Vector2(cos(angle) * d, sin(angle)) * _return_speed(p.side)
-		_after_hit(b, p.side, 0.0)
+		_after_hit(b, p.side, 0.0, d)
 		_on_side_save(b, p)
 		_count_bounce(b)
 		return true
@@ -652,26 +662,44 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 ## and hitting off-centre adds more tilt (top half = up, bottom half = down).
 ## Each hit also speeds the ball up a little. Your twin paddle aims with your
 ## main paddle's movement, so "move up -> ball goes up" holds for it too.
-func _paddle_return(b: Ball, p: Paddle) -> void:
+## `out_dir` = which way this face sends the ball (+1 right, -1 left); a
+## mid-field paddle's back face sends it the "wrong" way, back towards its
+## own side.
+func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	var reach := p.size.y / 2.0 + BALL_SIZE / 2.0
 	var offset := clampf((b.pos.y - p.y) / reach, -1.0, 1.0)
 	var aim_vel := player_paddle.vel if p.side == 0 else ai_paddle.vel
 	var motion := clampf(aim_vel / PLAYER_SPEED, -1.0, 1.0)
 	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
-	b.vel = Vector2(cos(angle) * p.dir(), sin(angle)) * _return_speed(p.side)
-	_after_hit(b, p.side, motion)
-	_on_paddle_hit(b, p)
+	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
+	_after_hit(b, p.side, motion, out_dir)
+	_on_paddle_hit(b, p, out_dir)
 	_count_bounce(b)
 
 
-## Everything that follows any successful return by `side`.
-func _after_hit(b: Ball, side: int, motion: float) -> void:
+## A mid-field paddle's top or bottom edge touching the ball (e.g. the twin
+## moving into it): the ball is pushed out and knocked away up or down,
+## keeping its sideways direction. Returns true if they touched.
+func _edge_knock(b: Ball, p: Paddle) -> bool:
+	var r := BALL_SIZE / 2.0
+	var ball_rect := Rect2(b.pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
+	if not p.rect().intersects(ball_rect):
+		return false
+	var edge := -1.0 if b.pos.y < p.y else 1.0
+	b.pos.y = p.y + edge * (p.size.y / 2.0 + r + 0.5)
+	b.vel.y = edge * maxf(absf(b.vel.y), absf(p.vel) + SIDE_ESCAPE_MARGIN)
+	_on_deflect(b)
+	_count_bounce(b)
+	return true
+
+
+## Everything that follows any successful return by `side`, sent off in
+## direction `out_dir` (+1 right, -1 left).
+func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	b.last_hitter = side
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
-	# mirrored for the right-hand paddle so "moving up" means the same thing
-	# for both sides.
-	var dir := 1.0 if side == 0 else -1.0
-	b.spin = Upgrades.CURVE_DIRECTION * motion * dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
+	# mirrored by travel direction so "moving up" always bends it back down.
+	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
 	b.ghost_armed = side == 0 and stacks("ghost_ball") > 0
 	b.ghost_timer = 0.0
 	if side == 0:
@@ -841,12 +869,12 @@ func _paddle_color(side: int) -> Color:
 	return COLOR_PLAYER if side == 0 else COLOR_AI
 
 
-func _on_paddle_hit(b: Ball, p: Paddle) -> void:
+func _on_paddle_hit(b: Ball, p: Paddle, out_dir: int) -> void:
 	var frac := _speed_frac(b)
 	sfx.play("hit", _speed_pitch(b))
 	p.flash = FLASH_TIME
 	_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
-	_spawn_sparks(b.pos, Vector2(p.dir(), 0), _paddle_color(p.side), 4 + int(8 * frac))
+	_spawn_sparks(b.pos, Vector2(out_dir, 0), _paddle_color(p.side), 4 + int(8 * frac))
 	if b.vel.length() >= SHAKE_HIT_MIN_SPEED:
 		_add_shake(0.25 + 0.3 * frac)
 
