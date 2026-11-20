@@ -33,7 +33,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 | Upgrade | Type | Rarity | What it does |
 | --- | --- | --- | --- |
-| Long Paddle | Paddle | Common | Paddle 25% taller |
+| Long Paddle | Paddle | Common | Paddle 20% taller (max 5 stacks) |
 | Quick Feet | Paddle | Common | Paddle moves 20% faster |
 | Heavy Hit | Ball | Common | Your returns are 15% faster |
 | Lucky Coin | Economy | Common | +1 coin per point scored |

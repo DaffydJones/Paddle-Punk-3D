@@ -9,12 +9,14 @@ const Upgrades := preload("res://upgrades.gd")
 const INPUT_DELAY := 0.5           # ignore input briefly so a held key can't auto-pick
 
 var _choices: Array
+var _owned: Dictionary
 var _title: String
 var _buttons: Array[Button] = []
 
 
-func setup(choices: Array, title: String) -> void:
+func setup(choices: Array, owned: Dictionary, title: String) -> void:
 	_choices = choices
+	_owned = owned
 	_title = title
 
 
@@ -86,7 +88,11 @@ func _make_card(id: String) -> Button:
 	margin.add_child(text)
 
 	text.add_child(_card_label(def.name, 26, color))
-	text.add_child(_card_label("%s · %s" % [def.type, def.rarity], 15, Color(1, 1, 1, 0.55)))
+	var info := "%s · %s" % [def.type, def.rarity]
+	var cap := Upgrades.max_stacks(id)
+	if cap > 0:
+		info += " · %d/%d" % [_owned.get(id, 0), cap]
+	text.add_child(_card_label(info, 15, Color(1, 1, 1, 0.55)))
 	var desc := _card_label(def.desc, 19, Color(0.92, 0.92, 0.98))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(desc)

@@ -4,7 +4,7 @@ extends RefCounted
 ## upgrade the player owns. Upgrades stack: each extra copy adds the bonus again.
 
 # Effect sizes, per stack.
-const LONG_PADDLE_BONUS := 0.25    # +25% paddle height
+const LONG_PADDLE_BONUS := 0.20    # +20% paddle height (max 5 stacks = double height)
 const QUICK_FEET_BONUS := 0.20     # +20% paddle speed
 const HEAVY_HIT_BONUS := 0.15      # your returns +15% faster
 const LUCKY_COIN_BONUS := 1        # +1 coin per point you score
@@ -20,18 +20,30 @@ const TYPE_COLORS := {
 }
 
 const ALL := {
-	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 25% taller"},
+	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", max_stacks = 5},
 	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster"},
 	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster"},
 	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
 }
 
 ## Upgrades that can currently be offered. Milestone 4 = the 4 Commons.
+## An entry may set `max_stacks`; once owned that many times it's no longer offered.
 const POOL := ["long_paddle", "quick_feet", "heavy_hit", "lucky_coin"]
 
 
-## Pick `count` different upgrades at random from the pool.
-static func roll_choices(count: int) -> Array:
-	var pool := POOL.duplicate()
+## Pick `count` different upgrades at random from the pool, skipping any
+## the player already owns at their `max_stacks` cap. `owned`: id -> stacks.
+static func roll_choices(count: int, owned: Dictionary) -> Array:
+	var pool := POOL.filter(func(id): return not is_maxed(id, owned.get(id, 0)))
 	pool.shuffle()
 	return pool.slice(0, mini(count, pool.size()))
+
+
+## -1 = no cap.
+static func max_stacks(id: String) -> int:
+	return ALL[id].get("max_stacks", -1)
+
+
+static func is_maxed(id: String, stacks: int) -> bool:
+	var cap := max_stacks(id)
+	return cap >= 0 and stacks >= cap

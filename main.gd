@@ -202,7 +202,7 @@ func _coins_per_point() -> int:
 
 func _show_picker() -> void:
 	var picker := UpgradePicker.new()
-	picker.setup(Upgrades.roll_choices(3), "Match %d won! Pick an upgrade" % match_number)
+	picker.setup(Upgrades.roll_choices(3, owned), owned, "Match %d won! Pick an upgrade" % match_number)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
