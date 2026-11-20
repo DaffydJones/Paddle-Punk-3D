@@ -487,10 +487,13 @@ func _roll_ai_offset() -> void:
 func _move_ball(b: Ball, delta: float) -> void:
 	var r := BALL_SIZE / 2.0
 
-	# Curveball spin and Magnet bend the path.
+	# Curveball spin turns the path in an arc (speed unchanged); Magnet pulls.
 	if b.spin != 0.0:
-		b.vel.y += b.spin * delta
+		b.vel = b.vel.rotated(b.spin * delta)
+		b.spin_angle += b.spin * 40.0 * delta    # visible stripe spins with it
 		b.spin *= exp(-delta / Upgrades.CURVE_DECAY)
+		if absf(b.spin) < 0.005:
+			b.spin = 0.0
 	_apply_magnets(b, delta)
 
 	var prev: Vector2 = b.pos
@@ -649,8 +652,11 @@ func _paddle_return(b: Ball, p: Paddle) -> void:
 ## Everything that follows any successful return by `side`.
 func _after_hit(b: Ball, side: int, motion: float) -> void:
 	b.last_hitter = side
-	# Curveball: moving while hitting puts spin on the ball.
-	b.spin = motion * Upgrades.CURVE_ACCEL * side_stacks(side, "curveball")
+	# Curveball: moving while hitting puts side spin on the ball. The turn is
+	# mirrored for the right-hand paddle so "moving up" means the same thing
+	# for both sides.
+	var dir := 1.0 if side == 0 else -1.0
+	b.spin = Upgrades.CURVE_DIRECTION * motion * dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
 	b.ghost_armed = side == 0 and stacks("ghost_ball") > 0
 	b.ghost_timer = 0.0
 	if side == 0:
@@ -967,6 +973,10 @@ func _draw() -> void:
 			for i in range(3, 0, -1):
 				draw_circle(Vector2.ZERO, r + i * 4.0, Color(COLOR_BALL, 0.08))
 			draw_circle(Vector2.ZERO, r, COLOR_BALL)
+			if b.spin != 0.0:
+				# Spinning ball: a dark stripe rotates across it, so you can read the spin.
+				var stripe := Vector2.from_angle(b.spin_angle) * (r - 1.0)
+				draw_line(-stripe, stripe, Color(COLOR_BG, 0.7), 3.0)
 		draw_set_transform(Vector2.ZERO)
 
 

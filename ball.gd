@@ -3,7 +3,8 @@ extends RefCounted
 
 var pos := Vector2.ZERO
 var vel := Vector2.ZERO
-var spin := 0.0                    # Curveball: vertical pull in px/s², fades over time
+var spin := 0.0                    # Curveball side spin: how fast the path turns, rad/s (+ = clockwise on screen)
+var spin_angle := 0.0              # visual only: rotation of the stripe drawn on a spinning ball
 var last_hitter := -1              # side that last hit it: 0 player, 1 AI, -1 serve
 var bounces := 0                   # Split Shot: walls + paddles since serve / last split
 var ghost_armed := false           # Ghost Ball: goes invisible to the AI at mid-field

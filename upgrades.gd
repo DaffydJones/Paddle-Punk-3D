@@ -11,8 +11,12 @@ const QUICK_FEET_BONUS := 0.20     # +20% paddle speed
 const HEAVY_HIT_BONUS := 0.15      # your returns +15% faster
 const LUCKY_COIN_BONUS := 1        # +1 coin per point you score
 
-const CURVE_ACCEL := 250.0         # Curveball: vertical pull (px/s²) at full paddle speed
-const CURVE_DECAY := 0.5           # seconds for the spin to fade to ~37%
+# Curveball = side spin. Brushing the ball while moving spins it, and the
+# spin turns its path in a steady arc (Magnus effect) *against* the paddle's
+# movement: move up while hitting -> it leaves aimed up, then bends back down.
+const CURVE_TURN_RATE := 0.22      # rad/s the path turns, per stack, at full paddle speed
+const CURVE_DECAY := 3.0           # seconds for the spin to fade to ~37% (lasts the whole flight)
+const CURVE_DIRECTION := -1.0      # -1 = curves against your movement (real spin); +1 = with it
 const RICOCHET_BONUS := 0.05       # +5% ball speed per wall bounce (balls you hit last)
 const RICOCHET_MAX_MULT := 1.3     # wall boosts stop at 130% of max rally speed
 const SPLIT_EVERY := 5             # Split Shot: every 5th bounce (walls or paddles); each extra stack: 1 sooner
@@ -50,7 +54,7 @@ const ALL := {
 	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster"},
 	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster"},
 	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
-	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting curves the ball", max_stacks = 3},
+	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting puts side spin on the ball: it bends back against your movement", max_stacks = 3},
 	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
 	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
 	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
