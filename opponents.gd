@@ -21,7 +21,7 @@ const ALL := {
 	},
 	"gatekeeper": {
 		name = "The Gatekeeper", boss = true, twist = "Grows each time you score",
-		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.4,
+		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.5,
 	},
 }
 
