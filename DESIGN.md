@@ -17,7 +17,7 @@ Nov 19, 2026 · @Dave
 - **Controls:** W/S or arrow keys to move; gamepad stick supported. One action button triggers your Active upgrade. You hold one Active at a time; picking a new one replaces it.
 - **Paddle angle:** where the ball hits the paddle sets its bounce angle, so aiming is a skill.
 - **One loss ends the run:** losing any match ends the run, unless Second Wind is still unused. Matches go to 3 points to keep runs short (changed from 5 after playtesting on 2026-11-19). Revisit after playtesting if it's too hard.
-- **Points as currency:** each point scored drops 1 coin, spent in the shop between matches.
+- **Points as currency:** each point scored drops 1 coin, spent in the shop between matches. Winning a match also pays a bonus of 1 coin per point of winning margin (3–0 pays +3, 3–2 pays +1).
 
 ## Run structure
 

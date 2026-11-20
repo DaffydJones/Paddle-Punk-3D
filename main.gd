@@ -105,6 +105,7 @@ var active_id := ""                # player's Active upgrade ("" = none)
 var second_wind_used := false
 var map_choices: Array = []        # opponents offered at this step (fixed until you pick)
 var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
+var last_win_bonus := 0            # coins from the point-difference bonus, for the win message
 
 # Match state: reset every match.
 var shields := [0, 0]              # Shield Wall blocks left per side
@@ -799,6 +800,9 @@ func _score(side: int, b: Ball = null) -> void:
 	_on_goal(side, b)
 	if scores[side] >= _win_target(side):
 		if side == 0:
+			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
+			last_win_bonus = scores[0] - scores[1]
+			coins += last_win_bonus
 			beaten.append(opponent_id)
 			sfx.play("win")
 			if _is_boss_step() and floor_number >= Opponents.LAST_BUILT_FLOOR:
@@ -882,7 +886,8 @@ func _update_labels() -> void:
 			message_label.text = "FLOOR %d CLEARED! %s is beaten.\nFloors 2–3 aren't built yet · Press Enter or Space for a new run" \
 					% [floor_number, opponent.name]
 		State.MATCH_WON:
-			message_label.text = "MATCH WON!"
+			message_label.text = "MATCH WON!\n+%d bonus coin%s for winning %d–%d" \
+					% [last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
 		State.SECOND_WIND:
 			message_label.text = "SECOND WIND!\nReplaying the match vs %s" % opponent.name
 		_:
