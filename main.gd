@@ -104,7 +104,6 @@ var active_id := ""                # player's Active upgrade ("" = none)
 var second_wind_used := false
 
 # Match state: reset every match.
-var hit_counts := [0, 0]           # paddle hits per side (Split Shot)
 var shields := [0, 0]              # Shield Wall blocks left per side
 var active_cooldown := 0.0
 var dash_timer := 0.0
@@ -335,9 +334,23 @@ func _pulse(b: Ball) -> void:
 	_add_shake(0.4)
 
 
+## Every bounce off a wall, paddle or shield. Split Shot: each ball splits
+## on its Nth bounce (N = 5, 4, 3 with more stacks); both halves restart the
+## count. Works for whichever side owns it (later: The Mirror copies yours).
+func _count_bounce(b: Ball) -> void:
+	b.bounces += 1
+	var split := maxi(side_stacks(0, "split_shot"), side_stacks(1, "split_shot"))
+	if split == 0 or balls.size() >= Upgrades.MAX_BALLS:
+		return
+	if b.bounces >= maxi(2, Upgrades.SPLIT_EVERY - (split - 1)):
+		_split(b)
+
+
 ## Split Shot: the ball fans out into two.
 func _split(b: Ball) -> void:
+	b.bounces = 0
 	var twin := b.clone() as Ball
+	twin.bounces = 0
 	b.vel = b.vel.rotated(Upgrades.SPLIT_ANGLE)
 	twin.vel = twin.vel.rotated(-Upgrades.SPLIT_ANGLE)
 	balls.append(twin)
@@ -498,6 +511,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.spin = -b.spin
 		_apply_ricochet(b)
 		_on_wall_hit(b)
+		_count_bounce(b)
 
 	# Paddle faces: did the ball's leading edge cross a face this frame?
 	# (Checked against the movement, so a fast ball can't tunnel through.)
@@ -578,6 +592,7 @@ func _shield_block(b: Ball, side: int) -> void:
 	_spawn_sparks(b.pos, Vector2(1 if side == 0 else -1, 0), Upgrades.TYPE_COLORS["Survival"], 20)
 	_add_shake(0.5)
 	freeze_timer = SAVE_FREEZE
+	_count_bounce(b)
 
 
 ## Handles a ball touching a main paddle's top or bottom edge after it has
@@ -606,10 +621,12 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 		b.vel = Vector2(cos(angle) * d, sin(angle)) * _return_speed(p.side)
 		_after_hit(b, p.side, 0.0)
 		_on_side_save(b, p)
+		_count_bounce(b)
 		return true
 
 	b.vel.y = edge * maxf(absf(b.vel.y), absf(p.vel) + SIDE_ESCAPE_MARGIN)
 	_on_deflect(b)
+	_count_bounce(b)
 	return true
 
 
@@ -626,12 +643,12 @@ func _paddle_return(b: Ball, p: Paddle) -> void:
 	b.vel = Vector2(cos(angle) * p.dir(), sin(angle)) * _return_speed(p.side)
 	_after_hit(b, p.side, motion)
 	_on_paddle_hit(b, p)
+	_count_bounce(b)
 
 
 ## Everything that follows any successful return by `side`.
 func _after_hit(b: Ball, side: int, motion: float) -> void:
 	b.last_hitter = side
-	hit_counts[side] += 1
 	# Curveball: moving while hitting puts spin on the ball.
 	b.spin = motion * Upgrades.CURVE_ACCEL * side_stacks(side, "curveball")
 	b.ghost_armed = side == 0 and stacks("ghost_ball") > 0
@@ -643,12 +660,6 @@ func _after_hit(b: Ball, side: int, motion: float) -> void:
 		# Pulse Shot pressed just *before* this hit.
 		if clock - pulse_pressed_at <= Upgrades.PULSE_WINDOW:
 			_pulse(b)
-	# Split Shot: every Nth hit (N = 5, 4, 3 with more stacks).
-	var split := side_stacks(side, "split_shot")
-	if split > 0 and balls.size() < Upgrades.MAX_BALLS:
-		var every := maxi(2, Upgrades.SPLIT_EVERY - (split - 1))
-		if hit_counts[side] % every == 0:
-			_split(b)
 
 
 func _reset_ball() -> void:
@@ -710,7 +721,6 @@ func _start_match() -> void:
 	scores = [0, 0]
 	ai_growth = 0.0
 	reset_pending = false
-	hit_counts = [0, 0]
 	shields = [side_stacks(0, "shield_wall"), side_stacks(1, "shield_wall")]
 	active_cooldown = 0.0
 	dash_timer = 0.0
