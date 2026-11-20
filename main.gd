@@ -2,21 +2,24 @@ extends Node2D
 ## Paddle Punk: player (left) vs. simple AI (right), first to WIN_SCORE.
 ## Everything is drawn with _draw() and moved by hand — no physics engine —
 ## so the bounce rules are easy to read and tweak.
-## Sounds: sfx.gd. Upgrade data: upgrades.gd. Pick screen: upgrade_picker.gd.
+## Sounds: sfx.gd. Data: upgrades.gd, opponents.gd. Screens: run_map.gd,
+## upgrade_picker.gd (styled by ui_style.gd).
 ##
-## Flow: win a match -> pick 1 of 3 upgrades -> next match (upgrades kept).
-## Lose a match -> run over -> new run starts from scratch.
+## Run flow (DESIGN.md "Run structure"): map -> choose 1 of 2 opponents ->
+## match -> win -> pick 1 of 3 upgrades -> map ... 3 matches, then the floor
+## boss. Lose any match -> run over. Beat the boss -> floor cleared (only
+## floor 1 exists so far). Upgrades and coins last for the whole run.
 
 const Upgrades := preload("res://upgrades.gd")
+const Opponents := preload("res://opponents.gd")
 const UpgradePicker := preload("res://upgrade_picker.gd")
+const RunMap := preload("res://run_map.gd")
 
 const FIELD := Vector2(1152, 648)
 const PADDLE_SIZE := Vector2(16, 100)
 const PADDLE_MARGIN := 40.0        # gap between screen edge and paddle
 const BALL_SIZE := 14.0
 const PLAYER_SPEED := 520.0
-const AI_SPEED := 360.0            # slower than the player so the AI can be beaten
-const AI_AIM_ERROR := 45.0         # AI aims up to this many px off the ball
 const BALL_START_SPEED := 420.0
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
 const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
@@ -70,7 +73,7 @@ var paddle_flash: Array[float] = [0.0, 0.0]   # [player, ai]
 var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
 var sparks := []                   # each: {pos, vel, life, color}
 
-enum State { SERVING, PLAYING, MATCH_WON, RUN_OVER }
+enum State { MAP, SERVING, PLAYING, MATCH_WON, RUN_OVER, RUN_WON }
 
 var state := State.SERVING
 var scores := [0, 0]               # [player, ai]
@@ -86,9 +89,16 @@ var serve_dir := 1                 # +1 = towards AI, -1 = towards player
 var ai_offset := 0.0
 
 # Run state: kept between matches, cleared when a run ends.
-var match_number := 1
+var floor_number := 1
+var step := 0                      # 0..MATCHES_PER_FLOOR-1 = regular match, last = boss
+var beaten := []                   # opponent ids beaten on this floor, in order
 var coins := 0
 var owned := {}                    # upgrade id -> stacks
+
+# Current opponent (see opponents.gd for the fields).
+var opponent_id := "rookie"
+var opponent: Dictionary = Opponents.ALL["rookie"]
+var ai_growth := 0.0               # Gatekeeper: extra paddle height from your points
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -165,7 +175,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state == State.RUN_OVER and event.is_action_pressed("ui_accept"):
+	if (state == State.RUN_OVER or state == State.RUN_WON) and event.is_action_pressed("ui_accept"):
 		_new_run()
 
 
@@ -175,10 +185,11 @@ func stacks(id: String) -> int:
 	return owned.get(id, 0)
 
 
-## Paddle size for a side (0 = player, 1 = AI). Long Paddle makes yours taller.
+## Paddle size for a side (0 = player, 1 = AI). Long Paddle makes yours
+## taller; the opponent's height comes from its definition (+ boss growth).
 func _paddle_size(side: int) -> Vector2:
 	if side == 1:
-		return PADDLE_SIZE
+		return Vector2(PADDLE_SIZE.x, PADDLE_SIZE.y * opponent.height * (1.0 + ai_growth))
 	return Vector2(PADDLE_SIZE.x, PADDLE_SIZE.y * (1.0 + Upgrades.LONG_PADDLE_BONUS * stacks("long_paddle")))
 
 
@@ -202,14 +213,42 @@ func _coins_per_point() -> int:
 
 func _show_picker() -> void:
 	var picker := UpgradePicker.new()
-	picker.setup(Upgrades.roll_choices(3, owned), owned, "Match %d won! Pick an upgrade" % match_number)
+	picker.setup(Upgrades.roll_choices(3, owned), owned, "%s beaten! Pick an upgrade" % opponent.name)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
 
 func _on_upgrade_picked(id: String) -> void:
 	owned[id] = stacks(id) + 1
-	match_number += 1
+	step += 1
+	_show_map()
+
+
+# --- Run map ---------------------------------------------------------------
+
+func _is_boss_step() -> bool:
+	return step >= Opponents.MATCHES_PER_FLOOR
+
+
+func _show_map() -> void:
+	state = State.MAP
+	ball_vel = Vector2.ZERO
+	trail.clear()
+	var choices: Array
+	if _is_boss_step():
+		choices = [Opponents.FLOOR_BOSS[floor_number]]
+	else:
+		choices = Opponents.roll_choices(floor_number, 2)
+	var map := RunMap.new()
+	map.setup(floor_number, step, beaten, choices, coins)
+	map.chosen.connect(_on_opponent_chosen)
+	add_child(map)
+	_update_labels()
+
+
+func _on_opponent_chosen(id: String) -> void:
+	opponent_id = id
+	opponent = Opponents.ALL[id]
 	_start_match()
 
 
@@ -244,9 +283,18 @@ func _move_ai(delta: float) -> void:
 	var old_y := right_y
 	var diff := target - right_y
 	if absf(diff) > 4.0:
-		right_y += signf(diff) * minf(AI_SPEED * delta, absf(diff))
+		right_y += signf(diff) * minf(opponent.speed * delta, absf(diff))
 	right_y = _clamp_paddle(right_y, 1)
 	right_vel = (right_y - old_y) / delta
+
+
+## Where the AI will aim for the next incoming ball: a little off, or — on a
+## misread — badly off (DESIGN.md: The Rookie "sometimes misreads the ball").
+func _roll_ai_offset() -> void:
+	if randf() < opponent.misread:
+		ai_offset = randf_range(Opponents.MISREAD_MIN, Opponents.MISREAD_MAX) * (1 if randf() < 0.5 else -1)
+	else:
+		ai_offset = randf_range(-opponent.aim_error, opponent.aim_error)
 
 
 func _clamp_paddle(y: float, side: int) -> float:
@@ -279,13 +327,13 @@ func _move_ball(delta: float) -> void:
 			and _overlaps_paddle(left_y, 0):
 		ball_pos.x = left_face + r
 		_bounce(left_y, left_vel, 1)
-		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+		_roll_ai_offset()
 	elif ball_vel.x > 0.0 and prev.x + r <= right_face and ball_pos.x + r >= right_face \
 			and _overlaps_paddle(right_y, 1):
 		ball_pos.x = right_face - r
 		_bounce(right_y, right_vel, -1)
 	elif ball_vel.x < 0.0 and _side_hit(left_y, left_vel, PADDLE_MARGIN, 1):
-		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+		_roll_ai_offset()
 	elif ball_vel.x > 0.0:
 		_side_hit(right_y, right_vel, right_face, -1)
 
@@ -361,7 +409,7 @@ func _launch_ball() -> void:
 	var angle := randf_range(-0.45, 0.45)
 	rally_speed = BALL_START_SPEED
 	ball_vel = Vector2(cos(angle) * serve_dir, sin(angle)) * BALL_START_SPEED
-	ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
+	_roll_ai_offset()
 	state = State.PLAYING
 	message_label.text = ""        # the hint is done once the ball is in play
 
@@ -372,15 +420,22 @@ func _score(side: int) -> void:
 	scores[side] += 1
 	if side == 0:
 		coins += _coins_per_point()
+		if opponent.get("grow_on_score", 0.0) > 0.0 and scores[0] < WIN_SCORE:
+			ai_growth += opponent.grow_on_score
+			paddle_flash[1] = FLASH_TIME * 2.0
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side)
 	if scores[side] >= WIN_SCORE:
 		ball_vel = Vector2.ZERO
 		if side == 0:
-			state = State.MATCH_WON
+			beaten.append(opponent_id)
 			sfx.play("win")
-			get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
+			if _is_boss_step() and floor_number >= Opponents.LAST_BUILT_FLOOR:
+				state = State.RUN_WON
+			else:
+				state = State.MATCH_WON
+				get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
 		else:
 			state = State.RUN_OVER
 			sfx.play("lose")
@@ -394,6 +449,7 @@ func _score(side: int) -> void:
 
 func _start_match() -> void:
 	scores = [0, 0]
+	ai_growth = 0.0
 	reset_pending = false
 	left_y = FIELD.y / 2.0
 	right_y = FIELD.y / 2.0
@@ -405,14 +461,20 @@ func _start_match() -> void:
 func _new_run() -> void:
 	owned.clear()
 	coins = 0
-	match_number = 1
-	_start_match()
+	floor_number = 1
+	step = 0
+	beaten.clear()
+	scores = [0, 0]
+	_show_map()
 
 
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
-	match_label.text = "MATCH %d" % match_number
+	var where := "BOSS" if _is_boss_step() else "MATCH %d" % (step + 1)
+	match_label.text = "FLOOR %d  ·  %s" % [floor_number, where]
+	if state != State.MAP:         # on the map the next opponent isn't chosen yet
+		match_label.text += "  ·  " + opponent.name.to_upper()
 	coins_label.text = "COINS %d" % coins
 
 	var names := []
@@ -422,17 +484,24 @@ func _update_labels() -> void:
 	upgrades_label.text = "  ·  ".join(names)
 
 	match state:
+		State.MAP:
+			message_label.text = ""
 		State.RUN_OVER:
-			var wins := match_number - 1
-			message_label.text = "RUN OVER — %d match%s won\nPress Enter or Space to start a new run" \
-					% [wins, "" if wins == 1 else "es"]
+			var wins := beaten.size()
+			message_label.text = "RUN OVER — beaten by %s\n%d match%s won · Press Enter or Space for a new run" \
+					% [opponent.name, wins, "" if wins == 1 else "es"]
+		State.RUN_WON:
+			message_label.text = "FLOOR %d CLEARED! %s is beaten.\nFloors 2–3 aren't built yet · Press Enter or Space for a new run" \
+					% [floor_number, opponent.name]
 		State.MATCH_WON:
 			message_label.text = "MATCH WON!"
 		_:
-			if scores == [0, 0] and match_number == 1:
-				message_label.text = "W/S, arrows or stick to move — first to %d" % WIN_SCORE
-			elif scores == [0, 0]:
-				message_label.text = "Match %d — first to %d" % [match_number, WIN_SCORE]
+			if scores == [0, 0]:
+				# Twist reminder before the first serve (DESIGN.md: shown before the match).
+				var hint := "VS %s — %s" % [opponent.name.to_upper(), opponent.twist]
+				if floor_number == 1 and step == 0:
+					hint += "\nW/S, arrows or stick to move — first to %d" % WIN_SCORE
+				message_label.text = hint
 			else:
 				message_label.text = ""
 
@@ -545,7 +614,7 @@ func _draw() -> void:
 		draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
 
 	# Between matches the ball is gone — except during the final goal's freeze.
-	if (state == State.MATCH_WON or state == State.RUN_OVER) and freeze_timer <= 0.0:
+	if state != State.SERVING and state != State.PLAYING and freeze_timer <= 0.0:
 		return
 
 	var r := BALL_SIZE / 2.0
