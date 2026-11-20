@@ -1,7 +1,14 @@
 extends Node2D
 ## Paddle Punk: player (left) vs. simple AI (right), first to WIN_SCORE.
 ## Everything is drawn with _draw() and moved by hand — no physics engine —
-## so the bounce rules are easy to read and tweak. Sounds live in sfx.gd.
+## so the bounce rules are easy to read and tweak.
+## Sounds: sfx.gd. Upgrade data: upgrades.gd. Pick screen: upgrade_picker.gd.
+##
+## Flow: win a match -> pick 1 of 3 upgrades -> next match (upgrades kept).
+## Lose a match -> run over -> new run starts from scratch.
+
+const Upgrades := preload("res://upgrades.gd")
+const UpgradePicker := preload("res://upgrade_picker.gd")
 
 const FIELD := Vector2(1152, 648)
 const PADDLE_SIZE := Vector2(16, 100)
@@ -12,7 +19,7 @@ const AI_SPEED := 360.0            # slower than the player so the AI can be bea
 const AI_AIM_ERROR := 45.0         # AI aims up to this many px off the ball
 const BALL_START_SPEED := 420.0
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
-const BALL_MAX_SPEED := 950.0
+const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
 # Return angle = hit-spot tilt + paddle-movement tilt, capped at MAX_BOUNCE_ANGLE.
 # Movement is the main aiming control: move up while hitting -> ball goes up.
 const HIT_SPOT_ANGLE := 0.7        # radians (~40°) from hitting the paddle tip
@@ -28,6 +35,7 @@ const SIDE_SAVE_ANGLE := 1.13      # radians (~65°), steeper than any normal re
 const SIDE_ESCAPE_MARGIN := 60.0   # deflects leave this much faster than the paddle so it can't re-catch the ball
 const WIN_SCORE := 5
 const SERVE_DELAY := 1.0
+const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
 
 const STICK_DEADZONE := 0.2
 
@@ -62,7 +70,7 @@ var paddle_flash: Array[float] = [0.0, 0.0]   # [player, ai]
 var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
 var sparks := []                   # each: {pos, vel, life, color}
 
-enum State { SERVING, PLAYING, GAME_OVER }
+enum State { SERVING, PLAYING, MATCH_WON, RUN_OVER }
 
 var state := State.SERVING
 var scores := [0, 0]               # [player, ai]
@@ -72,33 +80,48 @@ var left_vel := 0.0               # paddle speeds this frame (px/s, + = down)
 var right_vel := 0.0
 var ball_pos := FIELD / 2.0        # ball centre
 var ball_vel := Vector2.ZERO
+var rally_speed := BALL_START_SPEED  # base speed, +6% per hit; returns build on this
 var serve_timer := SERVE_DELAY
 var serve_dir := 1                 # +1 = towards AI, -1 = towards player
 var ai_offset := 0.0
 
+# Run state: kept between matches, cleared when a run ends.
+var match_number := 1
+var coins := 0
+var owned := {}                    # upgrade id -> stacks
+
 var player_score_label: Label
 var ai_score_label: Label
 var message_label: Label
+var match_label: Label
+var coins_label: Label
+var upgrades_label: Label
 
 
 func _ready() -> void:
 	randomize()
 	add_child(sfx)
+	# The background is the clear colour, so labels can sit behind the ball
+	# (z_index -1) without the field covering them.
+	RenderingServer.set_default_clear_color(COLOR_BG)
 	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
 	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
 	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
-	serve_dir = 1 if randf() < 0.5 else -1
-	_reset_ball()
-	_update_labels()
+	match_label = _make_label(18, Vector2(20, 14), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
+	coins_label = _make_label(18, Vector2(-20, 14), Upgrades.TYPE_COLORS["Economy"], HORIZONTAL_ALIGNMENT_RIGHT)
+	upgrades_label = _make_label(16, Vector2(20, FIELD.y - 34), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
+	_new_run()
 
 
-func _make_label(font_size: int, pos: Vector2, color: Color) -> Label:
+func _make_label(font_size: int, pos: Vector2, color: Color,
+		align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var label := Label.new()
 	label.position = pos
 	label.size = Vector2(FIELD.x, font_size + 16)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.horizontal_alignment = align
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
+	label.z_index = -1             # text draws under the ball, never over it
 	add_child(label)
 	return label
 
@@ -142,8 +165,52 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state == State.GAME_OVER and event.is_action_pressed("ui_accept"):
-		_new_match()
+	if state == State.RUN_OVER and event.is_action_pressed("ui_accept"):
+		_new_run()
+
+
+# --- Upgrades --------------------------------------------------------------
+
+func stacks(id: String) -> int:
+	return owned.get(id, 0)
+
+
+## Paddle size for a side (0 = player, 1 = AI). Long Paddle makes yours taller.
+func _paddle_size(side: int) -> Vector2:
+	if side == 1:
+		return PADDLE_SIZE
+	return Vector2(PADDLE_SIZE.x, PADDLE_SIZE.y * (1.0 + Upgrades.LONG_PADDLE_BONUS * stacks("long_paddle")))
+
+
+func _player_speed() -> float:
+	return PLAYER_SPEED * (1.0 + Upgrades.QUICK_FEET_BONUS * stacks("quick_feet"))
+
+
+## Speed of a return by `side`. Every hit raises the shared rally speed by
+## BALL_SPEEDUP; Heavy Hit makes *your* returns faster than that without
+## compounding, so the bonus stays the same size all rally long.
+func _return_speed(side: int) -> float:
+	rally_speed = minf(rally_speed * BALL_SPEEDUP, BALL_MAX_SPEED)
+	if side == 0:
+		return rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * stacks("heavy_hit"))
+	return rally_speed
+
+
+func _coins_per_point() -> int:
+	return 1 + Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin")
+
+
+func _show_picker() -> void:
+	var picker := UpgradePicker.new()
+	picker.setup(Upgrades.roll_choices(3), "Match %d won! Pick an upgrade" % match_number)
+	picker.picked.connect(_on_upgrade_picked)
+	add_child(picker)
+
+
+func _on_upgrade_picked(id: String) -> void:
+	owned[id] = stacks(id) + 1
+	match_number += 1
+	_start_match()
 
 
 # --- Paddles ---------------------------------------------------------------
@@ -165,7 +232,7 @@ func _move_player(delta: float) -> void:
 			dir += 1.0
 	dir = clampf(dir, -1.0, 1.0)
 	var old_y := left_y
-	left_y = _clamp_paddle(left_y + dir * PLAYER_SPEED * delta)
+	left_y = _clamp_paddle(left_y + dir * _player_speed() * delta, 0)
 	left_vel = (left_y - old_y) / delta   # 0 when pinned against a wall
 
 
@@ -178,12 +245,12 @@ func _move_ai(delta: float) -> void:
 	var diff := target - right_y
 	if absf(diff) > 4.0:
 		right_y += signf(diff) * minf(AI_SPEED * delta, absf(diff))
-	right_y = _clamp_paddle(right_y)
+	right_y = _clamp_paddle(right_y, 1)
 	right_vel = (right_y - old_y) / delta
 
 
-func _clamp_paddle(y: float) -> float:
-	var half := PADDLE_SIZE.y / 2.0
+func _clamp_paddle(y: float, side: int) -> float:
+	var half := _paddle_size(side).y / 2.0
 	return clampf(y, half, FIELD.y - half)
 
 
@@ -209,12 +276,12 @@ func _move_ball(delta: float) -> void:
 	var left_face := PADDLE_MARGIN + PADDLE_SIZE.x
 	var right_face := FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x
 	if ball_vel.x < 0.0 and prev.x - r >= left_face and ball_pos.x - r <= left_face \
-			and _overlaps_paddle(left_y):
+			and _overlaps_paddle(left_y, 0):
 		ball_pos.x = left_face + r
 		_bounce(left_y, left_vel, 1)
 		ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
 	elif ball_vel.x > 0.0 and prev.x + r <= right_face and ball_pos.x + r >= right_face \
-			and _overlaps_paddle(right_y):
+			and _overlaps_paddle(right_y, 1):
 		ball_pos.x = right_face - r
 		_bounce(right_y, right_vel, -1)
 	elif ball_vel.x < 0.0 and _side_hit(left_y, left_vel, PADDLE_MARGIN, 1):
@@ -235,28 +302,29 @@ func _move_ball(delta: float) -> void:
 ## `dir` is the direction a save sends the ball (+1 = right). Returns true
 ## if the ball was sent back (a save), false for a deflect or no contact.
 func _side_hit(paddle_y: float, paddle_vel: float, paddle_x: float, dir: int) -> bool:
+	var side := 0 if dir == 1 else 1
+	var size := _paddle_size(side)
 	var r := BALL_SIZE / 2.0
-	var paddle_rect := Rect2(Vector2(paddle_x, paddle_y - PADDLE_SIZE.y / 2.0), PADDLE_SIZE)
+	var paddle_rect := Rect2(Vector2(paddle_x, paddle_y - size.y / 2.0), size)
 	var ball_rect := Rect2(ball_pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
 	if not paddle_rect.intersects(ball_rect):
 		return false
 
 	# Which edge: -1 = top (push ball up), +1 = bottom (push ball down).
 	var edge := -1.0 if ball_pos.y < paddle_y else 1.0
-	ball_pos.y = paddle_y + edge * (PADDLE_SIZE.y / 2.0 + r + 0.5)
+	ball_pos.y = paddle_y + edge * (size.y / 2.0 + r + 0.5)
 
 	# How long ago did the ball's leading edge pass the face?
-	var face_x := paddle_x + PADDLE_SIZE.x if dir == 1 else paddle_x
+	var face_x := paddle_x + size.x if dir == 1 else paddle_x
 	var depth := absf((ball_pos.x - r * dir) - face_x)
 	var time_past := depth / maxf(absf(ball_vel.x), 1.0)
 
 	if time_past <= SIDE_SAVE_WINDOW:
 		# Pop the ball back in front of the face so it's clear of the paddle.
 		ball_pos.x = face_x + r * dir
-		var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
 		var angle := edge * SIDE_SAVE_ANGLE
-		ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
-		_on_side_save(0 if dir == 1 else 1)
+		ball_vel = Vector2(cos(angle) * dir, sin(angle)) * _return_speed(side)
+		_on_side_save(side)
 		return true
 
 	ball_vel.y = edge * maxf(absf(ball_vel.y), absf(paddle_vel) + SIDE_ESCAPE_MARGIN)
@@ -264,21 +332,21 @@ func _side_hit(paddle_y: float, paddle_vel: float, paddle_x: float, dir: int) ->
 	return false
 
 
-func _overlaps_paddle(paddle_y: float) -> bool:
-	return absf(ball_pos.y - paddle_y) <= PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
+func _overlaps_paddle(paddle_y: float, side: int) -> bool:
+	return absf(ball_pos.y - paddle_y) <= _paddle_size(side).y / 2.0 + BALL_SIZE / 2.0
 
 
 ## Return angle: moving the paddle while hitting tilts the ball the same way,
 ## and hitting off-centre adds more tilt (top half = up, bottom half = down).
 ## Each hit also speeds the ball up a little.
 func _bounce(paddle_y: float, paddle_vel: float, dir: int) -> void:
-	var reach := PADDLE_SIZE.y / 2.0 + BALL_SIZE / 2.0
+	var side := 0 if dir == 1 else 1
+	var reach := _paddle_size(side).y / 2.0 + BALL_SIZE / 2.0
 	var offset := clampf((ball_pos.y - paddle_y) / reach, -1.0, 1.0)
 	var motion := clampf(paddle_vel / PLAYER_SPEED, -1.0, 1.0)
 	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
-	var speed := minf(ball_vel.length() * BALL_SPEEDUP, BALL_MAX_SPEED)
-	ball_vel = Vector2(cos(angle) * dir, sin(angle)) * speed
-	_on_paddle_hit(0 if dir == 1 else 1)
+	ball_vel = Vector2(cos(angle) * dir, sin(angle)) * _return_speed(side)
+	_on_paddle_hit(side)
 
 
 func _reset_ball() -> void:
@@ -291,24 +359,31 @@ func _reset_ball() -> void:
 
 func _launch_ball() -> void:
 	var angle := randf_range(-0.45, 0.45)
+	rally_speed = BALL_START_SPEED
 	ball_vel = Vector2(cos(angle) * serve_dir, sin(angle)) * BALL_START_SPEED
 	ai_offset = randf_range(-AI_AIM_ERROR, AI_AIM_ERROR)
 	state = State.PLAYING
-	message_label.text = ""        # the controls hint must not cover the ball
+	message_label.text = ""        # the hint is done once the ball is in play
 
 
-# --- Scoring ---------------------------------------------------------------
+# --- Scoring and run flow --------------------------------------------------
 
 func _score(side: int) -> void:
 	scores[side] += 1
+	if side == 0:
+		coins += _coins_per_point()
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side)
 	if scores[side] >= WIN_SCORE:
-		state = State.GAME_OVER
 		ball_vel = Vector2.ZERO
-		trail.clear()
-		sfx.play("win" if side == 0 else "lose")
+		if side == 0:
+			state = State.MATCH_WON
+			sfx.play("win")
+			get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
+		else:
+			state = State.RUN_OVER
+			sfx.play("lose")
 	else:
 		sfx.play("goal")
 		state = State.SERVING      # stops the ball; _reset_ball runs after the freeze
@@ -317,25 +392,49 @@ func _score(side: int) -> void:
 	_update_labels()
 
 
-func _new_match() -> void:
+func _start_match() -> void:
 	scores = [0, 0]
 	reset_pending = false
 	left_y = FIELD.y / 2.0
 	right_y = FIELD.y / 2.0
+	serve_dir = 1 if randf() < 0.5 else -1
 	_reset_ball()
 	_update_labels()
+
+
+func _new_run() -> void:
+	owned.clear()
+	coins = 0
+	match_number = 1
+	_start_match()
 
 
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
-	if state == State.GAME_OVER:
-		var winner := "YOU WIN!" if scores[0] > scores[1] else "CPU WINS"
-		message_label.text = "%s\nPress Enter or Space to play again" % winner
-	elif scores == [0, 0]:
-		message_label.text = "W/S, arrows or stick to move — first to %d" % WIN_SCORE
-	else:
-		message_label.text = ""
+	match_label.text = "MATCH %d" % match_number
+	coins_label.text = "COINS %d" % coins
+
+	var names := []
+	for id in owned:
+		var n: int = owned[id]
+		names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
+	upgrades_label.text = "  ·  ".join(names)
+
+	match state:
+		State.RUN_OVER:
+			var wins := match_number - 1
+			message_label.text = "RUN OVER — %d match%s won\nPress Enter or Space to start a new run" \
+					% [wins, "" if wins == 1 else "es"]
+		State.MATCH_WON:
+			message_label.text = "MATCH WON!"
+		_:
+			if scores == [0, 0] and match_number == 1:
+				message_label.text = "W/S, arrows or stick to move — first to %d" % WIN_SCORE
+			elif scores == [0, 0]:
+				message_label.text = "Match %d — first to %d" % [match_number, WIN_SCORE]
+			else:
+				message_label.text = ""
 
 
 # --- Game feel events ------------------------------------------------------
@@ -421,8 +520,7 @@ func _update_trail() -> void:
 # --- Drawing ---------------------------------------------------------------
 
 func _draw() -> void:
-	# Background is oversized so screen shake never reveals the edge.
-	draw_rect(Rect2(Vector2.ZERO, FIELD).grow(SHAKE_MAX_OFFSET * 2.0), COLOR_BG)
+	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
 	# Thin solid midline, faintly tinted.
 	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), Color(COLOR_FG, 0.12), 2.0)
@@ -436,16 +534,18 @@ func _draw() -> void:
 			draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
 			draw_rect(Rect2(gx, 0, 6.0, FIELD.y), Color(scorer_color, 0.9 * a))
 
-	var half := PADDLE_SIZE / 2.0
-	_draw_glow_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - half.y), PADDLE_SIZE), COLOR_PLAYER, paddle_flash[0] / FLASH_TIME)
-	_draw_glow_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - PADDLE_SIZE.x, right_y - half.y), PADDLE_SIZE), COLOR_AI, paddle_flash[1] / FLASH_TIME)
+	var left_size := _paddle_size(0)
+	var right_size := _paddle_size(1)
+	_draw_glow_rect(Rect2(Vector2(PADDLE_MARGIN, left_y - left_size.y / 2.0), left_size), COLOR_PLAYER, paddle_flash[0] / FLASH_TIME)
+	_draw_glow_rect(Rect2(Vector2(FIELD.x - PADDLE_MARGIN - right_size.x, right_y - right_size.y / 2.0), right_size), COLOR_AI, paddle_flash[1] / FLASH_TIME)
 
 	# Sparks are small and drawn under the ball so they never hide it.
 	for s in sparks:
 		var life_frac: float = s.life / SPARK_LIFE
 		draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
 
-	if state == State.GAME_OVER:
+	# Between matches the ball is gone — except during the final goal's freeze.
+	if (state == State.MATCH_WON or state == State.RUN_OVER) and freeze_timer <= 0.0:
 		return
 
 	var r := BALL_SIZE / 2.0
