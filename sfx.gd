@@ -26,6 +26,7 @@ func _ready() -> void:
 	_add("charge",  _tone([[600.0, 760.0, 0.05]], "triangle", 0.35))
 	_add("denied",  _tone([[150.0, 140.0, 0.06]], "square", 0.12))
 	_add("split",   _tone([[1200.0, 700.0, 0.07], [1300.0, 750.0, 0.09]], "triangle", 0.45))
+	_add("ghost",   _tone([[1100.0, 300.0, 0.28]], "sine", 0.35))
 	_add("shield",  _tone([[200.0, 420.0, 0.16]], "square", 0.2))
 	_add("secondwind", _tone([[392.0, 392.0, 0.12], [523.0, 523.0, 0.12], [784.0, 790.0, 0.35]], "triangle", 0.55))
 

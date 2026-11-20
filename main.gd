@@ -69,6 +69,7 @@ const TRAIL_MAX := 16              # trail length at top speed
 const FLASH_TIME := 0.18           # paddle / goal-edge flash
 const SPARK_LIFE := 0.35
 const PITCH_RANGE := 0.8           # sounds rise up to +80% pitch at top speed
+const COLOR_GHOST := Color(0.75, 0.85, 1.0)     # pale blue-white
 
 var sfx := preload("res://sfx.gd").new()
 var shake := 0.0                   # 0..1, offset grows with shake²
@@ -76,6 +77,7 @@ var freeze_timer := 0.0
 var reset_pending := false         # serve the next point once the goal freeze ends
 var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
 var sparks := []                   # each: {pos, vel, life, color}
+var rings := []                    # expanding outlines, each: {pos, life, max_life, radius, color}
 
 enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON }
 
@@ -217,6 +219,9 @@ func _process(delta: float) -> void:
 		s.vel *= 1.0 - 4.0 * delta     # drag
 		s.life -= delta
 	sparks = sparks.filter(func(s): return s.life > 0.0)
+	for ring in rings:
+		ring.life -= delta
+	rings = rings.filter(func(ring): return ring.life > 0.0)
 	_update_active_label()
 	queue_redraw()
 
@@ -318,13 +323,12 @@ func _use_active() -> void:
 				sfx.play("charge")
 
 
-## Pulse Shot lands: this return gets one extra speed-up (so twice the normal
-## speed-up), and the rally continues from the faster speed.
+## Pulse Shot lands: this return flies at double speed. Only this shot —
+## the next hit continues from the normal rally speed.
 func _pulse(b: Ball) -> void:
 	pulse_pressed_at = -INF
 	last_player_hit_at = -INF
-	b.vel *= Upgrades.PULSE_EXTRA
-	rally_speed = minf(rally_speed * Upgrades.PULSE_EXTRA, BALL_MAX_SPEED)
+	b.vel *= Upgrades.PULSE_SPEED_MULT
 	sfx.play("pulse", _speed_pitch(b))
 	player_paddle.flash = FLASH_TIME * 2.0
 	_spawn_sparks(b.pos, b.vel.normalized(), Upgrades.TYPE_COLORS["Active"], 14)
@@ -484,6 +488,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 	if b.ghost_armed and prev.x < FIELD.x / 2.0 and b.pos.x >= FIELD.x / 2.0:
 		b.ghost_armed = false
 		b.ghost_timer = Upgrades.GHOST_TIME
+		_on_ghost(b)
 
 	# Top / bottom walls. Spin flips so a curving ball bends away from the wall.
 	if b.pos.y - r < 0.0 or b.pos.y + r > FIELD.y:
@@ -830,6 +835,14 @@ func _on_side_save(b: Ball, p: Paddle) -> void:
 	freeze_timer = SAVE_FREEZE
 
 
+## Ghost Ball vanishes from the opponent's view: a pale ring bursts outward
+## and the ball fades to an outline (you can still see it).
+func _on_ghost(b: Ball) -> void:
+	sfx.play("ghost")
+	rings.append({pos = b.pos, life = 0.35, max_life = 0.35, radius = 46.0, color = COLOR_GHOST})
+	_spawn_sparks(b.pos, -b.vel.normalized(), COLOR_GHOST, 12)
+
+
 func _on_deflect(b: Ball) -> void:
 	sfx.play("deflect")
 	_squash(b, Vector2(1.0 + SQUASH_AMOUNT * 0.7, 1.0 - SQUASH_AMOUNT * 0.7))
@@ -916,6 +929,9 @@ func _draw() -> void:
 	for s in sparks:
 		var life_frac: float = s.life / SPARK_LIFE
 		draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
+	for ring in rings:
+		var t: float = 1.0 - ring.life / ring.max_life     # 0 -> 1 as it expands
+		draw_arc(ring.pos, lerpf(BALL_SIZE, ring.radius, t), 0.0, TAU, 32, Color(ring.color, 1.0 - t), 3.0 * (1.0 - t) + 1.0)
 
 	# Between matches the balls are gone — except during the final goal's freeze.
 	if state != State.SERVING and state != State.PLAYING and freeze_timer <= 0.0:
@@ -935,7 +951,8 @@ func _draw() -> void:
 		draw_set_transform(b.pos, 0.0, ball_scale)
 		if b.ghost_timer > 0.0:
 			# Ghost Ball is hidden from the opponent only; you still see an outline.
-			draw_arc(Vector2.ZERO, r + 2.0, 0.0, TAU, 20, Color(COLOR_BALL, 0.7), 2.0)
+			draw_circle(Vector2.ZERO, r, Color(COLOR_GHOST, 0.15))
+			draw_arc(Vector2.ZERO, r + 2.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.8), 2.0)
 		else:
 			for i in range(3, 0, -1):
 				draw_circle(Vector2.ZERO, r + i * 4.0, Color(COLOR_BALL, 0.08))

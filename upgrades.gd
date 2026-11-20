@@ -30,7 +30,7 @@ const DASH_SPEED_MULT := 2.5
 const DASH_COOLDOWN := 4.0
 const PULSE_WINDOW := 0.2          # press within this many seconds of your hit (before or after)
 const PULSE_COOLDOWN := 8.0
-const PULSE_EXTRA := 1.06          # one extra normal speed-up = "twice as much as normal"
+const PULSE_SPEED_MULT := 2.0      # the boosted return flies at double speed
 
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const TYPE_COLORS := {
@@ -52,7 +52,7 @@ const ALL := {
 	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
 	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting curves the ball", max_stacks = 3},
 	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
-	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return speeds up twice as much. Cooldown 8 s"},
+	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
 	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
 	"ricochet": {name = "Ricochet", type = "Ball", rarity = "Uncommon", desc = "Your shots gain speed off the top and bottom walls", max_stacks = 3},
 	"split_shot": {name = "Split Shot", type = "Ball", rarity = "Rare", desc = "Every 5th hit splits the ball in two", max_stacks = 3},

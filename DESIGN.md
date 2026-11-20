@@ -39,7 +39,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | Lucky Coin | Economy | Common | +1 coin per point scored |
 | Curveball | Ball | Uncommon | Moving while hitting curves the ball |
 | Dash | Active | Uncommon | Short burst of paddle speed. Cooldown 4 s |
-| Pulse Shot | Active | Uncommon | Press within 0.2 s of hitting the ball: that return speeds up twice as much as normal. Cooldown 8 s |
+| Pulse Shot | Active | Uncommon | Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s |
 | Shield Wall | Survival | Uncommon | Blocks the first goal against you each match |
 | Ricochet | Ball | Uncommon | Ball gains speed off the top and bottom walls |
 | Split Shot | Ball | Rare | Every 5th hit splits the ball in two |
