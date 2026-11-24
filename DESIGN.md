@@ -17,11 +17,11 @@ Nov 19, 2026 · @Dave · updated Nov 23, 2026 with milestone 6 details
 - **Controls:** W/S or arrow keys to move; gamepad stick supported. One action button triggers your Active upgrade. You hold one Active at a time; picking a new one replaces it.
 - **Paddle angle:** where the ball hits the paddle sets its bounce angle, so aiming is a skill.
 - **One loss ends the run:** losing any match ends the run, unless Second Wind is still unused. Matches go to 3 points to keep runs short (changed from 5 after playtesting on 2026-11-19). Revisit after playtesting if it's too hard.
-- **Points as currency:** each point scored drops 1 coin, spent in the shop between matches. Winning a match also pays a bonus of 1 coin per point of winning margin (3–0 pays +3, 3–2 pays +1).
+- **Points as currency:** each point scored drops 1 coin, spent in the shop. Winning a match also pays a bonus of 1 coin per point of winning margin (3–0 pays +3, 3–2 pays +1).
 
 ## Run structure
 
-**A run is 3 floors; each floor is 3 matches and a boss, and beating the floor 3 boss wins the run.** Between floors, the player picks the next opponent from 2 choices shown on a small map.
+**A run is 3 floors; each floor is 3 matches, a shop and a boss, and beating the floor 3 boss wins the run.** Before each match the player picks the next opponent from 2 choices on a small map (Match 1 › Match 2 › Match 3 › Shop › Boss). Each match step has a 5% chance that one of the two cards is a shop instead: picking it skips that match (and its upgrade pick) to go shopping.
 
 &#91;embedded content: run loop · one match at a time\]
 
@@ -53,7 +53,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 **Rarity:** picks and shop stock are rolled with weights Common 60, Uncommon 28, Rare 10, Legendary 2.
 
-**Shop:** opened from the run map between matches. It stocks 3 upgrades per step, priced by rarity (Common 4, Uncommon 6, Rare 9, Legendary 14 coins); a reroll costs 2 coins. Stock is fixed for the step, so leaving and coming back doesn't reroll it.
+**Shop:** a step on the run map, always right before the boss, and now and then (5%) offered in place of a match. It stocks 3 upgrades per step, priced by rarity (Common 4, Uncommon 6, Rare 9, Legendary 14 coins); a reroll costs 2 coins, after any free rerolls (one per heat won). Leaving the shop moves on to the next step.
 
 **Pulse Shot variants to unlock later:** a shorter cooldown, a version that also curves the ball, or one that charges up only when you score.
 
@@ -69,7 +69,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | The Sniper | 1–2 | Aims returns at the corners; has Heavy Hit ×3 |
 | The Twins | 2–3 | Two small paddles |
 | The Gambler | 2–3 | Random upgrade swapped in each point |
-| The Mirror | 1–3 | Copies your current upgrades |
+| The Mirror | 1, 3 | Copies your current upgrades |
 
 - **The Twins** play two small paddles (60% height) at the goal line, one guarding each half of the goal; the halves overlap a little in the middle.
 - **The Gambler** gets one random upgrade, swapped for another before every serve. Its pool is limited to upgrades that work for the AI and keep the ball visible: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle (no Actives, coins, Ghost Ball or rule-benders).
@@ -149,6 +149,6 @@ A free playtest build after milestone 5 (e.g. on itch.io) is a good early check 
 
 **Decided (Nov 23, 2026, after playtesting):** Curveball is real side spin that arcs against your movement, at the stronger setting. Split Shot is an Active rather than a passive, and its halves can hurt you. Twin Paddle lets your own shots through from behind. The Sniper hits hard (Heavy Hit ×3). Heavy Hit and Quick Feet cap at 5 stacks; Lucky Coin stays uncapped. Pulse Shot is fine as is.
 
-**Decided (Nov 23, 2026):** The Rookie is no longer an opponent; "Rookie" is now the AI difficulty tier for first runs (heat 0), the lowest of six tiers driven by heat. Floor lineup: Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1–3.
+**Decided (Nov 23, 2026):** The Rookie is no longer an opponent; "Rookie" is now the AI difficulty tier for first runs (heat 0), the lowest of six tiers driven by heat. Floor lineup: Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1 and 3 (taken off floor 2 the same day). The shop moved from a map button to a map step before each boss, plus a 5% chance to replace a match.
 
 **Decided:** working title is **Paddle Punk**, replacing "Rogue Pong" (Pong is an Atari trademark).

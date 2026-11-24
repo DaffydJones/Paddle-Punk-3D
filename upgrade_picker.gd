@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## "Pick 1 of 3" screen shown after a won match. Works with keyboard
 ## (arrows/A/D + Enter/Space), gamepad (d-pad/stick + A) and mouse.
-## Emits `picked(id)` once and then removes itself.
+## Emits `picked(id)` once and then removes itself. Free rerolls (one per
+## heat won, see save_data.gd) show a Reroll button that re-rolls the cards.
 
 signal picked(id: String)
 
@@ -14,13 +15,21 @@ var _owned: Dictionary
 var _title: String
 var _active_id: String          # Active currently held ("" = none)
 var _buttons: Array[Button] = []
+var _rerolls := 0                  # free rerolls left on this pick
+var _roll: Callable                # returns a fresh Array of choices
+var _row: HBoxContainer
+var _reroll_button: Button
 
 
-func setup(choices: Array, owned: Dictionary, title: String, active_id := "") -> void:
+## `rerolls` free rerolls; `roll` makes a new set of choices for each one.
+func setup(choices: Array, owned: Dictionary, title: String, active_id := "",
+		rerolls := 0, roll := Callable()) -> void:
 	_choices = choices
 	_owned = owned
 	_title = title
 	_active_id = active_id
+	_rerolls = rerolls if roll.is_valid() else 0
+	_roll = roll
 
 
 func _ready() -> void:
@@ -43,19 +52,62 @@ func _ready() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(heading)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 24)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_child(row)
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", 24)
+	_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(_row)
 
 	for id in _choices:
-		row.add_child(_make_card(id))
+		_row.add_child(_make_card(id))
+
+	if _rerolls > 0:
+		var color := Color(0.45, 1.0, 0.5)
+		_reroll_button = Button.new()
+		_reroll_button.custom_minimum_size = Vector2(240, 44)
+		_reroll_button.disabled = true
+		_reroll_button.add_theme_font_size_override("font_size", 18)
+		for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
+			_reroll_button.add_theme_color_override(state, color)
+		UI.style_button(_reroll_button, color)
+		_reroll_button.mouse_entered.connect(func(): if not _reroll_button.disabled: _reroll_button.grab_focus())
+		_reroll_button.pressed.connect(_on_reroll)
+		var holder := CenterContainer.new()
+		holder.add_child(_reroll_button)
+		column.add_child(holder)
+		_update_reroll_text()
 
 	await get_tree().create_timer(INPUT_DELAY).timeout
 	for b in _buttons:
 		b.disabled = false
+	if _reroll_button != null:
+		_reroll_button.disabled = false
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus()
+
+
+func _update_reroll_text() -> void:
+	_reroll_button.text = "Reroll (free, %d left)" % _rerolls
+
+
+func _on_reroll() -> void:
+	if _rerolls <= 0:
+		return
+	_rerolls -= 1
+	_choices = _roll.call()
+	for c in _row.get_children():
+		c.queue_free()
+	_buttons.clear()
+	for id in _choices:
+		var card := _make_card(id)
+		card.disabled = false
+		_row.add_child(card)
+	_update_reroll_text()
+	if _rerolls == 0:
+		_reroll_button.disabled = true
+		if not _buttons.is_empty():
+			_buttons[0].grab_focus()
+	else:
+		_reroll_button.grab_focus()
 
 
 func _make_card(id: String) -> Button:
@@ -86,5 +138,7 @@ func _make_card(id: String) -> Button:
 func _on_card_pressed(id: String) -> void:
 	for b in _buttons:
 		b.disabled = true          # no double picks
+	if _reroll_button != null:
+		_reroll_button.disabled = true
 	picked.emit(id)
 	queue_free()

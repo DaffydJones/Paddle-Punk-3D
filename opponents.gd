@@ -38,7 +38,7 @@ const ALL := {
 		speed = 360.0, height = 1.0, aim_error = 35.0, misread = 0.0, gambler = true,
 	},
 	"mirror": {
-		name = "The Mirror", floors = [1, 2, 3], twist = "Copies your current upgrades",
+		name = "The Mirror", floors = [1, 3], twist = "Copies your current upgrades",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0, mirror = true,
 	},
 	# --- Bosses ---
@@ -61,6 +61,10 @@ const ALL := {
 const FLOOR_BOSS := {1: "gatekeeper", 2: "juggler", 3: "architect"}
 const FINAL_FLOOR := 3
 const MATCHES_PER_FLOOR := 3       # regular matches before the boss
+# Map steps on each floor: the matches, then a shop, then the boss.
+const SHOP_STEP := MATCHES_PER_FLOOR
+const BOSS_STEP := MATCHES_PER_FLOOR + 1
+const SHOP_PICK_CHANCE := 0.05     # chance a regular step offers a shop in place of an opponent
 
 # Second twist for regular opponents from this floor on.
 const EXTRA_TWIST_FLOOR := 3

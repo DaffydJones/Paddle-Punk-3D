@@ -20,6 +20,8 @@ const UpgradePicker := preload("res://upgrade_picker.gd")
 const RunMap := preload("res://run_map.gd")
 const Shop := preload("res://shop.gd")
 const GodMode := preload("res://god_mode.gd")
+const RunSetup := preload("res://run_setup.gd")
+const SaveData := preload("res://save_data.gd")
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -109,8 +111,8 @@ var clock := 0.0                   # gameplay time, pauses during freezes
 
 # Run state: kept between matches, cleared when a run ends.
 var floor_number := 1
-var step := 0                      # 0..MATCHES_PER_FLOOR-1 = regular match, last = boss
-var beaten := []                   # opponent ids beaten on this floor, in order
+var step := 0                      # map step: 0..2 = matches, SHOP_STEP, BOSS_STEP (Opponents)
+var beaten := []                   # per step passed on this floor: opponent id beaten, or "shop"
 var matches_won := 0               # across the whole run
 var coins := 0
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
@@ -120,6 +122,9 @@ var map_choices: Array = []        # opponents (Opponents.make dicts) offered at
 var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
 var last_win_bonus := 0            # coins from the point-difference bonus, for the win message
 var map_node: Node = null          # the run map screen while it's open
+var save := SaveData.new()         # meta-progression (heat unlocks, run history)
+var shop_free_rerolls := 0         # free shop rerolls left at this step
+var run_end_note := ""             # unlocks earned by the run that just ended
 var god_mode := false              # testing: a God Mode loadout is set (F1 on the map)
 var god_loadout := {}              # …its upgrades, given at the start of every run
 var god_active := ""               # …and its Active
@@ -167,7 +172,8 @@ func _ready() -> void:
 	active_label = _make_label(16, Vector2(-20, FIELD.y - 34), Upgrades.TYPE_COLORS["Active"], HORIZONTAL_ALIGNMENT_RIGHT)
 	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	_build_paddles()
-	_new_run()
+	save.load_file()
+	_show_run_setup()
 
 
 ## The Active-upgrade button: Space, Shift, gamepad A or right shoulder.
@@ -255,7 +261,8 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if (state == State.RUN_OVER or state == State.RUN_WON) and event.is_action_pressed("ui_accept"):
-		_new_run()
+		get_viewport().set_input_as_handled()
+		_show_run_setup()
 	elif state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
 	elif state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
@@ -300,8 +307,8 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -
 	god_fight = fight
 	floor_number = fight.floor
 	if Opponents.is_boss(fight.id):
-		step = Opponents.MATCHES_PER_FLOOR
-	elif _is_boss_step():
+		step = Opponents.BOSS_STEP
+	elif step >= Opponents.SHOP_STEP:
 		step = 0
 	_on_opponent_chosen(Opponents.make(fight.id, fight.extra, fight.floor, heat))
 
@@ -363,8 +370,9 @@ func _excluded_upgrades() -> Array:
 
 func _show_picker() -> void:
 	var picker := UpgradePicker.new()
-	picker.setup(Upgrades.roll_choices(3, owned, _excluded_upgrades()), owned,
-			"%s beaten! Pick an upgrade" % opponent.name, active_id)
+	var roll := func(): return Upgrades.roll_choices(3, owned, _excluded_upgrades())
+	picker.setup(roll.call(), owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
+			save.free_rerolls(), roll)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
@@ -393,10 +401,10 @@ func _grant_upgrade(id: String) -> void:
 
 func _open_shop() -> void:
 	var shop := Shop.new()
-	shop.setup(shop_stock, coins, owned, active_id)
+	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls)
 	shop.buy_requested.connect(_on_shop_buy.bind(shop))
 	shop.reroll_requested.connect(_on_shop_reroll.bind(shop))
-	shop.closed.connect(_show_map)
+	shop.closed.connect(_on_shop_left)
 	add_child(shop)
 
 
@@ -410,18 +418,21 @@ func _on_shop_buy(id: String, shop: Node) -> void:
 	shop_stock[slot] = ""          # sold
 	_grant_upgrade(id)
 	sfx.play("buy")
-	shop.refresh(shop_stock, coins, owned, active_id)
+	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
 
 
 func _on_shop_reroll(shop: Node) -> void:
-	if coins < Upgrades.SHOP_REROLL_COST:
+	if shop_free_rerolls > 0:
+		shop_free_rerolls -= 1     # free rerolls go first
+	elif coins >= Upgrades.SHOP_REROLL_COST:
+		coins -= Upgrades.SHOP_REROLL_COST
+	else:
 		sfx.play("denied")
 		return
-	coins -= Upgrades.SHOP_REROLL_COST
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 	sfx.play("reroll")
 	_update_labels()
-	shop.refresh(shop_stock, coins, owned, active_id)
+	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
 
 
 ## Active button pressed during play.
@@ -500,7 +511,11 @@ func _keep_crossing(v: Vector2, forward: float) -> Vector2:
 # --- Run map ---------------------------------------------------------------
 
 func _is_boss_step() -> bool:
-	return step >= Opponents.MATCHES_PER_FLOOR
+	return step >= Opponents.BOSS_STEP
+
+
+func _is_shop_step() -> bool:
+	return step == Opponents.SHOP_STEP
 
 
 ## New step on the map: roll its opponent choices and shop stock once, so
@@ -508,9 +523,15 @@ func _is_boss_step() -> bool:
 func _prepare_step() -> void:
 	if _is_boss_step():
 		map_choices = [Opponents.boss_for(floor_number, heat)]
+	elif _is_shop_step():
+		map_choices = [{shop = true}]      # the shop right before the boss
 	else:
 		map_choices = Opponents.roll_choices(floor_number, 2, heat)
+		# Now and then a shop shows up in place of an opponent.
+		if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
+			map_choices[-1] = {shop = true}
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	shop_free_rerolls = save.free_rerolls()   # per step, so leaving the shop doesn't refill them
 
 
 func _show_map() -> void:
@@ -519,10 +540,25 @@ func _show_map() -> void:
 	var map := RunMap.new()
 	map_node = map
 	map.setup(floor_number, step, beaten, map_choices, coins)
-	map.chosen.connect(func(i): _on_opponent_chosen(map_choices[i]))
-	map.shop_requested.connect(_open_shop)
+	map.chosen.connect(func(i): _on_map_pick(map_choices[i]))
 	add_child(map)
 	_update_labels()
+
+
+## A card picked on the map: an opponent, or a shop.
+func _on_map_pick(choice) -> void:
+	if choice is Dictionary and choice.get("shop", false):
+		_open_shop()
+	else:
+		_on_opponent_chosen(choice)
+
+
+## A map shop is a step of its own: leaving it moves on to the next step.
+func _on_shop_left() -> void:
+	beaten.append("shop")
+	step += 1
+	_prepare_step()
+	_show_map()
 
 
 ## `choice` is an opponent dict from Opponents.make (or just an id).
@@ -1035,6 +1071,7 @@ func _score(side: int, b: Ball = null) -> void:
 			sfx.play("win")
 			if _is_boss_step() and floor_number >= Opponents.FINAL_FLOOR:
 				state = State.RUN_WON
+				_finish_run(true)
 			else:
 				state = State.MATCH_WON
 				get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
@@ -1045,6 +1082,7 @@ func _score(side: int, b: Ball = null) -> void:
 			get_tree().create_timer(SECOND_WIND_DELAY).timeout.connect(_start_match)
 		else:
 			state = State.RUN_OVER
+			_finish_run(false)
 			sfx.play("lose")
 	else:
 		sfx.play("goal")
@@ -1084,15 +1122,63 @@ func _start_match() -> void:
 	_update_labels()
 
 
-func _new_run() -> void:
+# --- Between runs (meta-progression) ---------------------------------------
+
+## The screen before every run: pick the heat, see the run history.
+func _show_run_setup() -> void:
+	state = State.MAP              # nothing in play behind the screen
+	balls.clear()
+	run_end_note = ""
+	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
+	var setup := RunSetup.new()
+	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode)
+	setup.start.connect(_new_run)
+	add_child(setup)
+	_update_labels()
+
+
+## The run just ended: log it, unlock the next heat on a win (not in God
+## Mode), and save.
+func _finish_run(won: bool) -> void:
+	run_end_note = ""
+	if won and not god_mode:
+		var unlocked := save.record_win(heat, Opponents.MAX_HEAT)
+		if unlocked >= 0:
+			run_end_note = "HEAT %d UNLOCKED!" % unlocked
+		if save.data.heats_won.size() == 1 and save.data.heats_won[0] == heat:
+			run_end_note += ("  ·  " if run_end_note != "" else "") + "Free rerolls: 1 per pick and shop"
+	save.add_history({
+		date = Time.get_datetime_string_from_system(false, true),
+		heat = heat, won = won, floor = floor_number, matches = matches_won,
+		beaten_by = "" if won else opponent.name,
+		upgrades = _upgrade_summary(), god = god_mode,
+	})
+	save.save_file()
+
+
+## "Heavy Hit x2, Curveball, Dash" — for the run history.
+func _upgrade_summary() -> String:
+	var names := []
+	for id in owned:
+		var n: int = owned[id]
+		names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
+	if active_id != "":
+		names.append(Upgrades.ALL[active_id].name)
+	return ", ".join(names)
+
+
+func _new_run(chosen_heat := 0) -> void:
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
-	heat = 0
+	heat = chosen_heat
 	if god_mode:
 		owned = god_loadout.duplicate()
 		active_id = god_active
-		heat = god_heat
+		god_heat = heat
+	else:
+		save.data.last_heat = heat
+		save.save_file()
 	second_wind_used = false
 	coins = 0
 	floor_number = 1
@@ -1109,7 +1195,7 @@ func _new_run() -> void:
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
-	var where := "BOSS" if _is_boss_step() else "MATCH %d" % (step + 1)
+	var where := "BOSS" if _is_boss_step() else "SHOP" if _is_shop_step() else "MATCH %d" % (step + 1)
 	match_label.text = "FLOOR %d  ·  %s" % [floor_number, where]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s (%s)" % [opponent.name.to_upper(), opponent.tier.to_upper()]
@@ -1140,11 +1226,13 @@ func _update_labels() -> void:
 		State.MAP:
 			message_label.text = ""
 		State.RUN_OVER:
-			message_label.text = "RUN OVER — beaten by %s on floor %d\n%d match%s won · Press Enter or Space for a new run" \
+			message_label.text = "RUN OVER — beaten by %s on floor %d\n%d match%s won · Press Enter or Space to continue" \
 					% [opponent.name, floor_number, matches_won, "" if matches_won == 1 else "es"]
 		State.RUN_WON:
-			message_label.text = "RUN COMPLETE! %s is beaten.\nAll %d matches won · Press Enter or Space for a new run" \
+			message_label.text = "RUN COMPLETE! %s is beaten.\nAll %d matches won · Press Enter or Space to continue" \
 					% [opponent.name, matches_won]
+			if run_end_note != "":
+				message_label.text = run_end_note + "\n" + message_label.text
 		State.MATCH_WON:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
 			message_label.text = "%s\n+%d bonus coin%s for winning %d–%d" \

@@ -19,6 +19,7 @@ var _stock: Array                  # upgrade ids; "" = sold
 var _coins: int
 var _owned: Dictionary
 var _active_id: String
+var _free_rerolls := 0             # free rerolls left this step (one per heat won)
 var _accepting_input := false
 
 var _coins_label: Label
@@ -27,16 +28,17 @@ var _reroll_button: Button
 var _leave_button: Button
 
 
-func setup(stock: Array, coins: int, owned: Dictionary, active_id: String) -> void:
+func setup(stock: Array, coins: int, owned: Dictionary, active_id: String, free_rerolls := 0) -> void:
 	_stock = stock
 	_coins = coins
 	_owned = owned
 	_active_id = active_id
+	_free_rerolls = free_rerolls
 
 
 ## Show new state after a purchase or reroll.
-func refresh(stock: Array, coins: int, owned: Dictionary, active_id: String) -> void:
-	setup(stock, coins, owned, active_id)
+func refresh(stock: Array, coins: int, owned: Dictionary, active_id: String, free_rerolls := 0) -> void:
+	setup(stock, coins, owned, active_id, free_rerolls)
 	_rebuild()
 
 
@@ -106,8 +108,12 @@ func _rebuild() -> void:
 		if first_focus == null and not card.disabled:
 			first_focus = card
 
-	_reroll_button.text = "Reroll stock (%d)" % Upgrades.SHOP_REROLL_COST
-	_reroll_button.disabled = not _accepting_input or _coins < Upgrades.SHOP_REROLL_COST
+	if _free_rerolls > 0:
+		_reroll_button.text = "Reroll stock (free, %d left)" % _free_rerolls
+	else:
+		_reroll_button.text = "Reroll stock (%d)" % Upgrades.SHOP_REROLL_COST
+	_reroll_button.disabled = not _accepting_input \
+			or (_free_rerolls == 0 and _coins < Upgrades.SHOP_REROLL_COST)
 	_leave_button.disabled = not _accepting_input
 	if _accepting_input:
 		(first_focus if first_focus != null else _leave_button).grab_focus.call_deferred()
