@@ -124,6 +124,7 @@ var god_mode := false              # testing: a God Mode loadout is set (F1 on t
 var god_loadout := {}              # …its upgrades, given at the start of every run
 var god_active := ""               # …and its Active
 var god_fight := {}                # last opponent picked in God Mode ({id, extra, floor})
+var god_heat := 0                  # heat set in God Mode, kept for new runs like the loadout
 
 # Match state: reset every match.
 var shields := [0, 0]              # Shield Wall blocks left per side
@@ -134,8 +135,9 @@ var last_player_hit_at := -INF
 var last_player_hit_ball: Ball = null
 
 # Current opponent (see opponents.gd for the fields).
-var opponent_id := "rookie"
-var opponent: Dictionary = Opponents.make("rookie")
+var opponent_id := "wall"
+var opponent: Dictionary = Opponents.make("wall")
+var heat := 0                      # run difficulty (Opponents.TIERS); 0 until heat levels unlock (milestone 7)
 var ai_owned := {}                 # upgrades the opponent has (Mirror / Gambler)
 var ai_growth := 0.0               # Gatekeeper: extra paddle height from your points
 
@@ -271,19 +273,23 @@ func _open_god_mode() -> void:
 	map_node.queue_free()
 	var gm := GodMode.new()
 	if god_fight.is_empty():
-		god_fight = {id = "rookie", extra = "", floor = floor_number}
-	gm.setup(owned, active_id, god_fight)   # edits `owned` in place
+		god_fight = {id = "wall", extra = "", floor = floor_number}
+	gm.setup(owned, active_id, god_fight, heat)   # edits `owned` in place
 	gm.closed.connect(_on_god_mode_closed)
 	add_child(gm)
 
 
 ## `fight` = {id, extra, floor} to start that match right away, or empty to
 ## go back to the map.
-func _on_god_mode_closed(new_active: String, fight: Dictionary) -> void:
+func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -> void:
 	active_id = new_active
 	god_loadout = owned.duplicate()
 	god_active = active_id
-	god_mode = not god_loadout.is_empty() or god_active != ""
+	if new_heat != heat:
+		heat = new_heat
+		_prepare_step()            # re-roll this step's opponents at the new heat
+	god_heat = heat
+	god_mode = not god_loadout.is_empty() or god_active != "" or god_heat != 0
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 	_build_paddles()               # adds / removes the Twin Paddle
 	if fight.is_empty():
@@ -297,7 +303,7 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary) -> void:
 		step = Opponents.MATCHES_PER_FLOOR
 	elif _is_boss_step():
 		step = 0
-	_on_opponent_chosen(Opponents.make(fight.id, fight.extra, fight.floor))
+	_on_opponent_chosen(Opponents.make(fight.id, fight.extra, fight.floor, heat))
 
 
 # --- Upgrades --------------------------------------------------------------
@@ -501,9 +507,9 @@ func _is_boss_step() -> bool:
 ## leaving and re-opening the map or shop doesn't reroll them.
 func _prepare_step() -> void:
 	if _is_boss_step():
-		map_choices = [Opponents.boss_for(floor_number)]
+		map_choices = [Opponents.boss_for(floor_number, heat)]
 	else:
-		map_choices = Opponents.roll_choices(floor_number, 2)
+		map_choices = Opponents.roll_choices(floor_number, 2, heat)
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 
 
@@ -522,7 +528,7 @@ func _show_map() -> void:
 ## `choice` is an opponent dict from Opponents.make (or just an id).
 func _on_opponent_chosen(choice) -> void:
 	if choice is String:
-		choice = Opponents.make(choice)
+		choice = Opponents.make(choice, "", floor_number, heat)
 	opponent = choice
 	opponent_id = choice.id
 	_start_match()
@@ -635,7 +641,7 @@ func _first_incoming_ball() -> Ball:
 
 
 ## Where the AI will aim for the next incoming ball: a little off, or — on a
-## misread — badly off (DESIGN.md: The Rookie "sometimes misreads the ball").
+## misread — badly off (the Rookie and Intermediate tiers "sometimes misread the ball").
 func _roll_ai_offset() -> void:
 	if randf() < opponent.misread:
 		ai_offset = randf_range(Opponents.MISREAD_MIN, Opponents.MISREAD_MAX) * (1 if randf() < 0.5 else -1)
@@ -1082,9 +1088,11 @@ func _new_run() -> void:
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
+	heat = 0
 	if god_mode:
 		owned = god_loadout.duplicate()
 		active_id = god_active
+		heat = god_heat
 	second_wind_used = false
 	coins = 0
 	floor_number = 1
@@ -1104,7 +1112,9 @@ func _update_labels() -> void:
 	var where := "BOSS" if _is_boss_step() else "MATCH %d" % (step + 1)
 	match_label.text = "FLOOR %d  ·  %s" % [floor_number, where]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
-		match_label.text += "  ·  " + opponent.name.to_upper()
+		match_label.text += "  ·  %s (%s)" % [opponent.name.to_upper(), opponent.tier.to_upper()]
+	if heat > 0:
+		match_label.text += "  ·  HEAT %d" % heat
 	if god_mode:
 		match_label.text += "  ·  GOD MODE"
 	coins_label.text = "COINS %d" % coins

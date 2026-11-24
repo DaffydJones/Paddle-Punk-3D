@@ -1,13 +1,14 @@
 extends CanvasLayer
 ## God Mode (testing): set any upgrade's stacks and your Active directly.
-## Also picks an opponent (any regular one or boss, at any floor, with any
-## extra twist) to fight straight away.
+## Also picks an opponent (any regular one or boss, at any floor and heat,
+## with any extra twist) to fight straight away. The heat is kept for the
+## run (and new runs) like the loadout.
 ## Opened with F1 on the run map. Edits `owned` in place and emits `closed`
 ## with the chosen Active when Done / Esc is pressed; `fight` is empty, or
 ## {id, extra, floor} when Fight now was pressed. The caller remembers the
 ## loadout and re-applies it to new runs until it is cleared.
 
-signal closed(active_id: String, fight: Dictionary)
+signal closed(active_id: String, fight: Dictionary, heat: int)
 
 const Upgrades := preload("res://upgrades.gd")
 const Opponents := preload("res://opponents.gd")
@@ -20,7 +21,9 @@ var _count_labels := {}            # id -> Label
 var _done: Button
 var _opp_ids: Array = Opponents.ALL.keys()
 var _twists: Array = [""] + Opponents.EXTRA_TWISTS.keys()
-var _fight := {id = "rookie", extra = "", floor = 1}
+var _fight := {id = "wall", extra = "", floor = 1}
+var _heat := 0
+var _heat_label: Label
 var _opp_label: Label
 var _floor_label: Label
 var _twist_label: Label
@@ -29,10 +32,12 @@ var _opp_info: Label
 
 
 ## `fight` = the last opponent picked here ({id, extra, floor}), to start from.
-func setup(owned: Dictionary, active_id: String, fight: Dictionary) -> void:
+## `heat` = the run's current heat (difficulty tiers).
+func setup(owned: Dictionary, active_id: String, fight: Dictionary, heat: int) -> void:
 	_owned = owned
 	_active_id = active_id
 	_fight = fight.duplicate()
+	_heat = heat
 
 
 func _ready() -> void:
@@ -132,10 +137,13 @@ func _make_opponent_row() -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 
 	row.add_child(_row_label("Opponent", color))
-	_opp_label = _add_stepper(row, color, 190, _cycle_opponent)
+	_opp_label = _add_stepper(row, color, 170, _cycle_opponent)
 	row.add_child(_spacer())
 	row.add_child(_row_label("Floor", color))
 	_floor_label = _add_stepper(row, color, 40, _step_floor)
+	row.add_child(_spacer())
+	row.add_child(_row_label("Heat", color))
+	_heat_label = _add_stepper(row, color, 30, _step_heat)
 	row.add_child(_spacer())
 	_twist_button_row = HBoxContainer.new()
 	_twist_button_row.add_theme_constant_override("separation", 8)
@@ -185,6 +193,11 @@ func _step_floor(amount: int) -> void:
 	_refresh()
 
 
+func _step_heat(amount: int) -> void:
+	_heat = clampi(_heat + amount, 0, Opponents.MAX_HEAT)
+	_refresh()
+
+
 func _cycle_twist(amount: int) -> void:
 	var i := _twists.find(_fight.extra)
 	_fight.extra = _twists[posmod(i + amount, _twists.size())]
@@ -195,7 +208,7 @@ func _on_fight() -> void:
 	var f := _fight.duplicate()
 	if Opponents.is_boss(f.id):
 		f.extra = ""               # bosses don't take extra twists
-	closed.emit(_active_id, f)
+	closed.emit(_active_id, f, _heat)
 	queue_free()
 
 
@@ -250,15 +263,17 @@ func _refresh() -> void:
 		label.modulate.a = 1.0 if label.text not in ["0", "off"] and not label.text.begins_with("0/") else 0.45
 
 	var boss := Opponents.is_boss(_fight.id)
-	var o := Opponents.make(_fight.id, "" if boss else _fight.extra, _fight.floor)
+	var o := Opponents.make(_fight.id, "" if boss else _fight.extra, _fight.floor, _heat)
 	_opp_label.text = o.name
 	_floor_label.text = str(_fight.floor)
+	_heat_label.text = str(_heat)
 	_twist_label.text = "none" if _fight.extra == "" else _fight.extra
 	_twist_button_row.modulate.a = 0.35 if boss else 1.0
-	_opp_info.text = "%s%s  ·  speed %d  ·  height %d%%" % [
-			"BOSS  ·  " if boss else "", o.twist, roundi(o.speed), roundi(o.height * 100.0)]
+	_opp_info.text = "%s%s  ·  %s AI  ·  speed %d  ·  aim error %d  ·  height %d%%" % [
+			"BOSS  ·  " if boss else "", o.twist, o.tier, roundi(o.speed), roundi(o.aim_error),
+			roundi(o.height * 100.0)]
 
 
 func _close() -> void:
-	closed.emit(_active_id, {})
+	closed.emit(_active_id, {}, _heat)
 	queue_free()

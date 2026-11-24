@@ -20,16 +20,12 @@ extends RefCounted
 ##   phase2_*     boss: what changes once you're one point from winning
 
 const ALL := {
-	"rookie": {
-		name = "The Rookie", floors = [1], twist = "Slow, sometimes misreads the ball",
-		speed = 300.0, height = 1.0, aim_error = 45.0, misread = 0.3,
-	},
 	"wall": {
 		name = "The Wall", floors = [1, 2], twist = "Tall paddle, slow movement",
 		speed = 250.0, height = 1.6, aim_error = 30.0, misread = 0.0,
 	},
 	"sniper": {
-		name = "The Sniper", floors = [2], twist = "Aims returns at the corners, hits hard",
+		name = "The Sniper", floors = [1, 2], twist = "Aims returns at the corners, hits hard",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, aim_corners = true,
 		upgrades = {heavy_hit = 3},
 	},
@@ -42,7 +38,7 @@ const ALL := {
 		speed = 360.0, height = 1.0, aim_error = 35.0, misread = 0.0, gambler = true,
 	},
 	"mirror": {
-		name = "The Mirror", floors = [3], twist = "Copies your current upgrades",
+		name = "The Mirror", floors = [1, 2, 3], twist = "Copies your current upgrades",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0, mirror = true,
 	},
 	# --- Bosses ---
@@ -79,6 +75,21 @@ const EXTRA_TWISTS := {
 const FLOOR_SPEED_BONUS := 0.12    # +12% paddle speed per floor
 const FLOOR_AIM_BONUS := 0.15      # -15% aim error per floor
 
+# AI difficulty tiers (DESIGN.md "Heat levels"). Every opponent's own
+# numbers are for Advanced; a tier scales its paddle speed and aim error and
+# can add a chance to misread the ball. A run's heat picks the tiers: heat 0
+# is Rookie and heat 1 Intermediate all run; from heat 2, floor 1 plays the
+# tier below the heat and floors 2-3 the tier equal to it.
+const TIERS := [
+	{name = "Rookie", speed_mult = 0.85, aim_mult = 1.5, misread = 0.25},
+	{name = "Intermediate", speed_mult = 0.92, aim_mult = 1.25, misread = 0.12},
+	{name = "Advanced", speed_mult = 1.0, aim_mult = 1.0, misread = 0.0},
+	{name = "Expert", speed_mult = 1.08, aim_mult = 0.8, misread = 0.0},
+	{name = "Elite", speed_mult = 1.16, aim_mult = 0.6, misread = 0.0},
+	{name = "Master", speed_mult = 1.25, aim_mult = 0.4, misread = 0.0},
+]
+const MAX_HEAT := 5
+
 const MISREAD_MIN := 90.0          # a misread aims this far off the ball, or more
 const MISREAD_MAX := 150.0
 
@@ -91,14 +102,25 @@ const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
 const MIRROR_SKIP := ["lucky_coin", "second_wind", "ghost_ball"]
 
 
+## Difficulty tier (index into TIERS) for a run at `heat` on `floor_number`.
+static func tier_for(heat: int, floor_number: int) -> int:
+	if heat <= 1:
+		return maxi(heat, 0)
+	return heat - 1 if floor_number <= 1 else mini(heat, TIERS.size() - 1)
+
+
 ## One opponent for a match: a copy of its definition, scaled for the floor
-## it's met on, plus an optional extra twist, with its `id` filled in.
-static func make(id: String, extra := "", floor_number := 1) -> Dictionary:
+## it's met on and the run's heat (difficulty tier), plus an optional extra
+## twist, with its `id` and `tier` (name) filled in.
+static func make(id: String, extra := "", floor_number := 1, heat := 0) -> Dictionary:
 	var o: Dictionary = ALL[id].duplicate(true)
 	o.id = id
+	var tier: Dictionary = TIERS[tier_for(heat, floor_number)]
+	o.tier = tier.name
 	var floors_up := maxi(0, floor_number - 1)
-	o.speed = o.speed * (1.0 + FLOOR_SPEED_BONUS * floors_up)
-	o.aim_error = o.aim_error * maxf(0.2, 1.0 - FLOOR_AIM_BONUS * floors_up)
+	o.speed = o.speed * (1.0 + FLOOR_SPEED_BONUS * floors_up) * tier.speed_mult
+	o.aim_error = o.aim_error * maxf(0.2, 1.0 - FLOOR_AIM_BONUS * floors_up) * tier.aim_mult
+	o.misread = maxf(o.get("misread", 0.0), tier.misread)
 	if extra != "":
 		var t: Dictionary = EXTRA_TWISTS[extra]
 		if t.get("aim_corners", false):
@@ -112,7 +134,7 @@ static func make(id: String, extra := "", floor_number := 1) -> Dictionary:
 
 ## Up to `count` different regular opponents for `floor`, ready to play
 ## (floor 3 ones with their extra twist already rolled).
-static func roll_choices(floor_number: int, count: int) -> Array:
+static func roll_choices(floor_number: int, count: int, heat := 0) -> Array:
 	var pool := ALL.keys().filter(func(id):
 		return not ALL[id].get("boss", false) and floor_number in ALL[id].get("floors", []))
 	pool.shuffle()
@@ -123,12 +145,12 @@ static func roll_choices(floor_number: int, count: int) -> Array:
 			var options := EXTRA_TWISTS.keys().filter(func(t):
 				return not (t == "corners" and ALL[id].get("aim_corners", false)))
 			extra = options.pick_random()
-		picks.append(make(id, extra, floor_number))
+		picks.append(make(id, extra, floor_number, heat))
 	return picks
 
 
-static func boss_for(floor_number: int) -> Dictionary:
-	return make(FLOOR_BOSS[floor_number], "", floor_number)
+static func boss_for(floor_number: int, heat := 0) -> Dictionary:
+	return make(FLOOR_BOSS[floor_number], "", floor_number, heat)
 
 
 static func is_boss(id: String) -> bool:

@@ -65,16 +65,15 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 | Opponent | Floor | Twist |
 | --- | --- | --- |
-| The Rookie | 1 | Slow, sometimes misreads the ball |
 | The Wall | 1–2 | Tall paddle, slow movement |
-| The Sniper | 2 | Aims returns at the corners; has Heavy Hit ×3 |
+| The Sniper | 1–2 | Aims returns at the corners; has Heavy Hit ×3 |
 | The Twins | 2–3 | Two small paddles |
 | The Gambler | 2–3 | Random upgrade swapped in each point |
-| The Mirror | 3 | Copies your current upgrades |
+| The Mirror | 1–3 | Copies your current upgrades |
 
 - **The Twins** play two small paddles (60% height) at the goal line, one guarding each half of the goal; the halves overlap a little in the middle.
 - **The Gambler** gets one random upgrade, swapped for another before every serve. Its pool is limited to upgrades that work for the AI and keep the ball visible: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle (no Actives, coins, Ghost Ball or rule-benders).
-- **The Mirror** copies your upgrades when the match starts, except Lucky Coin, Second Wind and Ghost Ball. It doesn't copy your Active.
+- **The Mirror** copies your upgrades when the match starts (on floor 1 that's often little or nothing), except Lucky Coin, Second Wind and Ghost Ball. It doesn't copy your Active.
 - **Floor scaling:** opponents get +12% paddle speed and −15% aim error per floor past the first (bosses too).
 - **Second twist:** from floor 3, regular opponents roll one extra twist on top of their own: aims at your corners, a 40% taller paddle, or a 20% faster paddle.
 
@@ -90,7 +89,18 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 - **Unlock pool:** new upgrades enter the random pool by reaching milestones (e.g. "beat The Juggler" unlocks Split Shot).
 - **Paddles as characters:** unlockable starting paddles, each with a perk and a drawback (e.g. *Glass Paddle*: starts with Heavy Hit, paddle 20% shorter).
-- **Heat levels:** after the first win, optional difficulty modifiers for players who want more challenge.
+- **Heat levels:** after the first win, players can raise the heat (0–5). Heat sets how well every opponent's AI plays, through six difficulty tiers:
+
+  | Tier | Paddle speed | Aim error | Misreads the ball | Heat |
+  | --- | --- | --- | --- | --- |
+  | Rookie | ×0.85 | ×1.5 | 25% | 0 (first runs) |
+  | Intermediate | ×0.92 | ×1.25 | 12% | 1–2 |
+  | Advanced | ×1.0 | ×1.0 | — | 2–3 |
+  | Expert | ×1.08 | ×0.8 | — | 3–4 |
+  | Elite | ×1.16 | ×0.6 | — | 4–5 |
+  | Master | ×1.25 | ×0.4 | — | 5 |
+
+  Heat 0 plays the whole run at Rookie and heat 1 at Intermediate. From heat 2 the AI ramps up during the run: floor 1 plays the lower tier, floors 2–3 the higher one (heat 2 = Intermediate → Advanced, up to heat 5 = Elite → Master). Each opponent's own numbers are its Advanced level; floor scaling applies on top. Built: the tiers (heat 0 in normal runs, any heat in God Mode). To build in milestone 7: unlocking and choosing heat, saved between runs.
 - **Run history:** a log of each run's upgrades and how it ended.
 
 ## Art, audio and feel
@@ -117,7 +127,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 **Progress:** milestones 1–6 are done (as of Nov 23, 2026); next is milestone 7.
 
-**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared, and the header shows GOD MODE while it's on.
+**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat, and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared, and the header shows GOD MODE while it's on.
 
 A free playtest build after milestone 5 (e.g. on itch.io) is a good early check that the idea works.
 
@@ -138,5 +148,7 @@ A free playtest build after milestone 5 (e.g. on itch.io) is a good early check 
 **Decided:** add Active upgrades on a cooldown, starting with Pulse Shot (your idea) and Dash. One Active slot at a time.
 
 **Decided (Nov 23, 2026, after playtesting):** Curveball is real side spin that arcs against your movement, at the stronger setting. Split Shot is an Active rather than a passive, and its halves can hurt you. Twin Paddle lets your own shots through from behind. The Sniper hits hard (Heavy Hit ×3). Heavy Hit and Quick Feet cap at 5 stacks; Lucky Coin stays uncapped. Pulse Shot is fine as is.
+
+**Decided (Nov 23, 2026):** The Rookie is no longer an opponent; "Rookie" is now the AI difficulty tier for first runs (heat 0), the lowest of six tiers driven by heat. Floor lineup: Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1–3.
 
 **Decided:** working title is **Paddle Punk**, replacing "Rogue Pong" (Pong is an Atari trademark).
