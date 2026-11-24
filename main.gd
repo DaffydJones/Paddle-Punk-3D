@@ -125,6 +125,7 @@ var map_node: Node = null          # the run map screen while it's open
 var save := SaveData.new()         # meta-progression (heat unlocks, run history)
 var shop_free_rerolls := 0         # free shop rerolls left at this step
 var run_end_note := ""             # unlocks earned by the run that just ended
+var unlock_note := ""              # upgrades unlocked by the match just won
 var god_mode := false              # testing: a God Mode loadout is set (F1 on the map)
 var god_loadout := {}              # …its upgrades, given at the start of every run
 var god_active := ""               # …and its Active
@@ -365,7 +366,26 @@ func _excluded_upgrades() -> Array:
 	var excluded := [active_id] if active_id != "" else []
 	if second_wind_used:
 		excluded.append("second_wind")
+	for id in Upgrades.UNLOCKED_BY:
+		if not save.is_unlocked(id):
+			excluded.append(id)    # still locked (beat its boss to unlock)
 	return excluded
+
+
+## Beating a boss unlocks its upgrade for good (not in God Mode). Sets
+## `unlock_note` for the win message and saves.
+func _check_unlocks() -> void:
+	unlock_note = ""
+	if god_mode:
+		return
+	var names := []
+	for id in Upgrades.UNLOCKED_BY:
+		if Upgrades.UNLOCKED_BY[id] == opponent_id and save.unlock(id):
+			names.append(Upgrades.ALL[id].name)
+	if not names.is_empty():
+		unlock_note = "UNLOCKED: %s — now in the upgrade pool" % ", ".join(names)
+		save.save_file()
+		sfx.play("phase")
 
 
 func _show_picker() -> void:
@@ -1069,6 +1089,7 @@ func _score(side: int, b: Ball = null) -> void:
 			beaten.append(opponent_id)
 			matches_won += 1
 			sfx.play("win")
+			_check_unlocks()
 			if _is_boss_step() and floor_number >= Opponents.FINAL_FLOOR:
 				state = State.RUN_WON
 				_finish_run(true)
@@ -1129,9 +1150,11 @@ func _show_run_setup() -> void:
 	state = State.MAP              # nothing in play behind the screen
 	balls.clear()
 	run_end_note = ""
+	unlock_note = ""
 	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
 	var setup := RunSetup.new()
-	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode)
+	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode,
+			save.data.unlocks)
 	setup.start.connect(_new_run)
 	add_child(setup)
 	_update_labels()
@@ -1147,6 +1170,8 @@ func _finish_run(won: bool) -> void:
 			run_end_note = "HEAT %d UNLOCKED!" % unlocked
 		if save.data.heats_won.size() == 1 and save.data.heats_won[0] == heat:
 			run_end_note += ("  ·  " if run_end_note != "" else "") + "Free rerolls: 1 per pick and shop"
+	if won and unlock_note != "":
+		run_end_note = unlock_note + ("\n" + run_end_note if run_end_note != "" else "")
 	save.add_history({
 		date = Time.get_datetime_string_from_system(false, true),
 		heat = heat, won = won, floor = floor_number, matches = matches_won,
@@ -1237,6 +1262,8 @@ func _update_labels() -> void:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
 			message_label.text = "%s\n+%d bonus coin%s for winning %d–%d" \
 					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
+			if unlock_note != "":
+				message_label.text += "\n" + unlock_note
 		State.SECOND_WIND:
 			message_label.text = "SECOND WIND!\nReplaying the match vs %s" % opponent.name
 		_:

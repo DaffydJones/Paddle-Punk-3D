@@ -82,6 +82,16 @@ const POOL := [
 ]
 
 
+## Upgrades that start locked, and the boss that unlocks each one for good
+## (DESIGN.md "Meta-progression": unlock pool). Until then they're never
+## offered in picks or the shop.
+const UNLOCKED_BY := {
+	"long_paddle": "gatekeeper",
+	"split_shot": "juggler",
+	"twin_paddle": "architect",
+}
+
+
 ## Pick up to `count` different upgrades, weighted by rarity. Skips upgrades
 ## at their stack cap and anything in `excluded` (e.g. the Active you hold).
 static func roll_choices(count: int, owned: Dictionary, excluded: Array) -> Array:

@@ -6,6 +6,7 @@ extends CanvasLayer
 signal start(heat: int)
 
 const Opponents := preload("res://opponents.gd")
+const Upgrades := preload("res://upgrades.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
 const HISTORY_SHOWN := 6
@@ -18,6 +19,7 @@ var _heat_unlocked := 0
 var _free_rerolls := 0
 var _history: Array = []
 var _any_heat := false             # God Mode: every heat can be picked
+var _unlocks: Array = []           # unlocked upgrade / paddle ids
 
 var _heat_label: Label
 var _tier_label: Label
@@ -26,7 +28,9 @@ var _buttons: Array[Button] = []
 
 
 ## `heat` = the heat to start on; `any_heat` lets locked heats be picked (God Mode).
-func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any_heat := false) -> void:
+func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any_heat := false,
+		unlocks: Array = []) -> void:
+	_unlocks = unlocks
 	_heat_unlocked = heat_unlocked
 	_any_heat = any_heat
 	_heat = clampi(heat, 0, _max_pickable())
@@ -87,6 +91,7 @@ func _ready() -> void:
 	start_row.add_child(_start_button)
 	column.add_child(start_row)
 
+	column.add_child(_unlocks_line())
 	column.add_child(_history_panel())
 
 	_refresh()
@@ -127,6 +132,20 @@ func _refresh() -> void:
 	elif _any_heat and _heat > _heat_unlocked:
 		tiers += "\n(God Mode: heat %d isn't unlocked yet)" % _heat
 	_tier_label.text = tiers
+
+
+## "UNLOCKS  Long Paddle ✓  ·  Split Shot: beat The Juggler  ·  …"
+func _unlocks_line() -> Control:
+	var parts := []
+	for id in Upgrades.UNLOCKED_BY:
+		var name: String = Upgrades.ALL[id].name
+		if _unlocks.has(id):
+			parts.append("%s ✓" % name)
+		else:
+			parts.append("%s: beat %s" % [name, Opponents.ALL[Upgrades.UNLOCKED_BY[id]].name])
+	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 15, Color(0.7, 0.5, 1.0, 0.9))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 
 func _history_panel() -> Control:

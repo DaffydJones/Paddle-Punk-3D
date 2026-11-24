@@ -74,6 +74,18 @@ func record_win(heat: int, max_heat: int) -> int:
 	return -1
 
 
+func is_unlocked(id: String) -> bool:
+	return data.unlocks.has(id)
+
+
+## Returns true if `id` wasn't unlocked before.
+func unlock(id: String) -> bool:
+	if is_unlocked(id):
+		return false
+	data.unlocks.append(id)
+	return true
+
+
 func add_history(entry: Dictionary) -> void:
 	data.history.push_front(entry)
 	if data.history.size() > HISTORY_MAX:

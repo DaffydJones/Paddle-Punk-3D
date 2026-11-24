@@ -87,7 +87,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 **Progress between runs unlocks variety, not raw power, so skill stays the main way to win.**
 
-- **Unlock pool:** new upgrades enter the random pool by reaching milestones (e.g. "beat The Juggler" unlocks Split Shot).
+- **Unlock pool:** some upgrades start locked and enter the random pool (picks and shop) for good once you beat their boss: Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). The unlock is announced on the win screen; the pre-run screen lists what's unlocked. God Mode runs don't unlock anything.
 - **Paddles as characters:** unlockable starting paddles, each with a perk and a drawback (e.g. *Glass Paddle*: starts with Heavy Hit, paddle 20% shorter).
 - **Heat levels:** after the first win, players can raise the heat (0–5). Heat sets how well every opponent's AI plays, through six difficulty tiers:
 
