@@ -632,23 +632,21 @@ func _move_ball(b: Ball, delta: float) -> void:
 
 	# Paddle faces: did the ball's leading edge cross a face this frame?
 	# (Checked against the movement, so a fast ball can't tunnel through.)
-	# Main paddles have one face (towards the opponent). Mid-field paddles
-	# (Twin Paddle) are solid all round: front, back, top and bottom.
+	# Every paddle has one face, towards the opponent. A ball reaching a
+	# mid-field paddle (Twin Paddle) from behind passes straight through it.
 	var hit := false
 	for p in paddles:
-		for d: int in ([p.dir()] if p.is_main else [1, -1]):   # d = direction this face sends the ball
-			if b.vel.x * d >= 0.0:
-				continue           # moving away from this face
-			var face: float = p.x + p.size.x if d == 1 else p.x
-			var lead_prev := prev.x - r * d
-			var lead_now: float = b.pos.x - r * d
-			if (lead_prev - face) * d >= 0.0 and (lead_now - face) * d <= 0.0 \
-					and absf(b.pos.y - p.y) <= p.size.y / 2.0 + r:
-				b.pos.x = face + r * d
-				_paddle_return(b, p, d)
-				hit = true
-				break
-		if hit:
+		var d: int = p.dir()   # the way this face sends the ball
+		if b.vel.x * d >= 0.0:
+			continue           # moving away from this face
+		var face: float = p.face_x()
+		var lead_prev := prev.x - r * d
+		var lead_now: float = b.pos.x - r * d
+		if (lead_prev - face) * d >= 0.0 and (lead_now - face) * d <= 0.0 \
+				and absf(b.pos.y - p.y) <= p.size.y / 2.0 + r:
+			b.pos.x = face + r * d
+			_paddle_return(b, p, d)
+			hit = true
 			break
 
 	if not hit:
@@ -658,10 +656,11 @@ func _move_ball(b: Ball, delta: float) -> void:
 				hit = true
 				break
 	if not hit:
-		# Mid-field paddles' top/bottom edges: knocked away up or down.
+		# Mid-field paddles' top/bottom edges: knocked away up or down
+		# (unless the ball is passing through from behind).
 		for p in paddles:
-			if not p.is_main and _edge_knock(b, p):
-				break
+			if not p.is_main:
+				_edge_knock(b, p, prev)
 
 	# The Architect's walls: the ball bounces off any side.
 	if not hit and not walls.is_empty():
@@ -765,9 +764,7 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 ## and hitting off-centre adds more tilt (top half = up, bottom half = down).
 ## Each hit also speeds the ball up a little. Your twin paddle aims with your
 ## main paddle's movement, so "move up -> ball goes up" holds for it too.
-## `out_dir` = which way this face sends the ball (+1 right, -1 left); a
-## mid-field paddle's back face sends it the "wrong" way, back towards its
-## own side.
+## `out_dir` = which way the ball is sent (+1 right, -1 left).
 func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	var reach := p.size.y / 2.0 + BALL_SIZE / 2.0
 	var offset := clampf((b.pos.y - p.y) / reach, -1.0, 1.0)
@@ -861,13 +858,23 @@ func _build_walls(count: int) -> void:
 		sfx.play("build")
 
 
-## A mid-field paddle's top or bottom edge touching the ball (e.g. the twin
-## moving into it): the ball is pushed out and knocked away up or down,
-## keeping its sideways direction. Returns true if they touched.
-func _edge_knock(b: Ball, p: Paddle) -> bool:
+## A mid-field paddle's top or bottom edge touching the ball from outside
+## (e.g. the twin moving into it): the ball is pushed out and knocked away up
+## or down, keeping its sideways direction. A ball that came in through the
+## back face is left alone until it is out the other side. Returns true if
+## the ball was knocked.
+func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 	var r := BALL_SIZE / 2.0
 	var ball_rect := Rect2(b.pos - Vector2(r, r), Vector2(BALL_SIZE, BALL_SIZE))
 	if not p.rect().intersects(ball_rect):
+		b.passing.erase(p)
+		return false
+	if p in b.passing:
+		return false
+	var d := p.dir()
+	var back := p.x if d == 1 else p.x + p.size.x
+	if (prev.x + r * d - back) * d <= 0.0:
+		b.passing.append(p)    # came in through the back: let it through
 		return false
 	var edge := -1.0 if b.pos.y < p.y else 1.0
 	b.pos.y = p.y + edge * (p.size.y / 2.0 + r + 0.5)
