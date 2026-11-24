@@ -1,6 +1,6 @@
 # Paddle Punk — Game Design Doc
 
-Nov 19, 2026 · @Dave
+Nov 19, 2026 · @Dave · updated Nov 23, 2026 with milestone 6 details
 
 ## Pitch and pillars
 
@@ -31,23 +31,29 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 
 **After each match won, the player picks 1 of 3 random upgrades; the shop sells more for coins.** Upgrades stack, and certain pairs combine into stronger effects. This is the starter list of 15 to build and test first.
 
-| Upgrade | Type | Rarity | What it does |
-| --- | --- | --- | --- |
-| Long Paddle | Paddle | Common | Paddle 20% taller (max 5 stacks) |
-| Quick Feet | Paddle | Common | Paddle moves 20% faster |
-| Heavy Hit | Ball | Common | Your returns are 15% faster |
-| Lucky Coin | Economy | Common | +1 coin per point scored |
-| Curveball | Ball | Uncommon | Moving while hitting curves the ball |
-| Dash | Active | Uncommon | Short burst of paddle speed. Cooldown 4 s |
-| Pulse Shot | Active | Uncommon | Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s |
-| Shield Wall | Survival | Uncommon | Blocks the first goal against you each match |
-| Ricochet | Ball | Uncommon | Ball gains speed off the top and bottom walls |
-| Split Shot | Active | Rare | Splits every ball in play in two, flying off at right angles to its path. Cooldown 12 s (the longest of the Actives) |
-| Twin Paddle | Paddle | Rare | A second small paddle guards mid-field |
-| Magnet | Paddle | Rare | Paddle pulls the ball slightly toward its centre |
-| Ghost Ball | Ball | Rare | Ball turns invisible for a moment mid-flight |
-| Second Wind | Survival | Rare | Once per run, a lost match is replayed instead of ending the run |
-| Overtime | Rule-bender | Legendary | You win matches at 2 points instead of 3 |
+| Upgrade | Type | Rarity | Max | What it does |
+| --- | --- | --- | --- | --- |
+| Long Paddle | Paddle | Common | 5 | Paddle 20% taller |
+| Quick Feet | Paddle | Common | 5 | Paddle moves 20% faster |
+| Heavy Hit | Ball | Common | 5 | Your returns are 15% faster (on top of the rally speed, without compounding) |
+| Lucky Coin | Economy | Common | — | +1 coin per point scored |
+| Curveball | Ball | Uncommon | 3 | Moving while hitting puts side spin on the ball: its path arcs back *against* your movement (move up → leaves aimed up, bends back down). The spin fades over about 3 s |
+| Dash | Active | Uncommon | — | Short burst of paddle speed (×2.5 for 0.25 s). Cooldown 4 s |
+| Pulse Shot | Active | Uncommon | — | Press within 0.2 s of hitting the ball (before or after): that return flies at double speed. Cooldown 8 s |
+| Shield Wall | Survival | Uncommon | 2 | Blocks the first goal against you each match (one block per stack) |
+| Ricochet | Ball | Uncommon | 3 | Balls you hit last gain 5% speed off the top and bottom walls, up to 130% of the max rally speed |
+| Split Shot | Active | Rare | — | Splits every ball in play in two, flying off at right angles to its path (up to 6 balls). Cooldown 12 s, the longest of the Actives. The halves can come back at your own goal |
+| Twin Paddle | Paddle | Rare | 1 | A second, half-height paddle at mid-field that mirrors your paddle top-to-bottom. Its front face returns the ball (aimed by your movement); your own shots pass through it from behind; its top and bottom edges knock the ball away |
+| Magnet | Paddle | Rare | 3 | Paddle pulls nearby balls slightly toward its centre |
+| Ghost Ball | Ball | Rare | 1 | Your shots turn invisible to the opponent for 0.4 s after crossing mid-field (you see it as a pale outline) |
+| Second Wind | Survival | Rare | 1 | Once per run, a lost match is replayed instead of ending the run |
+| Overtime | Rule-bender | Legendary | 1 | You win matches at 2 points instead of 3 |
+
+**Stacking:** upgrades stack (each copy adds the bonus again) up to the Max column; a maxed upgrade is no longer offered. Actives don't stack: you hold one at a time, and a new one replaces the old.
+
+**Rarity:** picks and shop stock are rolled with weights Common 60, Uncommon 28, Rare 10, Legendary 2.
+
+**Shop:** opened from the run map between matches. It stocks 3 upgrades per step, priced by rarity (Common 4, Uncommon 6, Rare 9, Legendary 14 coins); a reroll costs 2 coins. Stock is fixed for the step, so leaving and coming back doesn't reroll it.
 
 **Pulse Shot variants to unlock later:** a shorter cooldown, a version that also curves the ball, or one that charges up only when you score.
 
@@ -66,11 +72,17 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | The Gambler | 2–3 | Random upgrade swapped in each point |
 | The Mirror | 3 | Copies your current upgrades |
 
-**Bosses** close each floor and have phases:
+- **The Twins** play two small paddles (60% height) at the goal line, one guarding each half of the goal; the halves overlap a little in the middle.
+- **The Gambler** gets one random upgrade, swapped for another before every serve. Its pool is limited to upgrades that work for the AI and keep the ball visible: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle (no Actives, coins, Ghost Ball or rule-benders).
+- **The Mirror** copies your upgrades when the match starts, except Lucky Coin, Second Wind and Ghost Ball. It doesn't copy your Active.
+- **Floor scaling:** opponents get +12% paddle speed and −15% aim error per floor past the first (bosses too).
+- **Second twist:** from floor 3, regular opponents roll one extra twist on top of their own: aims at your corners, a 40% taller paddle, or a 20% faster paddle.
 
-- **Floor 1 — The Gatekeeper:** a paddle that grows each time you score.
-- **Floor 2 — The Juggler:** plays with 2 balls from the first serve.
-- **Floor 3 — The Architect:** builds walls in mid-field that the ball bounces off; walls break after 3 hits.
+**Bosses** close each floor and have phases. Phase 2 starts when you're one point from winning, announced with a banner before the next serve.
+
+- **Floor 1 — The Gatekeeper:** a paddle that grows 50% taller each time you score (it stops growing at your match point).
+- **Floor 2 — The Juggler:** plays with 2 balls from the first serve. Phase 2: three balls.
+- **Floor 3 — The Architect:** builds walls in mid-field that the ball bounces off; walls break after 3 hits. It starts with 1 wall and adds one per serve, up to 2. Phase 2: up to 3 walls. Walls never block the serve spot.
 
 ## Meta-progression
 
@@ -103,6 +115,10 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 7. **Meta-progression:** unlocks, starting paddles, run history, save file.
 8. **Polish and Steam:** menus, settings, art pass, Steamworks account ($100 fee), store page, GodotSteam for achievements.
 
+**Progress:** milestones 1–6 are done (as of Nov 23, 2026); next is milestone 7.
+
+**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared, and the header shows GOD MODE while it's on.
+
 A free playtest build after milestone 5 (e.g. on itch.io) is a good early check that the idea works.
 
 ## Open questions for the designer
@@ -120,5 +136,7 @@ A free playtest build after milestone 5 (e.g. on itch.io) is a good early check 
 **Decided:** version 1 runs are 3 floors of 3 matches plus a boss (12 matches, about 15–25 minutes).
 
 **Decided:** add Active upgrades on a cooldown, starting with Pulse Shot (your idea) and Dash. One Active slot at a time.
+
+**Decided (Nov 23, 2026, after playtesting):** Curveball is real side spin that arcs against your movement, at the stronger setting. Split Shot is an Active rather than a passive, and its halves can hurt you. Twin Paddle lets your own shots through from behind. The Sniper hits hard (Heavy Hit ×3). Heavy Hit and Quick Feet cap at 5 stacks; Lucky Coin stays uncapped. Pulse Shot is fine as is.
 
 **Decided:** working title is **Paddle Punk**, replacing "Rogue Pong" (Pong is an Atari trademark).
