@@ -19,7 +19,6 @@ const CURVE_DECAY := 3.0           # seconds for the spin to fade to ~37% (lasts
 const CURVE_DIRECTION := -1.0      # -1 = curves against your movement (real spin); +1 = with it
 const RICOCHET_BONUS := 0.05       # +5% ball speed per wall bounce (balls you hit last)
 const RICOCHET_MAX_MULT := 1.3     # wall boosts stop at 130% of max rally speed
-const SPLIT_EVERY := 5             # Split Shot: every 5th bounce (walls or paddles); each extra stack: 1 sooner
 const SPLIT_ANGLE := PI / 2.0      # halves fly off at right angles to the ball's path
 const SPLIT_MIN_ACROSS := 0.26     # …but keep >= 26% of their speed across the field (<= 75° from horizontal)
 const MAX_BALLS := 6               # safety cap on balls in play
@@ -36,6 +35,7 @@ const DASH_COOLDOWN := 4.0
 const PULSE_WINDOW := 0.2          # press within this many seconds of your hit (before or after)
 const PULSE_COOLDOWN := 8.0
 const PULSE_SPEED_MULT := 2.0      # the boosted return flies at double speed
+const SPLIT_COOLDOWN := 12.0       # Split Shot: the longest cooldown of the Actives
 
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const TYPE_COLORS := {
@@ -65,7 +65,7 @@ const ALL := {
 	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
 	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
 	"ricochet": {name = "Ricochet", type = "Ball", rarity = "Uncommon", desc = "Your shots gain speed off the top and bottom walls", max_stacks = 3},
-	"split_shot": {name = "Split Shot", type = "Ball", rarity = "Rare", desc = "Every 5th bounce (walls or paddles) splits the ball in two, flying off at right angles", max_stacks = 3},
+	"split_shot": {name = "Split Shot", type = "Active", rarity = "Rare", desc = "Splits every ball in play in two, flying off at right angles. Cooldown 12 s"},
 	"twin_paddle": {name = "Twin Paddle", type = "Paddle", rarity = "Rare", desc = "A second small paddle guards mid-field", max_stacks = 1},
 	"magnet": {name = "Magnet", type = "Paddle", rarity = "Rare", desc = "Paddle pulls the ball slightly toward its centre", max_stacks = 3},
 	"ghost_ball": {name = "Ghost Ball", type = "Ball", rarity = "Rare", desc = "Your shots turn invisible to the opponent for a moment mid-flight", max_stacks = 1},
@@ -117,3 +117,8 @@ static func price(id: String) -> int:
 
 static func is_active(id: String) -> bool:
 	return ALL[id].type == "Active"
+
+
+## Full cooldown of an Active, in seconds.
+static func cooldown(id: String) -> float:
+	return {"dash": DASH_COOLDOWN, "pulse_shot": PULSE_COOLDOWN, "split_shot": SPLIT_COOLDOWN}[id]

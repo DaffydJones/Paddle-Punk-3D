@@ -13,6 +13,7 @@ extends RefCounted
 ##   twins        two small paddles at the goal line, one per half (The Twins)
 ##   gambler      a random upgrade, swapped every point (The Gambler)
 ##   mirror       copies your upgrades when the match starts (The Mirror)
+##   upgrades     upgrades it always has, id -> stacks (The Sniper: Heavy Hit x3)
 ##   grow_on_score  boss: paddle grows by this fraction per point you score
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
 ##   walls_*      boss: mid-field walls built by The Architect
@@ -28,8 +29,9 @@ const ALL := {
 		speed = 250.0, height = 1.6, aim_error = 30.0, misread = 0.0,
 	},
 	"sniper": {
-		name = "The Sniper", floors = [2], twist = "Aims returns at the corners",
+		name = "The Sniper", floors = [2], twist = "Aims returns at the corners, hits hard",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, aim_corners = true,
+		upgrades = {heavy_hit = 3},
 	},
 	"twins": {
 		name = "The Twins", floors = [2, 3], twist = "Two small paddles",
@@ -83,7 +85,7 @@ const MISREAD_MAX := 150.0
 # The Gambler draws from upgrades that work for the AI and keep the ball
 # visible (no Ghost Ball), and that change play (no coins, no rule-benders).
 const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
-		"ricochet", "magnet", "shield_wall", "split_shot", "twin_paddle"]
+		"ricochet", "magnet", "shield_wall", "twin_paddle"]
 # The Mirror copies everything you own except these (they do nothing for it,
 # or would hide the ball from you).
 const MIRROR_SKIP := ["lucky_coin", "second_wind", "ghost_ball"]

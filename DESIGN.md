@@ -42,7 +42,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | Pulse Shot | Active | Uncommon | Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s |
 | Shield Wall | Survival | Uncommon | Blocks the first goal against you each match |
 | Ricochet | Ball | Uncommon | Ball gains speed off the top and bottom walls |
-| Split Shot | Ball | Rare | Every 5th bounce (walls or paddles) splits the ball in two, flying off at right angles to its path |
+| Split Shot | Active | Rare | Splits every ball in play in two, flying off at right angles to its path. Cooldown 12 s (the longest of the Actives) |
 | Twin Paddle | Paddle | Rare | A second small paddle guards mid-field |
 | Magnet | Paddle | Rare | Paddle pulls the ball slightly toward its centre |
 | Ghost Ball | Ball | Rare | Ball turns invisible for a moment mid-flight |
@@ -61,7 +61,7 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 | --- | --- | --- |
 | The Rookie | 1 | Slow, sometimes misreads the ball |
 | The Wall | 1–2 | Tall paddle, slow movement |
-| The Sniper | 2 | Aims returns at the corners |
+| The Sniper | 2 | Aims returns at the corners; has Heavy Hit ×3 |
 | The Twins | 2–3 | Two small paddles |
 | The Gambler | 2–3 | Random upgrade swapped in each point |
 | The Mirror | 3 | Copies your current upgrades |

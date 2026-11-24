@@ -440,6 +440,18 @@ func _use_active() -> void:
 				_pulse(last_player_hit_ball)
 			else:
 				sfx.play("charge")
+		"split_shot":
+			# Split every ball in play (as many as the ball cap allows).
+			var split_any := false
+			for b in balls.duplicate():
+				if balls.size() >= Upgrades.MAX_BALLS:
+					break
+				_split(b)
+				split_any = true
+			if not split_any:
+				sfx.play("denied")
+				return
+			active_cooldown = Upgrades.SPLIT_COOLDOWN
 
 
 ## Pulse Shot lands: this return flies at double speed. Only this shot —
@@ -454,24 +466,10 @@ func _pulse(b: Ball) -> void:
 	_add_shake(0.4)
 
 
-## Every bounce off a wall, paddle or shield. Split Shot: each ball splits
-## on its Nth bounce (N = 5, 4, 3 with more stacks); both halves restart the
-## count. Works for whichever side owns it (later: The Mirror copies yours).
-func _count_bounce(b: Ball) -> void:
-	b.bounces += 1
-	var split := maxi(side_stacks(0, "split_shot"), side_stacks(1, "split_shot"))
-	if split == 0 or balls.size() >= Upgrades.MAX_BALLS:
-		return
-	if b.bounces >= maxi(2, Upgrades.SPLIT_EVERY - (split - 1)):
-		_split(b)
-
-
 ## Split Shot: the ball splits into two halves flying off at right angles
 ## to its path, one to each side, at the same speed.
 func _split(b: Ball) -> void:
-	b.bounces = 0
 	var twin := b.clone() as Ball
-	twin.bounces = 0
 	var forward := 1.0 if b.vel.x >= 0.0 else -1.0
 	b.vel = _keep_crossing(b.vel.rotated(Upgrades.SPLIT_ANGLE), forward)
 	twin.vel = _keep_crossing(twin.vel.rotated(-Upgrades.SPLIT_ANGLE), forward)
@@ -683,7 +681,6 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.spin = -b.spin
 		_apply_ricochet(b)
 		_on_wall_hit(b)
-		_count_bounce(b)
 
 	# Paddle faces: did the ball's leading edge cross a face this frame?
 	# (Checked against the movement, so a fast ball can't tunnel through.)
@@ -777,7 +774,6 @@ func _shield_block(b: Ball, side: int) -> void:
 	_spawn_sparks(b.pos, Vector2(1 if side == 0 else -1, 0), Upgrades.TYPE_COLORS["Survival"], 20)
 	_add_shake(0.5)
 	freeze_timer = SAVE_FREEZE
-	_count_bounce(b)
 
 
 ## Handles a ball touching a main paddle's top or bottom edge after it has
@@ -806,12 +802,10 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 		b.vel = Vector2(cos(angle) * d, sin(angle)) * _return_speed(p.side)
 		_after_hit(b, p.side, 0.0, d)
 		_on_side_save(b, p)
-		_count_bounce(b)
 		return true
 
 	b.vel.y = edge * maxf(absf(b.vel.y), absf(p.vel) + SIDE_ESCAPE_MARGIN)
 	_on_deflect(b)
-	_count_bounce(b)
 	return true
 
 
@@ -831,7 +825,6 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
 	_after_hit(b, p.side, motion, out_dir)
 	_on_paddle_hit(b, p, out_dir)
-	_count_bounce(b)
 
 
 ## The Sniper: aim straight at the corner of your goal farthest from your
@@ -879,7 +872,6 @@ func _hit_wall(b: Ball, w: Dictionary) -> void:
 	w.hp -= 1
 	w.flash = FLASH_TIME
 	_squash(b, Vector2(1.0 - SQUASH_AMOUNT * 0.7, 1.0 + SQUASH_AMOUNT * 0.7))
-	_count_bounce(b)
 	if w.hp <= 0:
 		walls.erase(w)
 		sfx.play("wallbreak")
@@ -935,7 +927,6 @@ func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 	b.pos.y = p.y + edge * (p.size.y / 2.0 + r + 0.5)
 	b.vel.y = edge * maxf(absf(b.vel.y), absf(p.vel) + SIDE_ESCAPE_MARGIN)
 	_on_deflect(b)
-	_count_bounce(b)
 	return true
 
 
@@ -1064,12 +1055,14 @@ func _start_match() -> void:
 	phase_banner = ""
 	walls.clear()
 	reset_pending = false
-	# The Mirror copies your upgrades for this match; others start with none.
+	# The Mirror copies your upgrades for this match; some opponents bring
+	# their own (The Sniper's Heavy Hits); others start with none.
 	ai_owned = {}
 	if opponent.get("mirror", false):
 		for id in owned:
 			if not Opponents.MIRROR_SKIP.has(id):
 				ai_owned[id] = owned[id]
+	ai_owned.merge(opponent.get("upgrades", {}))
 	shields = [side_stacks(0, "shield_wall"), side_stacks(1, "shield_wall")]
 	active_cooldown = 0.0
 	dash_timer = 0.0
@@ -1306,7 +1299,7 @@ func _draw() -> void:
 	# Active cooldown bar, under the active label.
 	if active_id != "":
 		var ready_frac := 1.0
-		var cd: float = Upgrades.DASH_COOLDOWN if active_id == "dash" else Upgrades.PULSE_COOLDOWN
+		var cd := Upgrades.cooldown(active_id)
 		if active_cooldown > 0.0:
 			ready_frac = 1.0 - active_cooldown / cd
 		var bar := Rect2(FIELD.x - 20.0 - 160.0, FIELD.y - 40.0, 160.0, 3.0)
