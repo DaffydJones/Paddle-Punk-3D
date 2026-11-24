@@ -22,6 +22,7 @@ const Shop := preload("res://shop.gd")
 const GodMode := preload("res://god_mode.gd")
 const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
+const Paddles := preload("res://paddles.gd")
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -143,6 +144,8 @@ var last_player_hit_ball: Ball = null
 # Current opponent (see opponents.gd for the fields).
 var opponent_id := "wall"
 var opponent: Dictionary = Opponents.make("wall")
+var paddle_id := "standard"        # starting paddle for this run (paddles.gd)
+var paddle_def: Dictionary = Paddles.ALL["standard"]
 var heat := 0                      # run difficulty (Opponents.TIERS); 0 until heat levels unlock (milestone 7)
 var ai_owned := {}                 # upgrades the opponent has (Mirror / Gambler)
 var ai_growth := 0.0               # Gatekeeper: extra paddle height from your points
@@ -330,13 +333,15 @@ func side_stacks(side: int, id: String) -> int:
 ## base height comes from its definition (+ Gatekeeper growth).
 func _paddle_size(side: int) -> Vector2:
 	var h := PADDLE_SIZE.y * (1.0 + Upgrades.LONG_PADDLE_BONUS * side_stacks(side, "long_paddle"))
+	if side == 0:
+		h *= paddle_def.get("height_mult", 1.0)
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
 	return Vector2(PADDLE_SIZE.x, h)
 
 
 func _paddle_speed(side: int) -> float:
-	var base: float = PLAYER_SPEED if side == 0 else opponent.speed
+	var base: float = PLAYER_SPEED * paddle_def.get("speed_mult", 1.0) if side == 0 else opponent.speed
 	var speed := base * (1.0 + Upgrades.QUICK_FEET_BONUS * side_stacks(side, "quick_feet"))
 	if side == 0 and dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
@@ -384,8 +389,29 @@ func _check_unlocks() -> void:
 			names.append(Upgrades.ALL[id].name)
 	if not names.is_empty():
 		unlock_note = "UNLOCKED: %s — now in the upgrade pool" % ", ".join(names)
+	# Starting paddles unlocked by what happened in this match.
+	var paddles_new := []
+	if scores[1] == 0 and save.unlock("glass"):
+		paddles_new.append("glass")
+	if opponent_id == "wall" and save.unlock("brick"):
+		paddles_new.append("brick")
+	paddles_new.append_array(_check_coin_unlock())
+	if not paddles_new.is_empty():
+		var note := "UNLOCKED: %s — choose it on the pre-run screen" % ", ".join(
+				paddles_new.map(func(id): return Paddles.ALL[id].name))
+		unlock_note = note if unlock_note == "" else unlock_note + "\n" + note
+	if unlock_note != "":
 		save.save_file()
 		sfx.play("phase")
+
+
+## Gold Paddle: unlocked by holding 20 coins at once. Returns ["gold"] if it
+## just unlocked (coins only go up during matches, so checking at the end of
+## each match catches the peak).
+func _check_coin_unlock() -> Array:
+	if god_mode or coins < 20 or not save.unlock("gold"):
+		return []
+	return ["gold"]
 
 
 func _show_picker() -> void:
@@ -881,7 +907,17 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	var offset := clampf((b.pos.y - p.y) / reach, -1.0, 1.0)
 	var aim_vel := player_paddle.vel if p.side == 0 else ai_paddle.vel
 	var motion := clampf(aim_vel / PLAYER_SPEED, -1.0, 1.0)
-	var angle := clampf(offset * HIT_SPOT_ANGLE + motion * MOVE_ANGLE, -MAX_BOUNCE_ANGLE, MAX_BOUNCE_ANGLE)
+	# Your starting paddle's face shape changes how the hit spot tilts it.
+	var spot := HIT_SPOT_ANGLE
+	var max_angle := MAX_BOUNCE_ANGLE
+	if p == player_paddle:
+		match paddle_def.get("face", ""):
+			"mountain":
+				spot *= Paddles.MOUNTAIN_SPOT_MULT
+				max_angle = Paddles.MOUNTAIN_MAX_ANGLE
+			"bowl":
+				spot *= Paddles.BOWL_SPOT_MULT
+	var angle := clampf(offset * spot + motion * MOVE_ANGLE, -max_angle, max_angle)
 	if p.side == 1 and opponent.get("aim_corners", false):
 		angle = _corner_shot_angle(b)
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
@@ -1154,7 +1190,7 @@ func _show_run_setup() -> void:
 	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
 	var setup := RunSetup.new()
 	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode,
-			save.data.unlocks)
+			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)))
 	setup.start.connect(_new_run)
 	add_child(setup)
 	_update_labels()
@@ -1164,10 +1200,15 @@ func _show_run_setup() -> void:
 ## Mode), and save.
 func _finish_run(won: bool) -> void:
 	run_end_note = ""
+	if not won and _check_coin_unlock().size() > 0:
+		run_end_note = "UNLOCKED: Gold Paddle"
 	if won and not god_mode:
 		var unlocked := save.record_win(heat, Opponents.MAX_HEAT)
 		if unlocked >= 0:
 			run_end_note = "HEAT %d UNLOCKED!" % unlocked
+			for id in Paddles.ORDER:
+				if Paddles.ALL[id].get("unlock_heat", -1) == unlocked:
+					run_end_note += "  ·  %s unlocked" % Paddles.ALL[id].name
 		if save.data.heats_won.size() == 1 and save.data.heats_won[0] == heat:
 			run_end_note += ("  ·  " if run_end_note != "" else "") + "Free rerolls: 1 per pick and shop"
 	if won and unlock_note != "":
@@ -1175,6 +1216,7 @@ func _finish_run(won: bool) -> void:
 	save.add_history({
 		date = Time.get_datetime_string_from_system(false, true),
 		heat = heat, won = won, floor = floor_number, matches = matches_won,
+		paddle = paddle_def.name,
 		beaten_by = "" if won else opponent.name,
 		upgrades = _upgrade_summary(), god = god_mode,
 	})
@@ -1192,20 +1234,29 @@ func _upgrade_summary() -> String:
 	return ", ".join(names)
 
 
-func _new_run(chosen_heat := 0) -> void:
+func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
 	heat = chosen_heat
+	paddle_id = chosen_paddle if Paddles.ALL.has(chosen_paddle) else "standard"
+	paddle_def = Paddles.ALL[paddle_id]
 	if god_mode:
 		owned = god_loadout.duplicate()
 		active_id = god_active
 		god_heat = heat
 	else:
 		save.data.last_heat = heat
-		save.save_file()
+	save.data.last_paddle = paddle_id
+	save.save_file()
+	# The starting paddle's upgrades (on top of a God Mode loadout, capped).
+	var start: Dictionary = paddle_def.get("start_upgrades", {})
+	for id in start:
+		var n: int = owned.get(id, 0) + start[id]
+		var cap := Upgrades.max_stacks(id)
+		owned[id] = mini(n, cap) if cap >= 0 else n
 	second_wind_used = false
-	coins = 0
+	coins = paddle_def.get("start_coins", 0)
 	floor_number = 1
 	step = 0
 	beaten.clear()
@@ -1253,6 +1304,8 @@ func _update_labels() -> void:
 		State.RUN_OVER:
 			message_label.text = "RUN OVER — beaten by %s on floor %d\n%d match%s won · Press Enter or Space to continue" \
 					% [opponent.name, floor_number, matches_won, "" if matches_won == 1 else "es"]
+			if run_end_note != "":
+				message_label.text = run_end_note + "\n" + message_label.text
 		State.RUN_WON:
 			message_label.text = "RUN COMPLETE! %s is beaten.\nAll %d matches won · Press Enter or Space to continue" \
 					% [opponent.name, matches_won]
@@ -1411,7 +1464,11 @@ func _draw() -> void:
 		var color := _paddle_color(p.side)
 		if not p.is_main:
 			color = color.darkened(0.15)
-		_draw_glow_rect(p.rect(), color, p.flash / FLASH_TIME)
+		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
+		if face != "":
+			_draw_curved_paddle(p, face, color, p.flash / FLASH_TIME)
+		else:
+			_draw_glow_rect(p.rect(), color, p.flash / FLASH_TIME)
 
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
@@ -1473,6 +1530,27 @@ func _draw() -> void:
 
 ## Cheap neon glow: a few translucent, larger copies behind the solid shape.
 ## `flash` (0..1) brightens the shape toward white and widens the glow.
+## Mountain / Bowl paddle: the front face (right side) curves out or in.
+func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) -> void:
+	var r := p.rect()
+	var bulge := Paddles.FACE_CURVE if face == "mountain" else -Paddles.FACE_CURVE
+	var pts := PackedVector2Array()
+	pts.append(r.position)                                  # back top
+	var segments := 12
+	for i in segments + 1:
+		var t := float(i) / segments                        # 0 = top, 1 = bottom
+		var curve := 1.0 - pow(2.0 * t - 1.0, 2.0)          # 0 at the tips, 1 in the middle
+		# Mountain: tips set back, middle at the face. Bowl: middle set back.
+		var x := r.end.x - Paddles.FACE_CURVE + bulge * curve if face == "mountain" \
+				else r.end.x + bulge * curve
+		pts.append(Vector2(x, r.position.y + r.size.y * t))
+	pts.append(Vector2(r.position.x, r.end.y))             # back bottom
+	var glow_alpha := 0.08 + 0.1 * flash
+	for i in range(3, 0, -1):
+		draw_rect(r.grow(i * (4.0 + 3.0 * flash)), Color(color, glow_alpha * 0.8))
+	draw_colored_polygon(pts, color.lerp(Color.WHITE, 0.6 * flash))
+
+
 func _draw_glow_rect(rect: Rect2, color: Color, flash := 0.0) -> void:
 	var glow_alpha := 0.08 + 0.1 * flash
 	for i in range(3, 0, -1):

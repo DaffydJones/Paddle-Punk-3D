@@ -1,15 +1,16 @@
 extends CanvasLayer
-## Screen before every run: choose the heat (AI difficulty), start the run,
-## and look back at the run history. Emits `start(heat)` once and then
-## removes itself.
+## Screen before every run: choose the heat (AI difficulty) and starting
+## paddle, start the run, and look back at the run history. Emits
+## `start(heat, paddle_id)` once and then removes itself.
 
-signal start(heat: int)
+signal start(heat: int, paddle_id: String)
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
+const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
-const HISTORY_SHOWN := 6
+const HISTORY_SHOWN := 5
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
@@ -20,6 +21,9 @@ var _free_rerolls := 0
 var _history: Array = []
 var _any_heat := false             # God Mode: every heat can be picked
 var _unlocks: Array = []           # unlocked upgrade / paddle ids
+var _paddle := "standard"
+var _paddle_label: Label
+var _paddle_info: Label
 
 var _heat_label: Label
 var _tier_label: Label
@@ -29,8 +33,9 @@ var _buttons: Array[Button] = []
 
 ## `heat` = the heat to start on; `any_heat` lets locked heats be picked (God Mode).
 func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any_heat := false,
-		unlocks: Array = []) -> void:
+		unlocks: Array = [], paddle := "standard") -> void:
 	_unlocks = unlocks
+	_paddle = paddle if Paddles.ALL.has(paddle) else "standard"
 	_heat_unlocked = heat_unlocked
 	_any_heat = any_heat
 	_heat = clampi(heat, 0, _max_pickable())
@@ -79,6 +84,27 @@ func _ready() -> void:
 	_tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_tier_label)
 
+	# Paddle picker:  PADDLE  [^] Glass Paddle [v]   (up / down keys)
+	var paddle_color := Color(0.2, 0.95, 1.0)
+	var paddle_row := HBoxContainer.new()
+	paddle_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	paddle_row.add_theme_constant_override("separation", 12)
+	column.add_child(paddle_row)
+	paddle_row.add_child(_v_center(UI.label("PADDLE", 22, paddle_color)))
+	var prev := _button("<", paddle_color, Vector2(44, 40))
+	prev.pressed.connect(_step_paddle.bind(-1))
+	paddle_row.add_child(prev)
+	_paddle_label = UI.label("", 24, UI.COLOR_TEXT)
+	_paddle_label.custom_minimum_size = Vector2(240, 0)
+	_paddle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	paddle_row.add_child(_v_center(_paddle_label))
+	var next := _button(">", paddle_color, Vector2(44, 40))
+	next.pressed.connect(_step_paddle.bind(1))
+	paddle_row.add_child(next)
+	_paddle_info = UI.label("", 16, UI.COLOR_DIM)
+	_paddle_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_paddle_info)
+
 	var rerolls := "Free rerolls: %d on every upgrade pick and shop visit" % _free_rerolls \
 			if _free_rerolls > 0 else "Win a run to earn free rerolls"
 	var reroll_label := UI.label(rerolls, 16, Color(0.45, 1.0, 0.5, 0.8))
@@ -98,19 +124,28 @@ func _ready() -> void:
 	await get_tree().create_timer(INPUT_DELAY).timeout
 	for b in _buttons:
 		b.disabled = false
+	_refresh()                     # keeps Start disabled on a locked paddle
 	_start_button.grab_focus()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if _start_button.disabled:
+## Arrow keys / d-pad always change the heat (left/right) and paddle
+## (up/down), before button focus navigation sees them; Enter / Space / A
+## presses the focused button (Start).
+func _input(event: InputEvent) -> void:
+	if _buttons[0].disabled:       # still in the input delay
 		return
-	# Left / right change the heat even while Start is focused.
 	if event.is_action_pressed("ui_left"):
 		get_viewport().set_input_as_handled()
 		_step_heat(-1)
 	elif event.is_action_pressed("ui_right"):
 		get_viewport().set_input_as_handled()
 		_step_heat(1)
+	elif event.is_action_pressed("ui_up"):
+		get_viewport().set_input_as_handled()
+		_step_paddle(-1)
+	elif event.is_action_pressed("ui_down"):
+		get_viewport().set_input_as_handled()
+		_step_paddle(1)
 
 
 func _max_pickable() -> int:
@@ -122,7 +157,31 @@ func _step_heat(amount: int) -> void:
 	_refresh()
 
 
+## Cycles through every paddle, locked ones too (shown with how to unlock).
+func _step_paddle(amount: int) -> void:
+	var i := Paddles.ORDER.find(_paddle)
+	_paddle = Paddles.ORDER[posmod(i + amount, Paddles.ORDER.size())]
+	_refresh()
+
+
+func _paddle_unlocked(id: String) -> bool:
+	return _any_heat or Paddles.is_unlocked(id, _unlocks, _heat_unlocked)
+
+
 func _refresh() -> void:
+	var def: Dictionary = Paddles.ALL[_paddle]
+	var open := _paddle_unlocked(_paddle)
+	_paddle_label.text = def.name
+	_paddle_label.modulate.a = 1.0 if open else 0.45
+	if open:
+		_paddle_info.text = def.desc
+		if _any_heat and not Paddles.is_unlocked(_paddle, _unlocks, _heat_unlocked):
+			_paddle_info.text += "\n(God Mode: not unlocked yet)"
+	else:
+		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock, def.desc]
+	_start_button.disabled = not open or _buttons[0].disabled
+	_start_button.text = "Start run" if open else "Locked"
+
 	_heat_label.text = str(_heat)
 	var low: String = Opponents.TIERS[Opponents.tier_for(_heat, 1)].name
 	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, 2)].name
@@ -166,7 +225,8 @@ func _history_line(e: Dictionary) -> Control:
 	var won: bool = e.get("won", false)
 	var date := str(e.get("date", "")).substr(0, 16).replace("T", " ")
 	var result := "WON" if won else "LOST to %s, floor %d" % [e.get("beaten_by", "?"), int(e.get("floor", 1))]
-	var text := "%s  ·  heat %d  ·  %s  ·  %d match%s" % [date, int(e.get("heat", 0)), result,
+	var text := "%s  ·  heat %d  ·  %s  ·  %s  ·  %d match%s" % [date, int(e.get("heat", 0)),
+			e.get("paddle", "Standard Paddle"), result,
 			int(e.get("matches", 0)), "" if int(e.get("matches", 0)) == 1 else "es"]
 	if e.get("god", false):
 		text += "  ·  GOD MODE"
@@ -200,7 +260,9 @@ func _button(text: String, color: Color, size: Vector2) -> Button:
 
 
 func _on_start() -> void:
+	if not _paddle_unlocked(_paddle):
+		return
 	for b in _buttons:
 		b.disabled = true
-	start.emit(_heat)
+	start.emit(_heat, _paddle)
 	queue_free()

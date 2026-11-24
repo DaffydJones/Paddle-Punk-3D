@@ -88,7 +88,16 @@ Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind gran
 **Progress between runs unlocks variety, not raw power, so skill stays the main way to win.**
 
 - **Unlock pool:** some upgrades start locked and enter the random pool (picks and shop) for good once you beat their boss: Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). The unlock is announced on the win screen; the pre-run screen lists what's unlocked. God Mode runs don't unlock anything.
-- **Paddles as characters:** unlockable starting paddles, each with a perk and a drawback (e.g. *Glass Paddle*: starts with Heavy Hit, paddle 20% shorter).
+- **Paddles as characters:** starting paddles, chosen on the pre-run screen. God Mode can pick any of them.
+
+  | Paddle | Effect | Unlock |
+  | --- | --- | --- |
+  | Standard | No perks, no drawbacks | Always available |
+  | Glass | Starts with 2× Heavy Hit; paddle 20% shorter | Win a match without conceding a point |
+  | Brick | Paddle 40% taller; moves 20% slower | Beat The Wall |
+  | Gold | Starts with Lucky Coin and 5 coins | Hold 20 coins at once |
+  | Mountain | Face bulges out: hits near the tips fly off steeper (hit-spot tilt ×1.6, up to ~66°) | Unlock heat 1 |
+  | Bowl | Face dips in: off-centre hits bend back toward the middle (hit-spot tilt reversed, ×0.6); aim with your movement | Unlock heat 2 |
 - **Heat levels:** after the first win, players can raise the heat (0–5). Heat sets how well every opponent's AI plays, through six difficulty tiers:
 
   | Tier | Paddle speed | Aim error | Misreads the ball | Heat |
