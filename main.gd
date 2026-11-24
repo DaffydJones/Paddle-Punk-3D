@@ -652,7 +652,13 @@ func _move_ball(b: Ball, delta: float) -> void:
 
 	# Curveball spin turns the path in an arc (speed unchanged); Magnet pulls.
 	if b.spin != 0.0:
+		var forward := 1.0 if b.vel.x >= 0.0 else -1.0
 		b.vel = b.vel.rotated(b.spin * delta)
+		# Strong spin can't curl the ball into going straight up and down (or
+		# back the way it came): it straightens out and the spin is spent.
+		if absf(b.vel.x) < b.vel.length() * Upgrades.SPLIT_MIN_ACROSS or b.vel.x * forward < 0.0:
+			b.vel = _keep_crossing(Vector2(absf(b.vel.x) * forward, b.vel.y), forward)
+			b.spin = 0.0
 		b.spin_angle += b.spin * 40.0 * delta    # visible stripe spins with it
 		b.spin *= exp(-delta / Upgrades.CURVE_DECAY)
 		if absf(b.spin) < 0.005:

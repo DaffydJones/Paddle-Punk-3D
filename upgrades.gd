@@ -14,7 +14,7 @@ const LUCKY_COIN_BONUS := 1        # +1 coin per point you score
 # Curveball = side spin. Brushing the ball while moving spins it, and the
 # spin turns its path in a steady arc (Magnus effect) *against* the paddle's
 # movement: move up while hitting -> it leaves aimed up, then bends back down.
-const CURVE_TURN_RATE := 0.22      # rad/s the path turns, per stack, at full paddle speed
+const CURVE_TURN_RATE := 0.40      # rad/s the path turns, per stack, at full paddle speed (was 0.22)
 const CURVE_DECAY := 3.0           # seconds for the spin to fade to ~37% (lasts the whole flight)
 const CURVE_DIRECTION := -1.0      # -1 = curves against your movement (real spin); +1 = with it
 const RICOCHET_BONUS := 0.05       # +5% ball speed per wall bounce (balls you hit last)
