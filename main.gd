@@ -19,6 +19,7 @@ const Opponents := preload("res://opponents.gd")
 const UpgradePicker := preload("res://upgrade_picker.gd")
 const RunMap := preload("res://run_map.gd")
 const Shop := preload("res://shop.gd")
+const GodMode := preload("res://god_mode.gd")
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -118,6 +119,11 @@ var second_wind_used := false
 var map_choices: Array = []        # opponents (Opponents.make dicts) offered at this step
 var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
 var last_win_bonus := 0            # coins from the point-difference bonus, for the win message
+var map_node: Node = null          # the run map screen while it's open
+var god_mode := false              # testing: a God Mode loadout is set (F1 on the map)
+var god_loadout := {}              # …its upgrades, given at the start of every run
+var god_active := ""               # …and its Active
+var god_fight := {}                # last opponent picked in God Mode ({id, extra, floor})
 
 # Match state: reset every match.
 var shields := [0, 0]              # Shield Wall blocks left per side
@@ -250,6 +256,48 @@ func _unhandled_input(event: InputEvent) -> void:
 		_new_run()
 	elif state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
+	elif state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_F1 \
+			and is_instance_valid(map_node) and not map_node.is_queued_for_deletion():
+		get_viewport().set_input_as_handled()
+		_open_god_mode()
+
+
+# --- God Mode (testing) ----------------------------------------------------
+
+## F1 on the run map: set your upgrades directly. The loadout is kept and
+## given again at the start of every new run until it's cleared.
+func _open_god_mode() -> void:
+	map_node.queue_free()
+	var gm := GodMode.new()
+	if god_fight.is_empty():
+		god_fight = {id = "rookie", extra = "", floor = floor_number}
+	gm.setup(owned, active_id, god_fight)   # edits `owned` in place
+	gm.closed.connect(_on_god_mode_closed)
+	add_child(gm)
+
+
+## `fight` = {id, extra, floor} to start that match right away, or empty to
+## go back to the map.
+func _on_god_mode_closed(new_active: String, fight: Dictionary) -> void:
+	active_id = new_active
+	god_loadout = owned.duplicate()
+	god_active = active_id
+	god_mode = not god_loadout.is_empty() or god_active != ""
+	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	_build_paddles()               # adds / removes the Twin Paddle
+	if fight.is_empty():
+		_show_map()
+		return
+	# Jump the run to that floor (and to its boss step for a boss), so what
+	# follows the match carries on from there.
+	god_fight = fight
+	floor_number = fight.floor
+	if Opponents.is_boss(fight.id):
+		step = Opponents.MATCHES_PER_FLOOR
+	elif _is_boss_step():
+		step = 0
+	_on_opponent_chosen(Opponents.make(fight.id, fight.extra, fight.floor))
 
 
 # --- Upgrades --------------------------------------------------------------
@@ -465,6 +513,7 @@ func _show_map() -> void:
 	state = State.MAP
 	balls.clear()
 	var map := RunMap.new()
+	map_node = map
 	map.setup(floor_number, step, beaten, map_choices, coins)
 	map.chosen.connect(func(i): _on_opponent_chosen(map_choices[i]))
 	map.shop_requested.connect(_open_shop)
@@ -1034,6 +1083,9 @@ func _new_run() -> void:
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
+	if god_mode:
+		owned = god_loadout.duplicate()
+		active_id = god_active
 	second_wind_used = false
 	coins = 0
 	floor_number = 1
@@ -1054,6 +1106,8 @@ func _update_labels() -> void:
 	match_label.text = "FLOOR %d  ·  %s" % [floor_number, where]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  " + opponent.name.to_upper()
+	if god_mode:
+		match_label.text += "  ·  GOD MODE"
 	coins_label.text = "COINS %d" % coins
 
 	var names := []
