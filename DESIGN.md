@@ -146,6 +146,9 @@ A free playtest build after milestone 5 (e.g. on itch.io) is a good early check 
 
   Checked 2026-11-19: no conflicts found.
 
+- [ ] Design more opponents and extend runs (more floors and/or matches per floor) before milestone 8.
+- [ ] Once there are more opponents and longer runs, stop the map from offering an opponent you've already beaten on the same floor. Deferred on Nov 23, 2026: with only 3 opponents on floors 1 and 3 it would leave the last match with a single choice.
+
 **Decided:** single-player roguelike runs, plus a bonus local 2-player versus mode with no upgrades. It must not use the name "Pong" or copy the original's look and sounds.
 
 **Decided:** one lost match ends the run, with no hearts. Second Wind stays as the only way to survive a loss. Revisit if playtests show it's too hard.
