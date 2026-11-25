@@ -454,6 +454,54 @@ Notes:
 - Boss-locked upgrades stay tied to their boss, not the floor: Long Paddle (Gatekeeper), Split Shot (Juggler), Twin Paddle (Architect). New bosses can lock future upgrades.
 - The Eclipse must pass the readability rule: the ball and your paddle always glow.
 
+## Playtest plan (Nov 25)
+
+**Friends playtest through a private itch.io page. Two rounds: a rough one right after the pre-polish build, and a full one after milestone 8.**
+
+### Rounds
+
+| Round | When | Build | Main goal |
+| --- | --- | --- | --- |
+| 1 — Design test | After the pre-polish build (8 floors, new opponents and bosses), before milestone 8 | Design build (all info shown, with an option to hide it) | Test the big decisions while they're cheap to change |
+| 2 — Release test | After milestone 8 | Release-like build (info hidden, menus, art, music) | Test the finished experience and the learn-by-playing approach |
+
+**Round 1 questions to answer:**
+- Is an 8-floor run (~50–70 min) the right length? Do people use the mid-run save?
+- Does the difficulty ramp feel fair across 8 floors and the heat levels? Is first to 3 with one-loss runs too hard?
+- Does the Shop-or-Elite fork create a real choice, and does it stop coin stockpiling?
+- Does the no-repeat rule keep runs varied, and does each floor feel different?
+- Which opponents and bosses feel unfair, confusing or boring?
+- The Eclipse vs. The Phantom overlap: keep, rework or replace The Eclipse.
+- Which Elite versions feel like a new fight rather than a repeat?
+
+**Round 2 questions to answer:**
+- With information hidden, do players figure out opponents, bosses and synergies on their own? What stays confusing?
+- Do the map hints give enough to make a choice?
+- Does the game feel finished: menus, settings, art, music, controls?
+
+**Information A/B test (both rounds):** half the testers play with full information shown and half with it hidden, then compare what they understood and how they felt about it.
+
+### Distribution (itch.io)
+
+- **Restricted project page with a password**, sent as a link with the password built in so friends don't type it. Restricted pages are hidden from itch.io search and not indexed by search engines. Download keys are the alternative if access needs to be tracked per person.
+- **Browser build (HTML5) as the main way to play**, so friends just click Play. Export from Godot with thread support off (single-threaded, Godot 4.3+), which avoids needing SharedArrayBuffer and fixes issues on Macs. Check the synth audio carefully; if it crackles, export with threads on and tick "SharedArrayBuffer support" on itch.io instead.
+- **Windows download as a backup** for browsers that struggle (the game is timing-sensitive).
+- **Upload with butler** (itch.io's command-line uploader) so each new build is pushed in one step.
+
+### Feedback
+
+- Collect feedback on **Discord or a short form**, not the itch.io page (restricted-page discussion boards may not be visible to testers).
+- Same fixed questions every session: how far did you get, what ended the run, which opponent felt unfair, what didn't you understand, would you play another run?
+- **Run summary export:** a "copy run summary" button on the run-over screen (floor reached, opponents faced, upgrades, heat, what ended the run) so testers can paste exact data. Uses the existing run history.
+
+### Build needs for playtesting (do not build yet)
+
+- Godot export presets: Web (single-threaded) and Windows.
+- A setting to show or hide design-build information (for the A/B test).
+- "Copy run summary" button.
+- God Mode hidden behind a developer flag in playtest builds.
+- A butler upload script.
+
 ## Art, audio and feel
 
 **Neon-on-black, minimal shapes.**
@@ -468,7 +516,7 @@ Notes:
 1. **Pre-polish design:** enemy diversity, run length, floor length (now), then build it.
 2. **Milestone 8 — Polish and Steam:** menus, settings, art pass, music, information pass (hide design-build info), Steamworks account ($100 fee), store page, GodotSteam achievements.
 3. **Bonus mode:** local 2-player versus with no upgrades.
-4. **Playtest build** on itch.io to check difficulty.
+4. **Playtests on itch.io:** round 1 after the pre-polish build, round 2 after milestone 8 (see Playtest plan).
 
 ## Decisions log
 
@@ -487,6 +535,7 @@ Notes:
 - **Nov 25: group A opponents and batch I bosses detailed. The Leech's stolen coins are not returned when you beat it (no false consequence).**
 - **Nov 25: group B opponents and batch II bosses detailed.**
 - **Nov 25: group C opponents and batch III–IV bosses detailed. The Collector uses its own twist pool. Eclipse vs. Phantom overlap to be settled by playtesting. Hydra/Gatekeeper similarity is fine. AI Actives and other build needs recorded; no code yet.**
+- **Nov 25: playtest plan: friends test through a restricted, password-protected itch.io page with a browser build; round 1 after the pre-polish build, round 2 after milestone 8; feedback via Discord or a form; information A/B test.**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
