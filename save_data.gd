@@ -4,13 +4,20 @@ extends RefCounted
 ## files start fresh; unknown fields from newer versions are kept.
 ## Setting the PADDLE_PUNK_SAVE environment variable to another path (tests do)
 ## leaves the real save untouched.
+##
+## The run in progress (mid-run save, DESIGN.md "Run structure") lives in its
+## own file next to it (user://save_run.dat), written at every map stop and
+## between points and deleted when the run ends. It's stored with Godot's
+## typed binary format so ints, colours and rects come back as they were.
 
 const PATH := "user://save.json"
 const VERSION := 1
 const HISTORY_MAX := 30            # runs kept in the history log, newest first
+const RUN_VERSION := 1             # bump when the saved-run fields change; older runs are dropped
 
 var data := {}
 var path := PATH
+var run_path := PATH.get_basename() + "_run.dat"
 
 
 func _init() -> void:
@@ -18,6 +25,7 @@ func _init() -> void:
 	var override := OS.get_environment("PADDLE_PUNK_SAVE")
 	if override != "":
 		path = override
+		run_path = override.get_basename() + "_run.dat"
 
 
 static func _defaults() -> Dictionary:
@@ -90,3 +98,31 @@ func add_history(entry: Dictionary) -> void:
 	data.history.push_front(entry)
 	if data.history.size() > HISTORY_MAX:
 		data.history.resize(HISTORY_MAX)
+
+
+## The saved run in progress, or {} if there is none (or it can't be read).
+func load_run() -> Dictionary:
+	if not FileAccess.file_exists(run_path):
+		return {}
+	var f := FileAccess.open(run_path, FileAccess.READ)
+	if f == null:
+		return {}
+	var run = f.get_var(false)     # never decode objects from the file
+	if run is Dictionary and int(run.get("version", 0)) == RUN_VERSION:
+		return run
+	push_warning("Saved run unreadable or from another version, ignoring it: " + run_path)
+	return {}
+
+
+func save_run(run: Dictionary) -> void:
+	run.version = RUN_VERSION
+	var f := FileAccess.open(run_path, FileAccess.WRITE)
+	if f == null:
+		push_warning("Couldn't write saved run: %s (%s)" % [run_path, FileAccess.get_open_error()])
+		return
+	f.store_var(run)
+
+
+func clear_run() -> void:
+	if FileAccess.file_exists(run_path):
+		DirAccess.remove_absolute(run_path)

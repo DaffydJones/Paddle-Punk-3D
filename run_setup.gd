@@ -1,9 +1,12 @@
 extends CanvasLayer
 ## Screen before every run: choose the heat (AI difficulty) and starting
-## paddle, start the run, and look back at the run history. Emits
-## `start(heat, paddle_id)` once and then removes itself.
+## paddle, start the run, and look back at the run history. When a run was
+## left unfinished it offers Continue run (starting a new run replaces it).
+## Emits `start(heat, paddle_id)` or `continue_run()` once and then removes
+## itself.
 
 signal start(heat: int, paddle_id: String)
+signal continue_run
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
@@ -11,6 +14,7 @@ const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
 const HISTORY_SHOWN := 5
+const HISTORY_SHOWN_WITH_SAVE := 3
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
@@ -24,6 +28,8 @@ var _unlocks: Array = []           # unlocked upgrade / paddle ids
 var _paddle := "standard"
 var _paddle_label: Label
 var _paddle_info: Label
+var _saved_run := ""               # summary of the saved run in progress, "" if none
+var _continue_button: Button
 
 var _heat_label: Label
 var _tier_label: Label
@@ -33,7 +39,8 @@ var _buttons: Array[Button] = []
 
 ## `heat` = the heat to start on; `any_heat` lets locked heats be picked (God Mode).
 func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any_heat := false,
-		unlocks: Array = [], paddle := "standard") -> void:
+		unlocks: Array = [], paddle := "standard", saved_run := "") -> void:
+	_saved_run = saved_run
 	_unlocks = unlocks
 	_paddle = paddle if Paddles.ALL.has(paddle) else "standard"
 	_heat_unlocked = heat_unlocked
@@ -111,11 +118,22 @@ func _ready() -> void:
 	reroll_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(reroll_label)
 
+	var start_row := HBoxContainer.new()
+	start_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	start_row.add_theme_constant_override("separation", 20)
+	if _saved_run != "":
+		_continue_button = _button("Continue run", COLOR_WON, Vector2(220, 50))
+		_continue_button.pressed.connect(_on_continue)
+		start_row.add_child(_continue_button)
 	_start_button = _button("Start run", UI.COLOR_TEXT, Vector2(220, 50))
 	_start_button.pressed.connect(_on_start)
-	var start_row := CenterContainer.new()
 	start_row.add_child(_start_button)
 	column.add_child(start_row)
+	if _saved_run != "":
+		var saved := UI.label("Saved run: %s  ·  starting a new run replaces it" % _saved_run, 15,
+				Color(COLOR_WON, 0.8))
+		saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(saved)
 
 	column.add_child(_unlocks_line())
 	column.add_child(_history_panel())
@@ -125,7 +143,7 @@ func _ready() -> void:
 	for b in _buttons:
 		b.disabled = false
 	_refresh()                     # keeps Start disabled on a locked paddle
-	_start_button.grab_focus()
+	(_continue_button if _continue_button != null else _start_button).grab_focus()
 
 
 ## Arrow keys / d-pad always change the heat (left/right) and paddle
@@ -214,10 +232,12 @@ func _history_panel() -> Control:
 	content.add_child(UI.label("RUN HISTORY", 18, UI.COLOR_TEXT))
 	if _history.is_empty():
 		content.add_child(UI.label("No runs yet.", 15, UI.COLOR_DIM))
-	for entry in _history.slice(0, HISTORY_SHOWN):
+	# Fewer lines when the saved-run line and Continue button take room.
+	var shown := HISTORY_SHOWN if _saved_run == "" else HISTORY_SHOWN_WITH_SAVE
+	for entry in _history.slice(0, shown):
 		content.add_child(_history_line(entry))
-	if _history.size() > HISTORY_SHOWN:
-		content.add_child(UI.label("…and %d older" % (_history.size() - HISTORY_SHOWN), 14, UI.COLOR_DIM))
+	if _history.size() > shown:
+		content.add_child(UI.label("…and %d older" % (_history.size() - shown), 14, UI.COLOR_DIM))
 	return panel
 
 
@@ -257,6 +277,13 @@ func _button(text: String, color: Color, size: Vector2) -> Button:
 	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
 	_buttons.append(b)
 	return b
+
+
+func _on_continue() -> void:
+	for b in _buttons:
+		b.disabled = true
+	continue_run.emit()
+	queue_free()
 
 
 func _on_start() -> void:

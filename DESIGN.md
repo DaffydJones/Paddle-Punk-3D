@@ -49,7 +49,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** part 1 built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, Elite versions of the 5 built opponents, boss pools, 8-floor ramp, Pro tier. Next: mid-run save. New upgrade list in draft |
+| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, Elite versions of the 5 built opponents and 3 bosses, boss pools, 8-floor ramp, Pro tier, mid-run save. Next: new opponents, bosses and upgrades. New upgrade list in draft |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
@@ -87,7 +87,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 ## Run structure
 
-**A run is 8 floors; each floor is 6 map stops ending in a boss. Beating the floor 8 boss wins the run** (about 32–40 matches, 50–70 minutes). Built Nov 25, except the mid-run save.
+**A run is 8 floors; each floor is 6 map stops ending in a boss. Beating the floor 8 boss wins the run** (about 32–40 matches, 50–70 minutes). Built Nov 25.
 
 | Stop | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -101,7 +101,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 - **Bosses:** each floor draws one boss from its 2-floor batch's pool; no boss repeats in a run (see "Boss pools").
 - **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
 - **Lost match:** run over, or Second Wind replays it once.
-- **Mid-run save:** the run is saved at every map stop and between points (score included) and deleted when the run ends. Quitting mid-match resumes at the same score. The pre-run screen shows "Continue run" when a saved run exists.
+- **Mid-run save:** the run is saved at every map stop, after each shop purchase, between points (score, shields, walls included) and when a match is won (its upgrade choices are rolled then, so quitting can't reroll them). It's deleted when the run ends. Quitting mid-match resumes at the same score; a rally in progress is replayed from the serve. The pre-run screen shows "Continue run" when a saved run exists; starting a new run replaces it.
 - **Floor scaling:** +4% paddle speed and −6% aim error per floor past the first, bosses too (see "Difficulty ramp for 8 floors").
 
 ## Upgrades

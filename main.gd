@@ -118,6 +118,7 @@ var beaten := []                   # per stop passed on this floor: name of the 
 var used := []                     # opponent keys fought this run (Opponents.key_of): never offered again
 var used_bosses := []              # boss ids drawn this run (one per floor)
 var floor_boss := ""               # this floor's boss, drawn when the floor starts
+var pending_pick: Array = []       # upgrade choices rolled for a won match, until one is picked
 var matches_won := 0               # across the whole run
 var coins := 0
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
@@ -426,13 +427,16 @@ func _show_picker() -> void:
 	# The fork's Elite pays a Rare-or-better pick.
 	var rare: bool = opponent.get("fork", false)
 	var roll := func(): return Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
-	picker.setup(roll.call(), owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
+	if pending_pick.is_empty():
+		pending_pick = roll.call()
+	picker.setup(pending_pick, owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
 			save.free_rerolls(), roll)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
 
 func _on_upgrade_picked(id: String) -> void:
+	pending_pick = []
 	_grant_upgrade(id)
 	if _is_boss_step():
 		floor_number += 1          # boss beaten: on to the next floor
@@ -474,6 +478,7 @@ func _on_shop_buy(id: String, shop: Node) -> void:
 	shop_stock[slot] = ""          # sold
 	_grant_upgrade(id)
 	sfx.play("buy")
+	_save_run()
 	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
 
 
@@ -487,6 +492,7 @@ func _on_shop_reroll(shop: Node) -> void:
 		return
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 	sfx.play("reroll")
+	_save_run()
 	_update_labels()
 	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
 
@@ -630,6 +636,7 @@ func _show_map() -> void:
 	map.chosen.connect(func(i): _on_map_pick(map_choices[i]))
 	add_child(map)
 	_update_labels()
+	_save_run()
 
 
 ## A card picked on the map: an opponent, or a shop.
@@ -1189,6 +1196,10 @@ func _score(side: int, b: Ball = null) -> void:
 				_finish_run(true)
 			else:
 				state = State.MATCH_WON
+				# Roll the pick now, so quitting before it shows can't reroll it.
+				pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(),
+						opponent.get("fork", false))
+				_save_run("pick")
 				get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
 			second_wind_used = true
@@ -1204,10 +1215,13 @@ func _score(side: int, b: Ball = null) -> void:
 		state = State.SERVING      # stops the balls; _reset_ball runs after the freeze
 		serve_timer = INF
 		reset_pending = true
+		_save_run("match")         # between points: quitting resumes at this score
 	_update_labels()
 
 
-func _start_match() -> void:
+## Starts the match against `opponent`. `resume` (a saved run's match) puts
+## the score, shields, boss growth, phase and walls back as they were.
+func _start_match(resume := {}) -> void:
 	scores = [0, 0]
 	ai_growth = 0.0
 	phase2 = false
@@ -1233,8 +1247,17 @@ func _start_match() -> void:
 	for p in ai_mains:
 		p.y = (p.min_y + p.max_y) / 2.0
 	serve_dir = 1 if randf() < 0.5 else -1
+	if not resume.is_empty():
+		scores = resume.scores.duplicate()
+		shields = resume.shields.duplicate()
+		ai_growth = resume.ai_growth
+		phase2 = resume.phase2
+		walls = resume.walls.duplicate(true)
+		serve_dir = resume.serve_dir
 	_reset_ball()
 	_update_labels()
+	if resume.is_empty():
+		_save_run("match")
 
 
 # --- Between runs (meta-progression) ---------------------------------------
@@ -1248,8 +1271,9 @@ func _show_run_setup() -> void:
 	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
 	var setup := RunSetup.new()
 	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode,
-			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)))
+			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary())
 	setup.start.connect(_new_run)
+	setup.continue_run.connect(_continue_run)
 	add_child(setup)
 	_update_labels()
 
@@ -1257,6 +1281,7 @@ func _show_run_setup() -> void:
 ## The run just ended: log it, unlock the next heat on a win (not in God
 ## Mode), and save.
 func _finish_run(won: bool) -> void:
+	save.clear_run()
 	run_end_note = ""
 	if not won and _check_coin_unlock().size() > 0:
 		run_end_note = "UNLOCKED: Gold Paddle"
@@ -1279,6 +1304,87 @@ func _finish_run(won: bool) -> void:
 		upgrades = _upgrade_summary(), god = god_mode,
 	})
 	save.save_file()
+
+
+# --- Mid-run save -------------------------------------------------------------
+
+## Run state written to the saved-run file. `phase` is where to pick up:
+## "map" (also covers an open shop: its stock is kept), "match" (between
+## points, at this score) or "pick" (a won match's upgrade pick).
+func _save_run(phase := "map") -> void:
+	var run := {
+		phase = phase, heat = heat, paddle_id = paddle_id,
+		floor_number = floor_number, step = step, beaten = beaten, used = used,
+		used_bosses = used_bosses, floor_boss = floor_boss, matches_won = matches_won,
+		coins = coins, owned = owned, active_id = active_id, second_wind_used = second_wind_used,
+		map_choices = map_choices, shop_stock = shop_stock, shop_free_rerolls = shop_free_rerolls,
+		pending_pick = pending_pick, opponent = opponent,
+		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
+		god_heat = god_heat, god_fight = god_fight,
+	}
+	if phase == "match":
+		run.match = {scores = scores, shields = shields, ai_growth = ai_growth, phase2 = phase2,
+				walls = walls.map(func(w): return {rect = w.rect, hp = w.hp, flash = 0.0}),
+				serve_dir = serve_dir}
+	save.save_run(run.duplicate(true))
+
+
+## "Floor 3/8 · heat 2 · Glass Paddle · 14 coins" for the Continue button,
+## or "" if there's no saved run.
+func _saved_run_summary() -> String:
+	var run := save.load_run()
+	if run.is_empty():
+		return ""
+	var where: String = "mid-match vs %s %d–%d" % [run.opponent.name, run.match.scores[0],
+			run.match.scores[1]] if run.phase == "match" else "on the map"
+	return "Floor %d/%d · heat %d · %s · %d coins · %s" % [run.floor_number, Opponents.FINAL_FLOOR,
+			run.heat, Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
+
+
+## Picks the saved run back up where it was left.
+func _continue_run() -> void:
+	var run := save.load_run()
+	if run.is_empty():
+		_show_run_setup()
+		return
+	heat = run.heat
+	paddle_id = run.paddle_id if Paddles.ALL.has(run.paddle_id) else "standard"
+	paddle_def = Paddles.ALL[paddle_id]
+	floor_number = run.floor_number
+	step = run.step
+	beaten = run.beaten
+	used = run.used
+	used_bosses = run.used_bosses
+	floor_boss = run.floor_boss
+	matches_won = run.matches_won
+	coins = run.coins
+	owned = run.owned
+	active_id = run.active_id
+	second_wind_used = run.second_wind_used
+	map_choices = run.map_choices
+	shop_stock = run.shop_stock
+	shop_free_rerolls = run.shop_free_rerolls
+	pending_pick = run.pending_pick
+	opponent = run.opponent
+	opponent_id = opponent.id
+	god_mode = run.god_mode
+	god_loadout = run.god_loadout
+	god_active = run.god_active
+	god_heat = run.god_heat
+	god_fight = run.god_fight
+	ai_owned = {}
+	walls.clear()
+	scores = [0, 0]
+	_build_paddles()
+	match run.phase:
+		"match":
+			_start_match(run.match)
+		"pick":
+			state = State.MAP          # nothing in play behind the picker
+			_update_labels()
+			_show_picker()
+		_:
+			_show_map()
 
 
 ## "Heavy Hit x2, Curveball, Dash" — for the run history.
