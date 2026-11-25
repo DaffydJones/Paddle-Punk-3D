@@ -355,6 +355,77 @@ The Blinker's flicker is a learnable tell: kept in the finished game, never expl
 
 **Finished-game map hints:** Juggler "Watch both." · Architect "It builds while you play." · Conductor "Keep the beat."
 
+## Group C details (Nov 25)
+
+Floors 3–4; Elite versions on floors 7–8 (2 upgrades). Group C checks your build more than your reflexes.
+
+| Opponent | Behaviour (tunable) | Teaches | Counterplay |
+| --- | --- | --- | --- |
+| The Gambler | Speed 360; random upgrade swapped in before every serve | Adapt point to point | A well-rounded build |
+| The Mirror | Speed 380; copies your upgrades at match start (not Lucky Coin, Second Wind, Ghost Ball or your Active) | Your build can be turned on you | Actives, Ghost Ball, one-sided upgrades |
+| The Phantom | Speed 360; its paddle fades out over 0.2 s while the ball is on your half and returns when the ball crosses toward it | Remember where it was heading | Fast returns, Curveball |
+| The Saboteur | Speed 360; switches off one of your upgrades at random each point (greyed out; can hit your Active) | Don't rely on one upgrade | A wide build |
+| The Jammer | Speed 360; your Active recharges at 50% speed, and each of its hits adds 0.5 s | Play without leaning on your Active | Passive upgrades |
+| The Repeller | Speed 360; within 200 px of your paddle the ball is pushed from its centre toward your tips (400 px/s²) | Edge saves, angled paddle play | Magnet (one stack cancels it), Long Paddle, Bowl paddle |
+| The Squeeze | Speed 350; top and bottom walls move in 12 px on every hit, reset each point (min half height) | End long rallies; steep angles | Heavy Hit, Pulse Shot, Long Paddle |
+
+| Elite version | Extra twist | Upgrades |
+| --- | --- | --- |
+| Elite Gambler | Two random upgrades at once | Quick Feet, Heavy Hit |
+| Elite Mirror | Also copies your Active | Shield Wall, Heavy Hit |
+| Elite Phantom | Invisible until the ball reaches the last quarter of the field before its goal | Heavy Hit, Magnet |
+| Elite Saboteur | Switches off two upgrades | Quick Feet, Heavy Hit |
+| Elite Jammer | Recharge at 25% speed; +1 s per hit | Heavy Hit, Curveball |
+| Elite Repeller | 600 px/s² push (beats one Magnet stack) | Ricochet, Heavy Hit |
+| Elite Squeeze | 18 px per hit | Ricochet, Quick Feet |
+
+**Finished-game map hints:** Gambler "Feeling lucky?" · Mirror "Looks familiar." · Phantom "Where did it go?" · Saboteur "Something's broken." · Jammer "Static on the line." · Repeller "Your paddle doesn't want it." · Squeeze "Running out of room."
+
+## Batch III boss details: floors 5–6 (Nov 25)
+
+| Boss | Behaviour | Phase 2 | Teaches | Counterplay |
+| --- | --- | --- | --- | --- |
+| The Vortex | A spinning zone at mid-field (140 px radius) bends any ball passing through it | A second vortex spinning the other way, one above the other | Use the spin to bend your shots | Heavy Hit (less time inside), Curveball |
+| The Usurper | Uses Dash itself whenever it would otherwise miss | Takes your Active for the rest of the match (returned after); if you have none, it gets Pulse Shot | Have a plan B | Passive builds, Ghost Ball (it Dashes to an old guess) |
+| The Hydra | Each point you score splits its paddle into one more piece (1 → 2 → 3), each 70% height | Pieces move independently | Aim for the gaps that open | Split Shot, Curveball |
+
+**Elite versions (heat 4+):** Vortex: vortices drift slowly, three in phase 2 · Usurper: takes your Active from the start and uses it at half cooldown in phase 2 · Hydra: pieces 80% height, starts with 2.
+
+**Finished-game map hints:** Vortex "Mind the drain." · Usurper "What's yours is mine." · Hydra "Cut it, and it grows."
+
+The Hydra and The Gatekeeper both react to your goals (one grows, one splits). Kept as is (Nov 25): they play differently.
+
+## Batch IV boss details: floors 7–8 (Nov 25)
+
+| Boss | Behaviour | Phases | Teaches | Counterplay |
+| --- | --- | --- | --- | --- |
+| The Champion | Plays like a player: speed 420, Heavy Hit ×2, uses Dash | After your 1st point: adds Pulse Shot. At your match point: gets a Shield Wall | Everything at once | A complete build |
+| The Collector | Uses one twist from each opponent you beat this run, switching each serve | Two twists at once | Remember what each opponent taught you | Whatever beat them the first time |
+| The Eclipse | The field goes dark; the ball always glows and your paddle stays lit; its paddle lights up only when the ball is within 300 px of it | Its paddle never lights up | Read its movement from the ball's bounces | Fast returns, Curveball |
+
+**Elite versions (heat 4+):** Champion at the Master tier with a Shield Wall from the start · Collector two twists at once, three in phase 2 · Eclipse also darkens the field lines.
+
+**Finished-game map hints:** Champion "Everything you can do." · Collector "It remembers everyone you beat." · Eclipse "Lights out."
+
+**The Collector's own pool (Nov 25):** it only borrows twists from a dedicated list:
+
+- Can borrow: Wall (tall paddle), Sniper (corner aim), Spinner, Changeup, Pendulum, Blinker, Tide, Shrinker, Lobber, Bruiser, Phantom, Saboteur, Jammer, Repeller, Squeeze.
+- Never borrows: Twins (paddle layout), Mirror, Gambler (upgrade copying/swapping), Bounty (reward rule), Leech (economy).
+- When using two at once, only one movement twist (Pendulum or Blinker) at a time.
+- If you've beaten fewer pool opponents than it needs, it fills in at random from the pool.
+
+**To playtest (Nov 25):** The Eclipse and The Phantom both hide the opponent's paddle. Playtest both before deciding whether to keep, rework (hide the field instead of the paddle) or replace The Eclipse.
+
+## Build requirements found during design (do not build yet)
+
+- **AI Actives:** the AI can't use Actives today. The Usurper (Dash, stolen Active, Pulse Shot) and The Champion (Dash, Pulse Shot) need an AI Active system: when to trigger Dash (about to miss), when to fire Pulse Shot (just after its hit), and cooldowns shared with the player's rules. Elite Mirror (copies your Active) needs it too. Build once, used by all three.
+- **Upgrade switch-off:** The Saboteur needs a way to temporarily disable an owned upgrade per point (and show it greyed out).
+- **Field effects:** The Tide (gravity), The Vortex (spin zones), The Repeller (push near your paddle) and The Squeeze (moving walls) need per-match field forces and movable top/bottom walls.
+- **New paddle behaviours:** The Pendulum (always moving), The Blinker (teleport hops), The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks).
+- **Visibility:** The Phantom and The Eclipse need per-object fade and a darkness/light layer that never hides the ball or your paddle.
+- **Twist list for The Collector:** twists need to be data that can be switched on per serve.
+- **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design).
+
 ## Boss pools (draft, Nov 25)
 
 **Decided (Nov 25):**
@@ -415,6 +486,7 @@ Notes:
 - **Nov 25: runs are 8 floors (base); no opponent repeats in a run; no floor shows the whole enemy bank; the 7 new opponents (Spinner, Changeup, Blinker, Tide, Leech, Shrinker, Phantom) are in.**
 - **Nov 25: group A opponents and batch I bosses detailed. The Leech's stolen coins are not returned when you beat it (no false consequence).**
 - **Nov 25: group B opponents and batch II bosses detailed.**
+- **Nov 25: group C opponents and batch III–IV bosses detailed. The Collector uses its own twist pool. Eclipse vs. Phantom overlap to be settled by playtesting. Hydra/Gatekeeper similarity is fine. AI Actives and other build needs recorded; no code yet.**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
