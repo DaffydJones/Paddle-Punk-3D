@@ -249,7 +249,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 | 2 | The Sniper | Built | Aim | Aims at your corners; Heavy Hit ×3 | A |
 | 3 | The Spinner | Designed | Ball | Every return it hits curves | A |
 | 4 | The Changeup | Designed | Ball | Alternates slow and fast returns | A |
-| 5 | The Leech | Designed | Economy | Steals a coin each time it scores | A |
+| 5 | The Leech | Designed | Economy | Steals a coin each time it scores; its paddle grows with each coin stolen | A |
 | 6 | **The Pendulum** | New draft | Movement | Paddle never stops: it sweeps up and down and can only change speed, not stand still | A |
 | 7 | **The Bounty** | New draft | Reward | Plays sharper than its band (+1 tier) but pays double coins | A |
 | 8 | The Twins | Built | Paddle | Two 60% paddles, one per half | B |
@@ -276,6 +276,46 @@ Design notes on the new drafts:
 - **Squeeze** builds rally tension; long rallies get cramped and steep.
 
 Elite versions: name prefix (e.g. "Elite Lobber") and a new colour; extra twist and upgrades per the Elite scaling rule. Each opponent's Elite twist can be hand-picked later to suit it (e.g. Elite Twins + Ricochet, Elite Phantom + Ghost Ball for the AI).
+
+## Group A details (Nov 25)
+
+Floors 1–2; Elite versions on floors 5–6. Numbers are the Advanced-tier baseline (player paddle speed is 520); heat tiers and floor scaling apply on top.
+
+| Opponent | Behaviour (tunable) | Teaches | Counterplay |
+| --- | --- | --- | --- |
+| The Wall | Speed 250, paddle ×1.6 | Angles beat size | Curveball, Mountain paddle, tip hits |
+| The Sniper | Speed 340, aims at your corners, Heavy Hit ×3 | Recover to centre | Long Paddle, Quick Feet, Dash, Shield Wall |
+| The Spinner | Speed 330; every return gets Curveball ×2 spin, bending away from your paddle | Read the curve, not the launch angle | Magnet, Long Paddle, meet the ball early |
+| The Changeup | Speed 330; returns alternate slow (×0.7) and fast (×1.35) | Learn the rhythm, pre-position for the fast one | Quick Feet, Dash, Heavy Hit |
+| The Leech | Speed 340; steals 1 coin per point it scores (if you have any); its paddle grows 10% per coin stolen this match (max +50%). **Stolen coins are gone for good** | Don't concede cheap points; carrying coins is a risk | Shield Wall, Overtime, spend coins before facing it |
+| The Pendulum | Top speed 420; always moving at ≥40% speed; reversing takes 0.3 s | Hit where it's moving away from | Aimed returns, Curveball, Pulse Shot |
+| The Bounty | Plain paddle, +1 difficulty tier above the run; pays double coins (points and win bonus) | Risk vs. reward on the map | Strong build; pick it when confident |
+
+| Elite version | Extra twist | Upgrade |
+| --- | --- | --- |
+| Elite Wall | Shield Wall (blocks your first goal) | Heavy Hit |
+| Elite Sniper | Its corner shots curve | Heavy Hit (4 total) |
+| Elite Spinner | Spin ×3 | Ricochet |
+| Elite Changeup | Random fast/slow (~1 in 3) instead of strict alternation | Heavy Hit |
+| Elite Leech | Steals 2 coins per point | Shield Wall |
+| Elite Pendulum | A second small paddle sweeps the opposite way | Quick Feet |
+| Elite Bounty | +2 difficulty tiers, triple coins | Random from The Gambler's pool |
+
+**Finished-game map hints:** Wall "Big. Slow. Stubborn." · Sniper "Never misses the corner." · Spinner "Nothing it hits flies straight." · Changeup "Fast, slow, fast…" · Leech "Sticky fingers." · Pendulum "Never stands still." · Bounty "Worth a fortune. Hits like it."
+
+## Batch I boss details: floors 1–2 (Nov 25)
+
+| Boss | Behaviour | Phase 2 | Teaches | Counterplay |
+| --- | --- | --- | --- | --- |
+| The Gatekeeper | Grows 50% taller per point you score | Stops growing, moves 20% faster | Score early, finish with angles | Curveball, tip hits, Overtime |
+| The Fortress | A column of 8 blocks on its goal line behind its paddle (speed 300). A ball that gets past the paddle breaks a block and bounces back; you only score through a hole | Broken blocks regrow once | Pick a lane and work it open | Split Shot, Ricochet, Heavy Hit |
+| The Hive | Main paddle (speed 320) plus 3 drone mini-paddles (30 px) drifting around its half at 80 px/s. A drone's front returns the ball to you; hitting one from behind knocks the ball toward its goal | 5 drones at 140 px/s | Shoot through gaps, use the chaos | Curveball around drones, Split Shot |
+
+**Elite versions (heat 5 only for this batch):** Gatekeeper grows 70% per point and has Shield Wall · Fortress has two columns of blocks · Hive starts with 5 drones, 7 in phase 2.
+
+**Finished-game map hints:** Gatekeeper "Every goal makes it bigger." · Fortress "Break in." · Hive "Never alone."
+
+**To watch in playtests:** The Fortress may make matches long; if so, let your direct shots break blocks too.
 
 ## Boss pools (draft, Nov 25)
 
@@ -335,6 +375,7 @@ Notes:
 - Nov 23: The Rookie becomes a difficulty tier. Floor lineup Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1 and 3. Shop moved to a map step before each boss, plus a 5% chance to replace a match.
 - **Nov 25: 6 map stops per floor with a Shop-or-Elite fork and a pre-boss shop; Elite versions on floors 5–8, scaled to floor and heat; random shop card kept at lower odds; mid-run save; boss pools of 3 per 2-floor batch (12 bosses for early access, Elite bosses on floors 5–8 at heat 4 and on every floor at heat 5, floor 8 from the pool for now); difficulty ramp retuned for 8 floors.**
 - **Nov 25: runs are 8 floors (base); no opponent repeats in a run; no floor shows the whole enemy bank; the 7 new opponents (Spinner, Changeup, Blinker, Tide, Leech, Shrinker, Phantom) are in.**
+- **Nov 25: group A opponents and batch I bosses detailed. The Leech's stolen coins are not returned when you beat it (no false consequence).**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
