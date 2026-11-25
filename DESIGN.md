@@ -1,6 +1,6 @@
 # Paddle Punk — Game Design Doc
 
-Nov 19, 2026 · @Dave · updated Nov 25, 2026: milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp). Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
+Nov 19, 2026 · @Dave · updated Nov 25, 2026: milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
 
 ## Pitch and pillars
 
@@ -49,7 +49,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** enemy diversity, run length, floor length |
+| **Pre-polish design** | **Now:** designed; build next (8-floor run first). New upgrade list in draft |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
@@ -85,16 +85,23 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 - **One loss ends the run**, unless Second Wind is unused. Matches are first to 3 (was 5; changed Nov 19 after playtesting).
 - **Coins:** 1 per point you score (+1 per Lucky Coin), plus a win bonus of 1 per point of margin (3–0 = +3, 3–2 = +1).
 
-## Run structure (current — under review)
+## Run structure
 
-**A run is 3 floors; each floor is 3 matches, a shop and a boss. Beating the floor 3 boss wins the run** (12 matches).
+**A run is 8 floors; each floor is 6 map stops ending in a boss. Beating the floor 8 boss wins the run** (about 32–40 matches, 50–70 minutes). Built today: the old 3-floor run (3 matches, shop, boss); the 8-floor run is approved and next to build.
 
-- **Map:** Match 1 › Match 2 › Match 3 › Shop › Boss. Each match step offers 2 opponent cards. Each match step has a 5% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
+| Stop | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Content | Match (2 cards) | Match (2 cards) | **Fork: Shop or Elite** | Match (2 cards) | Shop | Boss |
+
+- **Stops per floor:** 6 for now; the final number is decided after playtest round 1 (alternative: 7 stops with a fourth match).
+- **Fork:** the Elite is a harder fight that pays a Rare-or-better pick plus bonus coins; the Shop is a second shop on that floor. On floors 5–8, where everyone is already Elite, the fork's Elite gets one more upgrade ("Elite+").
+- **Random shop card:** any match stop has a 2% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
+- **Opponents:** floors 1–4 draw base opponents by band, floors 5–8 their Elite versions (see "Opponent bank"). No opponent repeats in a run; an Elite version counts as a different opponent from its base version.
+- **Bosses:** each floor draws one boss from its 2-floor batch's pool; no boss repeats in a run (see "Boss pools").
 - **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
 - **Lost match:** run over, or Second Wind replays it once.
-- **Floor scaling:** +12% paddle speed and −15% aim error per floor past the first (bosses too).
-
-Run length, floor length and the opponent pool are being redesigned now (see "Pre-polish design").
+- **Mid-run save:** the run is saved at every map stop and between points (score included) and deleted when the run ends. Quitting mid-match resumes at the same score. The pre-run screen shows "Continue run" when a saved run exists.
+- **Floor scaling:** +4% paddle speed and −6% aim error per floor past the first, bosses too (see "Difficulty ramp for 8 floors").
 
 ## Upgrades
 
@@ -118,7 +125,32 @@ Run length, floor length and the opponent pool are being redesigned now (see "Pr
 | Second Wind | Survival | Rare | 1 | Once per run, a lost match is replayed |
 | Overtime | Rule-bender | Legendary | 1 | You win matches at 2 points instead of 3 |
 
-**Shop:** a map step before every boss, and occasionally (5%) offered in place of a match. 3 upgrades per visit; prices Common 4, Uncommon 6, Rare 9, Legendary 14. Reroll costs 2 coins after any free rerolls.
+**Shop:** a map step before every boss, one side of each floor's Shop-or-Elite fork, and rarely (2%) offered in place of a match (built: pre-boss shop and a 5% card). 3 upgrades per visit; prices Common 4, Uncommon 6, Rare 9, Legendary 14. Reroll costs 2 coins after any free rerolls.
+
+### New upgrades (draft, Nov 25 — for review)
+
+**An 8-floor run needs more upgrades.** It gives about 32–40 picks plus 2 shops per floor. The 15 current upgrades hold only about 30 stacks without Lucky Coin and the Actives, so picks would run dry around floor 5. These 14 drafts add about 25 stacks and 2 Actives, for 29 upgrades in all. Names and numbers are first guesses.
+
+| Upgrade | Type | Rarity | Max | What it does |
+| --- | --- | --- | --- | --- |
+| Wide Angle | Paddle | Common | 3 | Hit-spot tilt +15% per stack: tip hits leave steeper |
+| Rally Pay | Economy | Common | 3 | +1 coin for each point you win after a rally of 8+ hits |
+| Sweet Spot | Ball | Uncommon | 3 | Hits on the middle third of your paddle leave 10% faster |
+| Edge Master | Paddle | Uncommon | 2 | Side-hit save window +0.03 s per stack |
+| Drag | Ball | Uncommon | 3 | The opponent's returns are 6% slower per stack |
+| Interest | Economy | Uncommon | 3 | Entering a shop pays +1 coin per 5 coins held, up to +2 per stack |
+| Bargain | Economy | Uncommon | 2 | Shop prices −1 per stack (min 2); rerolls −1 (min 0) |
+| Barrier | Active | Uncommon | — | A thin wall covers your goal for 0.8 s. Cooldown 10 s |
+| Comeback | Survival | Uncommon | 1 | At the opponent's match point, your paddle is 25% taller and 15% faster |
+| Jinx | Rule-bender | Rare | 2 | The opponent's paddle is 10% shorter per stack |
+| Bounty Hunter | Economy | Rare | 1 | Elite wins (fork and floors 5–8) pay +3 coins |
+| Decoy | Ball | Rare | 1 | The opponent sees a fake ball on a mirrored path for 0.3 s after your hit (you see a pale outline) |
+| Stasis | Active | Rare | — | Every ball in play slows to 40% for 0.6 s. Cooldown 10 s |
+| Match Point | Rule-bender | Legendary | 1 | Your first point each match counts double |
+
+- **AI pool:** Wide Angle, Sweet Spot, Drag and Jinx are AI-safe and could join The Gambler's pool and Elite upgrade lists. Decoy is like Ghost Ball: it only fools the AI.
+- **Possible boss locks:** Barrier (The Fortress), Stasis (The Conductor), Match Point (The Champion).
+- **Synergies to aim for:** Wide Angle + Mountain paddle, Drag + Stasis, Interest + Bargain, Bounty Hunter + taking the Elite fork.
 
 **Type colours:** Paddle cyan, Ball yellow, Economy green, Active orange, Survival violet, Rule-bender red.
 
@@ -126,23 +158,17 @@ Run length, floor length and the opponent pool are being redesigned now (see "Pr
 
 **Later ideas:** Pulse Shot variants (shorter cooldown, curving version, charges only when you score).
 
-## Opponents and bosses (current — under review)
+## Opponents and bosses
 
-**Each opponent is an AI paddle with one twist, shown on the map before the match.** From floor 3, regular opponents roll an extra twist: aims at your corners, 40% taller paddle, or 20% faster paddle.
+**Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
 
-| Opponent | Floors | Twist |
-| --- | --- | --- |
-| The Wall | 1–2 | Tall paddle (×1.6), slow |
-| The Sniper | 1–2 | Aims at your corners; has Heavy Hit ×3 |
-| The Twins | 2–3 | Two 60%-height paddles, one per half of the goal |
-| The Gambler | 2–3 | One random upgrade, swapped before every serve (AI-safe pool: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle) |
-| The Mirror | 1, 3 | Copies your upgrades at match start (not Lucky Coin, Second Wind, Ghost Ball, or your Active) |
-
-**Bosses** close each floor. Phase 2 starts when you're one point from winning.
-
-- **Floor 1 — The Gatekeeper:** grows 50% taller each time you score (stops at your match point).
-- **Floor 2 — The Juggler:** 2 balls from the first serve; phase 2: three balls.
-- **Floor 3 — The Architect:** mid-field walls that break after 3 hits; starts with 1, adds one per serve up to 2; phase 2: up to 3. Walls never block the serve spot.
+- **20 base opponents, each with an Elite version** (40 encounters). Built: The Wall, The Sniper, The Twins, The Gambler, The Mirror (their Elite versions are not built).
+- **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
+- **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
+- **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
+- **Bosses:** 12 bosses in 4 batches of 2 floors (3 per batch); each floor draws one from its batch. Phase 2 starts when you're one point from winning. Built: The Gatekeeper, The Juggler, The Architect.
+- **Elite bosses:** at heat 4, bosses on floors 5–8 are Elite; at heat 5, every boss is.
+- **Replaced rule:** the old "extra twist from floor 3" rule (corners, 40% taller or 20% faster) is replaced by Elite versions.
 
 The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty tier (Nov 23).
 
@@ -152,7 +178,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
 - **Save file:** heat unlocked, heats won, unlocked upgrades and paddles, run history (last 30 runs).
 - **Pre-run screen:** choose heat and starting paddle, see unlocks and the last 5 runs.
-- **Boss-locked upgrades:** Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). Announced on the win screen.
+- **Boss-locked upgrades:** Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). Announced on the win screen. Bosses now come from pools, so meeting a given boss is luck of the draw. That's intended, as in most roguelikes (Nov 25).
 - **Starting paddles:**
 
   | Paddle | Effect | Unlock |
@@ -172,10 +198,14 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   | Intermediate | ×0.92 | ×1.25 | 12% | 1–2 |
   | Advanced | ×1.0 | ×1.0 | — | 2–3 |
   | Expert | ×1.08 | ×0.8 | — | 3–4 |
-  | Elite | ×1.16 | ×0.6 | — | 4–5 |
+  | Pro | ×1.16 | ×0.6 | — | 4–5 |
   | Master | ×1.25 | ×0.4 | — | 5 |
+  | Grandmaster | ×1.35 | ×0.25 | — | The Bounty only |
+  | Legend | ×1.45 | ×0.15 | — | Elite Bounty only |
 
-  Heat 0 plays all of it at Rookie, heat 1 at Intermediate. From heat 2, floor 1 plays the lower tier and floors 2–3 the higher one. Floor scaling applies on top.
+  Heat 0 plays the whole run at Rookie, heat 1 at Intermediate. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one (built today on the 3-floor run: floor 1 lower, floors 2–3 higher). Floor scaling applies on top. The "Elite" tier was renamed "Pro" (Nov 25) so it isn't confused with Elite opponents.
+
+  **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
 
 ## Pre-polish design (in progress, Nov 25)
 
@@ -201,12 +231,22 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 - **Floor length:** 6 map stops per floor including the pre-boss shop (see map shape below).
 - **Elite versions on floors 5–8:** floors 1–4 use base opponents, floors 5–8 use their Elite versions (same opponent + an extra twist + upgrades, new name/colour). Elite difficulty stays proportional to the floor and the heat, not a flat jump at floor 5.
 - **The fork is Shop or Elite** (Nov 25). Reason: with too few shops, players stockpile coins and buy a pile of upgrades at one stop.
-- **The random shop card stays, at lower odds** (proposed 2%, was 5%).
+- **The random shop card stays, at lower odds** (2%, was 5%; approved Nov 25).
 - **Run time of ~50–70 min is fine**, but **the game saves progress mid-run** so players can quit and resume.
 - **Boss pools per batch of floors:** 4 batches of 2 floors, 3 bosses each for early access; floors 5–8 have their own bosses; Elite bosses from heat 4 (floors 5–8) and heat 5 (all floors); floor 8 uses the pool for now.
-- **Readjust the per-floor difficulty ramp for 8 floors** (proposal below).
+- **Readjust the per-floor difficulty ramp for 8 floors** (below).
 
-### Map shape per floor (proposed)
+### Decided (Nov 25, second pass)
+
+- **Approved to build:** the mid-run save, the 8-floor difficulty ramp, Elite scaling, the 2% random shop card, and renaming the "Elite" heat tier to "Pro".
+- **Map shape:** 6 stops per floor for now. Playtest it before the final call; the 7-stop alternative stays on the table.
+- **Elite versions don't count as their base opponent** for the no-repeat rule.
+- **The Bounty** gets made-up tiers above Master (Grandmaster, Legend) so it stays harder at high heat; check them in playtests.
+- **The Eclipse never affects your paddle**, in any phase.
+- **Boss-locked upgrades depend on which bosses you draw**, as in most roguelikes.
+- **More upgrades are needed** for 8 floors (draft list under "Upgrades").
+
+### Map shape per floor (6 stops for now; playtest before the final call)
 
 | Stop | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -217,13 +257,13 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 - Any match stop has a 2% chance that one card is a shop instead.
 - Alternative if every floor must always have 5 matches: 7 stops (Match › Match › Fork › Match › Match › Shop › Boss).
 
-### Mid-run save (proposed)
+### Mid-run save (approved)
 
 - The run is saved at every map stop and between points (score included), and removed when the run ends.
 - Quitting mid-match resumes at the same score, so quitting can't be used to escape a losing match.
 - The pre-run screen shows "Continue run" when a saved run exists.
 
-### Difficulty ramp for 8 floors (proposed)
+### Difficulty ramp for 8 floors (approved)
 
 - **Floor scaling:** +4% paddle speed and −6% aim error per floor past the first (was +12% / −15% over 3 floors).
 
@@ -234,12 +274,12 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
 - **Heat tiers:** heat 0 = Rookie all run, heat 1 = Intermediate all run. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one.
 - **Elite scaling:** extra twist from floor 5; 1 upgrade on floors 5–6, 2 on floors 7–8; +1 upgrade at heat 4+.
-- **Rename the "Elite" heat tier** (e.g. to "Pro") so it isn't confused with Elite opponents.
+- **Rename the "Elite" heat tier to "Pro"** so it isn't confused with Elite opponents.
 - The old "extra twist from floor 3" rule is replaced by the Elite rule.
 
 ## Opponent bank (draft, Nov 25)
 
-**Target: 20 base opponents, each with an Elite version** (40 encounters). A run needs 12 base matches (floors 1–4), up to 4 Elite forks on floors 1–4, and 12–16 Elite matches on floors 5–8, with 2 unseen cards per step. An Elite fought early is used up. If the pool ever runs dry at a step, the map shows one card (rare edge case).
+**Target: 20 base opponents, each with an Elite version** (40 encounters). A run needs 12 base matches (floors 1–4), up to 4 Elite forks on floors 1–4, and 12–16 Elite matches on floors 5–8, with 2 unseen cards per step. An Elite fought early is used up. Elite versions count separately from their base version: beating The Wall doesn't remove Elite Wall. If the pool ever runs dry at a step, the map shows one card (rare edge case).
 
 **Bands:** each opponent belongs to one band. Floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions. Each floor draws from 6–13 opponents, never the whole bank.
 
@@ -424,7 +464,9 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 - **New paddle behaviours:** The Pendulum (always moving), The Blinker (teleport hops), The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks).
 - **Visibility:** The Phantom and The Eclipse need per-object fade and a darkness/light layer that never hides the ball or your paddle.
 - **Twist list for The Collector:** twists need to be data that can be switched on per serve.
-- **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design).
+- **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Approved Nov 25; this is the first thing to build.
+- **Bounty tiers:** Grandmaster and Legend AI tiers, used only by The Bounty and Elite Bounty.
+- **New upgrades:** once the draft list is approved; Barrier and Stasis are new Actives, and Drag, Jinx and Decoy act on the opponent.
 
 ## Boss pools (draft, Nov 25)
 
@@ -448,11 +490,11 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 | **The Hydra** | New draft | III (5–6) | Every point you score splits its paddle into one more piece (1 → 2 → 3) | Pieces move independently |
 | **The Champion** | New draft | IV (7–8) | A "player-like" AI with a full build: Dash, Pulse Shot, Shield Wall | Three phases: adds Pulse Shot, then Shield Wall refills |
 | **The Collector** | New draft | IV (7–8) | Uses one twist from each opponent you beat this run, rotating each serve | Uses two at once |
-| **The Eclipse** | New draft | IV (7–8) | The field goes dark except a glow around the ball and paddles; its paddle only lights up when the ball is close | Only the ball's glow remains (ball always visible) |
+| **The Eclipse** | New draft | IV (7–8) | The field goes dark except a glow around the ball and paddles; its paddle only lights up when the ball is close | Its paddle never lights up (the ball and your paddle always stay lit) |
 
 Notes:
 - Boss-locked upgrades stay tied to their boss, not the floor: Long Paddle (Gatekeeper), Split Shot (Juggler), Twin Paddle (Architect). New bosses can lock future upgrades.
-- The Eclipse must pass the readability rule: the ball and your paddle always glow.
+- The Eclipse must pass the readability rule: the ball and your paddle always glow. The Eclipse never affects your paddle, in any phase (Nov 25).
 
 ## Playtest plan (Nov 25)
 
@@ -537,10 +579,13 @@ Notes:
 - **Nov 25: group C opponents and batch III–IV bosses detailed. The Collector uses its own twist pool. Eclipse vs. Phantom overlap to be settled by playtesting. Hydra/Gatekeeper similarity is fine. AI Actives and other build needs recorded; no code yet.**
 - **Nov 25: playtest plan: friends test through a restricted, password-protected itch.io page with a browser build; round 1 after the pre-polish build, round 2 after milestone 8; feedback via Discord or a form; information A/B test.**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
+- **Nov 25 (second pass): mid-run save, 8-floor ramp, Elite scaling, 2% shop card and the "Pro" tier rename approved to build. 6 stops per floor kept until playtested. Elite versions count separately for no-repeat. The Bounty gets made-up tiers above Master (Grandmaster, Legend), to playtest. The Eclipse never affects your paddle. Boss-locked upgrades depend on the boss draw. More upgrades needed for 8 floors.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
 ## Open questions
 
 - Is first-to-3 with one-loss runs too hard? Needs a playtest.
-- Run length, floor length and opponent pool (see Pre-polish design).
+- 6 or 7 map stops per floor? Decide after playtest round 1.
+- Are the Grandmaster and Legend tiers (The Bounty only) too much? Needs a playtest.
+- Which of the 14 draft upgrades go in, and with which numbers? (See "New upgrades".)
 - Which stack counts and numbers, if any, stay visible in the finished game?
