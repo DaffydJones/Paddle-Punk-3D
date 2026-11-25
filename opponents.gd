@@ -24,6 +24,15 @@ extends RefCounted
 ##   mirror       copies your upgrades when the match starts (The Mirror)
 ##   upgrades     upgrades it always has, id -> stacks (The Sniper: Heavy Hit x3)
 ##   tier_bonus   plays this many difficulty tiers above the run (The Bounty)
+##   coin_mult    your coins for points and the win bonus are multiplied (The Bounty)
+##   spin_returns its returns get this many stacks of Curveball spin, bending
+##                away from your paddle (The Spinner)
+##   changeup_*   its returns alternate slow / fast (The Changeup); Elite:
+##                fast with changeup_random chance, otherwise slow
+##   steal        coins it takes each time it scores; its paddle grows per
+##                coin stolen this match (The Leech)
+##   pendulum     never stops moving and turns around slowly (The Pendulum);
+##                shadow = a second paddle this tall, mirrored top-to-bottom
 ##   grow_on_score  boss: paddle grows by this fraction per point you score
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
 ##   walls_*, wall_hp  boss: mid-field walls built by The Architect
@@ -46,6 +55,32 @@ const ALL := {
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, aim_corners = true,
 		upgrades = {heavy_hit = 3},
 		elite = {twist = "its corner shots curve", upgrades = {curveball = 2}, picks = ["heavy_hit"]},
+	},
+	"spinner": {
+		name = "The Spinner", band = "A", twist = "Every return it hits curves away from you",
+		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0, spin_returns = 2.0,
+		elite = {twist = "spins harder", spin_returns = 3.0, picks = ["ricochet"]},
+	},
+	"changeup": {
+		name = "The Changeup", band = "A", twist = "Alternates slow and fast returns",
+		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		changeup_slow = 0.7, changeup_fast = 1.35,
+		elite = {twist = "fast and slow at random", changeup_random = 0.33, picks = ["heavy_hit"]},
+	},
+	"leech": {
+		name = "The Leech", band = "A", twist = "Steals a coin each time it scores, and grows",
+		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, steal = 1,
+		elite = {twist = "steals 2 coins", steal = 2, picks = ["shield_wall"]},
+	},
+	"pendulum": {
+		name = "The Pendulum", band = "A", twist = "Never stops moving; slow to turn around",
+		speed = 420.0, height = 1.0, aim_error = 30.0, misread = 0.0, pendulum = true,
+		elite = {twist = "a second paddle sweeps the other way", shadow = 0.5, picks = ["quick_feet"]},
+	},
+	"bounty": {
+		name = "The Bounty", band = "A", twist = "Plays a tier above the run; pays double coins",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, tier_bonus = 1, coin_mult = 2,
+		elite = {twist = "two tiers above, triple coins", tier_bonus = 2, coin_mult = 3},
 	},
 	"twins": {
 		name = "The Twins", band = "B", twist = "Two small paddles",
@@ -121,6 +156,14 @@ const TIERS := [
 ]
 const MAX_HEAT := 5
 const HEAT_TIER_MAX := 5           # heat alone never goes past Master
+
+# The Leech: paddle growth per coin stolen this match, and its cap.
+const LEECH_GROWTH := 0.1
+const LEECH_GROWTH_MAX := 0.5
+# The Pendulum: slowest it ever moves (fraction of its top speed), and how
+# long a full reversal takes.
+const PENDULUM_MIN_FRAC := 0.4
+const PENDULUM_REVERSE_TIME := 0.3
 
 const MISREAD_MIN := 90.0          # a misread aims this far off the ball, or more
 const MISREAD_MAX := 150.0

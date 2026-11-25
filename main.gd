@@ -153,7 +153,10 @@ var paddle_id := "standard"        # starting paddle for this run (paddles.gd)
 var paddle_def: Dictionary = Paddles.ALL["standard"]
 var heat := 0                      # run difficulty (Opponents.TIERS); 0 until heat levels unlock (milestone 7)
 var ai_owned := {}                 # upgrades the opponent has (Mirror / Gambler)
-var ai_growth := 0.0               # Gatekeeper: extra paddle height from your points
+var ai_growth := 0.0               # Gatekeeper / Leech: extra paddle height this match
+var changeup_count := 0            # The Changeup: returns made this match (odd = fast)
+var pendulum_vel := 0.0            # The Pendulum: its paddle's current speed, px/s (+ = down)
+var pendulum_shadow: Paddle = null # Elite Pendulum: second paddle, mirrored top-to-bottom
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -365,7 +368,12 @@ func _return_speed(side: int) -> float:
 
 
 func _coins_per_point() -> int:
-	return 1 + Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin")
+	return (1 + Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin")) * _coin_mult()
+
+
+## The Bounty pays double (Elite: triple) coins.
+func _coin_mult() -> int:
+	return opponent.get("coin_mult", 1)
 
 
 ## Points a side needs to win the match (Overtime lowers yours).
@@ -453,7 +461,7 @@ func _grant_upgrade(id: String) -> void:
 	if Upgrades.is_active(id):
 		active_id = id             # one Active slot: a new one replaces the old
 	else:
-		owned[id] = stacks(id) + 1
+		owned[id] = owned.get(id, 0) + 1
 	_update_labels()
 
 
@@ -690,6 +698,11 @@ func _build_paddles() -> void:
 			if i > 0:
 				ai_mains.append(p)
 	paddles = [player_paddle] + ai_mains
+	pendulum_shadow = null
+	if opponent.has("shadow"):
+		pendulum_shadow = Paddle.new(1, ai_x)
+		pendulum_shadow.y = FIELD.y - ai_paddle.y
+		paddles.append(pendulum_shadow)
 	for side in 2:
 		if side_stacks(side, "twin_paddle") > 0:
 			var x := Upgrades.TWIN_X if side == 0 else FIELD.x - Upgrades.TWIN_X - PADDLE_SIZE.x
@@ -704,6 +717,8 @@ func _update_paddle_sizes() -> void:
 	player_paddle.size = _paddle_size(0)
 	for p in ai_mains:
 		p.size = _paddle_size(1)
+	if pendulum_shadow != null:
+		pendulum_shadow.size = _paddle_size(1) * Vector2(1.0, opponent.shadow)
 
 
 func _move_player(delta: float) -> void:
@@ -733,6 +748,10 @@ func _move_ai(delta: float) -> void:
 	var incoming := _first_incoming_ball()
 	if state == State.PLAYING and incoming != null and incoming.ghost_timer <= 0.0:
 		ai_seen_y = incoming.pos.y   # a ghosted ball can't be seen: keep the old guess
+	if opponent.get("pendulum", false):
+		_move_pendulum(incoming, delta)
+		_move_twins(1, delta)
+		return
 	for p in ai_mains:
 		var target: float = (p.min_y + p.max_y) / 2.0
 		var aim := ai_seen_y + ai_offset
@@ -744,6 +763,39 @@ func _move_ai(delta: float) -> void:
 			new_y += signf(diff) * minf(_paddle_speed(1) * delta, absf(diff))
 		_move_paddle(p, new_y, delta)
 	_move_twins(1, delta)
+
+
+## The Pendulum never stands still: it chases at full speed when it can,
+## otherwise keeps drifting at its minimum speed, bouncing off the ends,
+## and takes PENDULUM_REVERSE_TIME to turn around. Elite: a shadow paddle
+## mirrors it top-to-bottom.
+func _move_pendulum(incoming: Ball, delta: float) -> void:
+	var p := ai_paddle
+	var top := _paddle_speed(1)
+	var min_speed := top * Opponents.PENDULUM_MIN_FRAC
+	var accel := 2.0 * top / Opponents.PENDULUM_REVERSE_TIME
+	var heading := 1.0 if pendulum_vel >= 0.0 else -1.0
+	var want := heading * min_speed
+	if state == State.PLAYING and incoming != null:
+		var diff := ai_seen_y + ai_offset - p.y
+		if absf(diff) > 12.0:
+			want = signf(diff) * top
+	# Start turning early enough to stop before the end of its range, so it
+	# swings back instead of sitting against the wall.
+	var half := p.size.y / 2.0
+	var braking := pendulum_vel * pendulum_vel / (2.0 * accel) + 2.0
+	if p.y - half - p.min_y <= braking and want < 0.0 and pendulum_vel <= 0.0:
+		want = min_speed
+	elif p.max_y - (p.y + half) <= braking and want > 0.0 and pendulum_vel >= 0.0:
+		want = -min_speed
+	pendulum_vel = move_toward(pendulum_vel, want, accel * delta)
+	if signf(pendulum_vel) == signf(want) and absf(pendulum_vel) < min_speed:
+		pendulum_vel = signf(want) * min_speed     # only a reversal dips below the minimum
+	_move_paddle(p, p.y + pendulum_vel * delta, delta)
+	if p.vel == 0.0 and pendulum_vel != 0.0:
+		pendulum_vel = -signf(pendulum_vel) * min_speed    # hit an end: bounce off it
+	if pendulum_shadow != null:
+		_move_paddle(pendulum_shadow, FIELD.y - p.y, delta)
 
 
 ## Twin paddles mirror their main paddle top-to-bottom, so together they
@@ -973,8 +1025,21 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	if p.side == 1 and opponent.get("aim_corners", false):
 		angle = _corner_shot_angle(b)
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
+	if p.side == 1:
+		b.vel *= _changeup_mult()
 	_after_hit(b, p.side, motion, out_dir)
 	_on_paddle_hit(b, p, out_dir)
+
+
+## The Changeup: this return's speed multiplier (1 for everyone else).
+## Strict slow / fast alternation; Elite is random, fast now and then.
+func _changeup_mult() -> float:
+	if not opponent.has("changeup_slow"):
+		return 1.0
+	changeup_count += 1
+	var fast: bool = randf() < opponent.changeup_random if opponent.has("changeup_random") \
+			else changeup_count % 2 == 0
+	return opponent.changeup_fast if fast else opponent.changeup_slow
 
 
 ## The Sniper: aim straight at the corner of your goal farthest from your
@@ -1087,6 +1152,11 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
 	# mirrored by travel direction so "moving up" always bends it back down.
 	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
+	if side == 1 and opponent.get("spin_returns", 0.0) > 0.0:
+		# The Spinner: bend toward the half your paddle isn't in. A leftward
+		# ball with + spin turns upward, so bending down takes - spin.
+		var down := 1.0 if player_paddle.y < FIELD.y / 2.0 else -1.0
+		b.spin += -down * Upgrades.CURVE_TURN_RATE * opponent.spin_returns
 	b.ghost_armed = side == 0 and stacks("ghost_ball") > 0
 	b.ghost_timer = 0.0
 	if side == 0:
@@ -1137,6 +1207,20 @@ func _launch_ball() -> void:
 	message_label.text = ""        # the hint is done once the ball is in play
 
 
+## The Leech scored: it takes coins (gone for good) and its paddle grows.
+func _leech_steal() -> void:
+	var stolen := mini(coins, opponent.steal)
+	if stolen <= 0:
+		return
+	coins -= stolen
+	ai_growth = minf(ai_growth + Opponents.LEECH_GROWTH * stolen, Opponents.LEECH_GROWTH_MAX)
+	phase_banner = "%s stole %d coin%s" % [opponent.name.to_upper(), stolen, "" if stolen == 1 else "s"]
+	for p in ai_mains:
+		p.flash = FLASH_TIME * 2.0
+		_spawn_sparks(Vector2(p.face_x(), p.y), Vector2.LEFT, Upgrades.TYPE_COLORS["Economy"], 12)
+	sfx.play("denied")
+
+
 ## Hits an Architect wall takes to break (Elite: more).
 func _wall_hp() -> int:
 	return opponent.get("wall_hp", WALL_HP)
@@ -1175,13 +1259,15 @@ func _score(side: int, b: Ball = null) -> void:
 			phase2 = true
 			phase_banner = "%s — PHASE 2\n%s" % [opponent.name.to_upper(), opponent.phase2_text]
 			sfx.play("phase")
+	elif opponent.get("steal", 0) > 0:
+		_leech_steal()
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
 	if scores[side] >= _win_target(side):
 		if side == 0:
 			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
-			last_win_bonus = scores[0] - scores[1]
+			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
 			if opponent.get("fork", false):
 				last_win_bonus += Opponents.FORK_ELITE_COINS
 			coins += last_win_bonus
@@ -1224,6 +1310,8 @@ func _score(side: int, b: Ball = null) -> void:
 func _start_match(resume := {}) -> void:
 	scores = [0, 0]
 	ai_growth = 0.0
+	changeup_count = 0
+	pendulum_vel = 0.0
 	phase2 = false
 	phase_banner = ""
 	walls.clear()

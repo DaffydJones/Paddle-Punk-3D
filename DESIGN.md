@@ -163,7 +163,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 **Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
 
-- **20 base opponents, each with an Elite version** (40 encounters). Built: The Wall, The Sniper, The Twins, The Gambler, The Mirror, and their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
+- **20 base opponents, each with an Elite version** (40 encounters). Built: group A (all 7) and The Twins, The Gambler, The Mirror, with their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
 - **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
 - **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
 - **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
@@ -288,11 +288,11 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 | --- | --- | --- | --- | --- | --- |
 | 1 | The Wall | Built | Paddle | Tall paddle (×1.6), slow | A |
 | 2 | The Sniper | Built | Aim | Aims at your corners; Heavy Hit ×3 | A |
-| 3 | The Spinner | Designed | Ball | Every return it hits curves | A |
-| 4 | The Changeup | Designed | Ball | Alternates slow and fast returns | A |
-| 5 | The Leech | Designed | Economy | Steals a coin each time it scores; its paddle grows with each coin stolen | A |
-| 6 | **The Pendulum** | New draft | Movement | Paddle never stops: it sweeps up and down and can only change speed, not stand still | A |
-| 7 | **The Bounty** | New draft | Reward | Plays sharper than its band (+1 tier) but pays double coins | A |
+| 3 | The Spinner | Built | Ball | Every return it hits curves | A |
+| 4 | The Changeup | Built | Ball | Alternates slow and fast returns | A |
+| 5 | The Leech | Built | Economy | Steals a coin each time it scores; its paddle grows with each coin stolen | A |
+| 6 | **The Pendulum** | Built | Movement | Paddle never stops: it sweeps up and down and can only change speed, not stand still | A |
+| 7 | **The Bounty** | Built | Reward | Plays sharper than its band (+1 tier) but pays double coins | A |
 | 8 | The Twins | Built | Paddle | Two 60% paddles, one per half | B |
 | 9 | The Blinker | Designed | Movement | Teleports in short hops instead of sliding | B |
 | 10 | The Tide | Designed | Field | Gravity pulls the ball toward the top or bottom wall, flipping each serve | B |
