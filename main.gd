@@ -51,6 +51,7 @@ const WIN_SCORE := 3               # first to 3 (was 5; shortened after playtest
 const SERVE_DELAY := 1.0
 const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
 const SECOND_WIND_DELAY := 2.0     # pause before a Second Wind replay starts
+const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the field height
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
 
 const STICK_DEADZONE := 0.2
@@ -112,8 +113,11 @@ var clock := 0.0                   # gameplay time, pauses during freezes
 
 # Run state: kept between matches, cleared when a run ends.
 var floor_number := 1
-var step := 0                      # map step: 0..2 = matches, SHOP_STEP, BOSS_STEP (Opponents)
-var beaten := []                   # per step passed on this floor: opponent id beaten, or "shop"
+var step := 0                      # map stop on this floor: index into Opponents.STOPS
+var beaten := []                   # per stop passed on this floor: name of the opponent beaten, or "shop"
+var used := []                     # opponent keys fought this run (Opponents.key_of): never offered again
+var used_bosses := []              # boss ids drawn this run (one per floor)
+var floor_boss := ""               # this floor's boss, drawn when the floor starts
 var matches_won := 0               # across the whole run
 var coins := 0
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
@@ -309,10 +313,13 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -
 	# Jump the run to that floor (and to its boss step for a boss), so what
 	# follows the match carries on from there.
 	god_fight = fight
-	floor_number = fight.floor
+	if fight.floor != floor_number:
+		floor_number = fight.floor
+		beaten.clear()
+		_start_floor()
 	if Opponents.is_boss(fight.id):
 		step = Opponents.BOSS_STEP
-	elif step >= Opponents.SHOP_STEP:
+	elif _stop() != "match":
 		step = 0
 	_on_opponent_chosen(Opponents.make(fight.id, fight.extra, fight.floor, heat))
 
@@ -416,7 +423,9 @@ func _check_coin_unlock() -> Array:
 
 func _show_picker() -> void:
 	var picker := UpgradePicker.new()
-	var roll := func(): return Upgrades.roll_choices(3, owned, _excluded_upgrades())
+	# The fork's Elite pays a Rare-or-better pick.
+	var rare: bool = opponent.get("fork", false)
+	var roll := func(): return Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
 	picker.setup(roll.call(), owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
 			save.free_rerolls(), roll)
 	picker.picked.connect(_on_upgrade_picked)
@@ -429,6 +438,7 @@ func _on_upgrade_picked(id: String) -> void:
 		floor_number += 1          # boss beaten: on to the next floor
 		step = 0
 		beaten.clear()
+		_start_floor()
 	else:
 		step += 1
 	_prepare_step()
@@ -556,26 +566,56 @@ func _keep_crossing(v: Vector2, forward: float) -> Vector2:
 
 # --- Run map ---------------------------------------------------------------
 
+## What the current map stop is: "match", "fork", "shop" or "boss".
+func _stop() -> String:
+	return Opponents.STOPS[mini(step, Opponents.STOPS.size() - 1)]
+
+
 func _is_boss_step() -> bool:
-	return step >= Opponents.BOSS_STEP
+	return _stop() == "boss"
 
 
 func _is_shop_step() -> bool:
-	return step == Opponents.SHOP_STEP
+	return _stop() == "shop"
+
+
+## "MATCH 2", "FORK", "SHOP", "BOSS" — for the header.
+func _stop_title() -> String:
+	if _stop() != "match":
+		return _stop().to_upper()
+	return "MATCH %d" % (Opponents.STOPS.slice(0, step + 1).count("match"))
+
+
+## A new floor: draw its boss now, so the map can show it from the start.
+func _start_floor() -> void:
+	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
+	used_bosses.append(floor_boss)
 
 
 ## New step on the map: roll its opponent choices and shop stock once, so
 ## leaving and re-opening the map or shop doesn't reroll them.
 func _prepare_step() -> void:
-	if _is_boss_step():
-		map_choices = [Opponents.boss_for(floor_number, heat)]
-	elif _is_shop_step():
-		map_choices = [{shop = true}]      # the shop right before the boss
-	else:
-		map_choices = Opponents.roll_choices(floor_number, 2, heat)
-		# Now and then a shop shows up in place of an opponent.
-		if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
-			map_choices[-1] = {shop = true}
+	match _stop():
+		"boss":
+			map_choices = [Opponents.make_boss(floor_boss, floor_number, heat)]
+		"shop":
+			map_choices = [{shop = true}]      # the shop right before the boss
+		"fork":
+			# A second shop, or an Elite fight for a better reward ("Elite+"
+			# on floors 5-8, where everyone is already Elite).
+			var plus := Opponents.elite_floor(floor_number)
+			map_choices = [{shop = true, fork = true}]
+			var elite := Opponents.roll_choices(floor_number, 1, heat, used, true, plus)
+			if not elite.is_empty():
+				elite[0].fork = true
+				if plus:
+					elite[0].name += "+"
+				map_choices.append(elite[0])
+		_:
+			map_choices = Opponents.roll_choices(floor_number, 2, heat, used)
+			# Now and then a shop shows up in place of an opponent.
+			if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
+				map_choices[-1] = {shop = true}
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 	shop_free_rerolls = save.free_rerolls()   # per step, so leaving the shop doesn't refill them
 
@@ -585,7 +625,8 @@ func _show_map() -> void:
 	balls.clear()
 	var map := RunMap.new()
 	map_node = map
-	map.setup(floor_number, step, beaten, map_choices, coins)
+	map.setup(floor_number, step, beaten, map_choices, coins,
+			Opponents.make_boss(floor_boss, floor_number, heat))
 	map.chosen.connect(func(i): _on_map_pick(map_choices[i]))
 	add_child(map)
 	_update_labels()
@@ -631,12 +672,16 @@ func _build_paddles() -> void:
 	ai_paddle.y = ai_y
 	ai_mains = [ai_paddle]
 	if opponent.get("twins", false):
-		var lower := Paddle.new(1, ai_x)
-		ai_paddle.max_y = FIELD.y * 0.55          # top twin; the halves overlap a little
-		lower.min_y = FIELD.y * 0.45
-		ai_paddle.y = FIELD.y * 0.25
-		lower.y = FIELD.y * 0.75
-		ai_mains.append(lower)
+		# One paddle per zone of the goal (2, or 3 for Elite Twins); the zones
+		# overlap a little.
+		var n: int = opponent.get("twin_count", 2)
+		for i in n:
+			var p := ai_paddle if i == 0 else Paddle.new(1, ai_x)
+			p.min_y = FIELD.y * maxf(0.0, float(i) / n - TWINS_OVERLAP)
+			p.max_y = FIELD.y * minf(1.0, float(i + 1) / n + TWINS_OVERLAP)
+			p.y = FIELD.y * (i + 0.5) / n
+			if i > 0:
+				ai_mains.append(p)
 	paddles = [player_paddle] + ai_mains
 	for side in 2:
 		if side_stacks(side, "twin_paddle") > 0:
@@ -997,7 +1042,7 @@ func _build_walls(count: int) -> void:
 			continue
 		if balls.any(func(x): return rect.grow(40).has_point(x.pos)):
 			continue
-		walls.append({rect = rect, hp = WALL_HP, flash = FLASH_TIME * 2.0})
+		walls.append({rect = rect, hp = _wall_hp(), flash = FLASH_TIME * 2.0})
 		built = true
 	if built:
 		sfx.play("build")
@@ -1085,12 +1130,21 @@ func _launch_ball() -> void:
 	message_label.text = ""        # the hint is done once the ball is in play
 
 
-## The Gambler: a new random upgrade every point.
+## Hits an Architect wall takes to break (Elite: more).
+func _wall_hp() -> int:
+	return opponent.get("wall_hp", WALL_HP)
+
+
+## The Gambler: new random upgrades every point (1, or 2 for Elite), on top
+## of the ones it always has.
 func _gamble() -> void:
 	var had_twin := side_stacks(1, "twin_paddle") > 0
-	var pick: String = Opponents.GAMBLER_POOL.pick_random()
-	ai_owned = {pick: 1}
-	if had_twin or pick == "twin_paddle":
+	ai_owned = opponent.get("upgrades", {}).duplicate()
+	var pool: Array = Opponents.GAMBLER_POOL.duplicate()
+	pool.shuffle()
+	for pick in pool.slice(0, opponent.get("gamble_count", 1)):
+		ai_owned[pick] = ai_owned.get(pick, 0) + 1
+	if had_twin or side_stacks(1, "twin_paddle") > 0:
 		_build_paddles()
 	shields[1] = side_stacks(1, "shield_wall")
 	sfx.play("reroll")
@@ -1121,8 +1175,12 @@ func _score(side: int, b: Ball = null) -> void:
 		if side == 0:
 			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
 			last_win_bonus = scores[0] - scores[1]
+			if opponent.get("fork", false):
+				last_win_bonus += Opponents.FORK_ELITE_COINS
 			coins += last_win_bonus
-			beaten.append(opponent_id)
+			beaten.append(opponent.name)
+			if not opponent.get("boss", false):
+				used.append(opponent.key)
 			matches_won += 1
 			sfx.play("win")
 			_check_unlocks()
@@ -1260,6 +1318,9 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 	floor_number = 1
 	step = 0
 	beaten.clear()
+	used.clear()
+	used_bosses.clear()
+	_start_floor()
 	matches_won = 0
 	walls.clear()
 	scores = [0, 0]
@@ -1271,8 +1332,7 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
-	var where := "BOSS" if _is_boss_step() else "SHOP" if _is_shop_step() else "MATCH %d" % (step + 1)
-	match_label.text = "FLOOR %d  ·  %s" % [floor_number, where]
+	match_label.text = "FLOOR %d/%d  ·  %s" % [floor_number, Opponents.FINAL_FLOOR, _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s (%s)" % [opponent.name.to_upper(), opponent.tier.to_upper()]
 	if heat > 0:
@@ -1315,6 +1375,8 @@ func _update_labels() -> void:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
 			message_label.text = "%s\n+%d bonus coin%s for winning %d–%d" \
 					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
+			if opponent.get("fork", false):
+				message_label.text += " (+%d for the Elite)\nRare-or-better pick" % Opponents.FORK_ELITE_COINS
 			if unlock_note != "":
 				message_label.text += "\n" + unlock_note
 		State.SECOND_WIND:
@@ -1359,7 +1421,7 @@ func _speed_pitch(b: Ball) -> float:
 
 
 func _paddle_color(side: int) -> Color:
-	return COLOR_PLAYER if side == 0 else COLOR_AI
+	return COLOR_PLAYER if side == 0 else opponent.get("color", COLOR_AI)
 
 
 func _on_paddle_hit(b: Ball, p: Paddle, out_dir: int) -> void:
@@ -1473,7 +1535,7 @@ func _draw() -> void:
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
 		for w in walls:
-			var strength: float = float(w.hp) / WALL_HP
+			var strength: float = float(w.hp) / _wall_hp()
 			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), w.flash / FLASH_TIME)
 			for i in w.hp:
 				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)

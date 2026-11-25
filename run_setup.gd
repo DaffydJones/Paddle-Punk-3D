@@ -184,8 +184,8 @@ func _refresh() -> void:
 
 	_heat_label.text = str(_heat)
 	var low: String = Opponents.TIERS[Opponents.tier_for(_heat, 1)].name
-	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, 2)].name
-	var tiers := "AI: %s" % low if low == high else "AI: %s on floor 1, %s on floors 2–3" % [low, high]
+	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, Opponents.ELITE_FROM_FLOOR)].name
+	var tiers := "AI: %s" % low if low == high else "AI: %s on floors 1–4, %s on floors 5–8" % [low, high]
 	if _heat >= _max_pickable() and _heat < Opponents.MAX_HEAT:
 		tiers += "\nHeat %d unlocks when you win a run at heat %d" % [_heat + 1, _heat]
 	elif _any_heat and _heat > _heat_unlocked:

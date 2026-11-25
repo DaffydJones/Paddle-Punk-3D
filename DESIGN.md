@@ -49,12 +49,12 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** designed; build next (8-floor run first). New upgrade list in draft |
+| **Pre-polish design** | **Now:** part 1 built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, Elite versions of the 5 built opponents, boss pools, 8-floor ramp, Pro tier. Next: mid-run save. New upgrade list in draft |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
 
-**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
+**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
 
 ### Code map
 
@@ -87,16 +87,17 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 ## Run structure
 
-**A run is 8 floors; each floor is 6 map stops ending in a boss. Beating the floor 8 boss wins the run** (about 32–40 matches, 50–70 minutes). Built today: the old 3-floor run (3 matches, shop, boss); the 8-floor run is approved and next to build.
+**A run is 8 floors; each floor is 6 map stops ending in a boss. Beating the floor 8 boss wins the run** (about 32–40 matches, 50–70 minutes). Built Nov 25, except the mid-run save.
 
 | Stop | 1 | 2 | 3 | 4 | 5 | 6 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Content | Match (2 cards) | Match (2 cards) | **Fork: Shop or Elite** | Match (2 cards) | Shop | Boss |
 
 - **Stops per floor:** 6 for now; the final number is decided after playtest round 1 (alternative: 7 stops with a fourth match).
-- **Fork:** the Elite is a harder fight that pays a Rare-or-better pick plus bonus coins; the Shop is a second shop on that floor. On floors 5–8, where everyone is already Elite, the fork's Elite gets one more upgrade ("Elite+").
+- **Fork:** the Elite is a harder fight that pays a Rare-or-better pick plus 3 bonus coins; the Shop is a second shop on that floor. On floors 1–4 the fork's Elite has its Elite twist and 1 upgrade (2 at heat 4+). On floors 5–8, where everyone is already Elite, it gets one more upgrade ("Elite+"). If fewer than 3 Rare or Legendary upgrades are left, the pick is topped up from the normal pool.
 - **Random shop card:** any match stop has a 2% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
-- **Opponents:** floors 1–4 draw base opponents by band, floors 5–8 their Elite versions (see "Opponent bank"). No opponent repeats in a run; an Elite version counts as a different opponent from its base version.
+- **Opponents:** floors 1–4 draw base opponents by band, floors 5–8 their Elite versions (see "Opponent bank"). No opponent repeats in a run; an Elite version counts as a different opponent from its base version. Cards shown but not picked can come back later.
+- **While the bank is small (5 of 20 opponents, 3 of 12 bosses built):** when a floor's bands run out, cards come from other bands; when every opponent (or boss) has been used, the one met longest ago comes back. These fallbacks stop mattering as the bank fills up.
 - **Bosses:** each floor draws one boss from its 2-floor batch's pool; no boss repeats in a run (see "Boss pools").
 - **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
 - **Lost match:** run over, or Second Wind replays it once.
@@ -162,11 +163,11 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 **Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
 
-- **20 base opponents, each with an Elite version** (40 encounters). Built: The Wall, The Sniper, The Twins, The Gambler, The Mirror (their Elite versions are not built).
+- **20 base opponents, each with an Elite version** (40 encounters). Built: The Wall, The Sniper, The Twins, The Gambler, The Mirror, and their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
 - **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
 - **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
 - **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
-- **Bosses:** 12 bosses in 4 batches of 2 floors (3 per batch); each floor draws one from its batch. Phase 2 starts when you're one point from winning. Built: The Gatekeeper, The Juggler, The Architect.
+- **Bosses:** 12 bosses in 4 batches of 2 floors (3 per batch); each floor draws one from its batch, and the map shows it from the start of the floor. Phase 2 starts when you're one point from winning. Built: The Gatekeeper, The Juggler, The Architect, and their Elite versions.
 - **Elite bosses:** at heat 4, bosses on floors 5–8 are Elite; at heat 5, every boss is.
 - **Replaced rule:** the old "extra twist from floor 3" rule (corners, 40% taller or 20% faster) is replaced by Elite versions.
 
@@ -203,7 +204,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   | Grandmaster | ×1.35 | ×0.25 | — | The Bounty only |
   | Legend | ×1.45 | ×0.15 | — | Elite Bounty only |
 
-  Heat 0 plays the whole run at Rookie, heat 1 at Intermediate. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one (built today on the 3-floor run: floor 1 lower, floors 2–3 higher). Floor scaling applies on top. The "Elite" tier was renamed "Pro" (Nov 25) so it isn't confused with Elite opponents.
+  Heat 0 plays the whole run at Rookie, heat 1 at Intermediate. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one. Floor scaling applies on top. The "Elite" tier was renamed "Pro" (Nov 25) so it isn't confused with Elite opponents.
 
   **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
 

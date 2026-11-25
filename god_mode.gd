@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## God Mode (testing): set any upgrade's stacks and your Active directly.
 ## Also picks an opponent (any regular one or boss, at any floor and heat,
-## with any extra twist) to fight straight away. The heat is kept for the
+## base or Elite) to fight straight away. The heat is kept for the
 ## run (and new runs) like the loadout.
 ## Opened with F1 on the run map. Edits `owned` in place and emits `closed`
 ## with the chosen Active when Done / Esc is pressed; `fight` is empty, or
@@ -20,7 +20,7 @@ var _active_id: String
 var _count_labels := {}            # id -> Label
 var _done: Button
 var _opp_ids: Array = Opponents.ALL.keys()
-var _twists: Array = [""] + Opponents.EXTRA_TWISTS.keys()
+var _twists: Array = ["", "elite"]   # base or Elite version
 var _fight := {id = "wall", extra = "", floor = 1}
 var _heat := 0
 var _heat_label: Label
@@ -129,7 +129,7 @@ func _make_row(id: String) -> HBoxContainer:
 	return row
 
 
-## Opponent  < name >    Floor  - n +    Extra twist  < none >
+## Opponent  < name >    Floor  - n +    Heat  - n +    Version  < base >
 func _make_opponent_row() -> HBoxContainer:
 	var color := UI.COLOR_BOSS
 	var row := HBoxContainer.new()
@@ -147,7 +147,7 @@ func _make_opponent_row() -> HBoxContainer:
 	row.add_child(_spacer())
 	_twist_button_row = HBoxContainer.new()
 	_twist_button_row.add_theme_constant_override("separation", 8)
-	_twist_button_row.add_child(_row_label("Extra twist", color))
+	_twist_button_row.add_child(_row_label("Version", color))
 	_twist_label = _add_stepper(_twist_button_row, color, 110, _cycle_twist)
 	row.add_child(_twist_button_row)
 	return row
@@ -205,10 +205,7 @@ func _cycle_twist(amount: int) -> void:
 
 
 func _on_fight() -> void:
-	var f := _fight.duplicate()
-	if Opponents.is_boss(f.id):
-		f.extra = ""               # bosses don't take extra twists
-	closed.emit(_active_id, f, _heat)
+	closed.emit(_active_id, _fight.duplicate(), _heat)
 	queue_free()
 
 
@@ -263,12 +260,13 @@ func _refresh() -> void:
 		label.modulate.a = 1.0 if label.text not in ["0", "off"] and not label.text.begins_with("0/") else 0.45
 
 	var boss := Opponents.is_boss(_fight.id)
-	var o := Opponents.make(_fight.id, "" if boss else _fight.extra, _fight.floor, _heat)
+	if not _twists.has(_fight.extra):
+		_fight.extra = ""          # an old extra twist from before Elite versions
+	var o := Opponents.make(_fight.id, _fight.extra, _fight.floor, _heat)
 	_opp_label.text = o.name
 	_floor_label.text = str(_fight.floor)
 	_heat_label.text = str(_heat)
-	_twist_label.text = "none" if _fight.extra == "" else _fight.extra
-	_twist_button_row.modulate.a = 0.35 if boss else 1.0
+	_twist_label.text = "base" if _fight.extra == "" else "Elite"
 	_opp_info.text = "%s%s  ·  %s AI  ·  speed %d  ·  aim error %d  ·  height %d%%" % [
 			"BOSS  ·  " if boss else "", o.twist, o.tier, roundi(o.speed), roundi(o.aim_error),
 			roundi(o.height * 100.0)]

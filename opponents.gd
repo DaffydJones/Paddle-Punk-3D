@@ -1,104 +1,133 @@
 extends RefCounted
-## Opponent definitions (see DESIGN.md "Opponents and bosses"). Each opponent
-## is the AI paddle with different numbers plus a twist, shown to the player
-## on the map before the match. Floor 3 regular opponents get a second,
-## random twist on top (DESIGN.md: "later floors ... can stack two twists").
+## Opponent definitions (see DESIGN.md "Opponents and bosses", "Opponent
+## bank" and "Boss pools"). Each opponent is the AI paddle with different
+## numbers plus a twist, shown to the player on the map before the match.
+##
+## A run is 8 floors. Floors 1-4 draw base opponents by band (floor 1: A,
+## 2: A+B, 3: B+C, 4: C); floors 5-8 repeat that with Elite versions. Each
+## floor's boss comes from its 2-floor batch's pool. Nothing repeats in a run
+## (an Elite counts apart from its base version) while the bank has enough
+## built opponents; until it does, picks widen to other bands, then repeat.
 ##
 ## Fields (optional ones default to off):
+##   band         A / B / C: which floors it's drawn on (regular opponents)
+##   batch        1-4: which pair of floors draws it (bosses)
 ##   speed        paddle speed, px/s (player is 520)
 ##   height       paddle height multiplier (1.0 = 100 px)
 ##   aim_error    AI aims up to this many px off the ball (bigger = sloppier)
 ##   misread      chance per incoming ball to badly misjudge where it's going
 ##   aim_corners  returns are aimed at the far corner of your goal (The Sniper)
-##   twins        two small paddles at the goal line, one per half (The Twins)
-##   gambler      a random upgrade, swapped every point (The Gambler)
+##   twins        small paddles at the goal line, one per zone (The Twins);
+##                twin_count of them (default 2)
+##   gambler      random upgrades, swapped every point (The Gambler);
+##                gamble_count at once (default 1)
 ##   mirror       copies your upgrades when the match starts (The Mirror)
 ##   upgrades     upgrades it always has, id -> stacks (The Sniper: Heavy Hit x3)
+##   tier_bonus   plays this many difficulty tiers above the run (The Bounty)
 ##   grow_on_score  boss: paddle grows by this fraction per point you score
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
-##   walls_*      boss: mid-field walls built by The Architect
+##   walls_*, wall_hp  boss: mid-field walls built by The Architect
 ##   phase2_*     boss: what changes once you're one point from winning
+##   elite        the Elite version: its twist text (added to the base one;
+##                a boss's replaces it), fields that override the
+##                base ones, `upgrades` added on top, and `picks`, the upgrades
+##                it gains on later floors (1 on floors 5-6, 2 on 7-8, +1 at
+##                heat 4+; padded from GAMBLER_POOL when the list runs out)
 
 const ALL := {
 	"wall": {
-		name = "The Wall", floors = [1, 2], twist = "Tall paddle, slow movement",
+		name = "The Wall", band = "A", twist = "Tall paddle, slow movement",
 		speed = 250.0, height = 1.6, aim_error = 30.0, misread = 0.0,
+		elite = {twist = "Shield Wall blocks your first goal", upgrades = {shield_wall = 1},
+				picks = ["heavy_hit"]},
 	},
 	"sniper": {
-		name = "The Sniper", floors = [1, 2], twist = "Aims returns at the corners, hits hard",
+		name = "The Sniper", band = "A", twist = "Aims returns at the corners, hits hard",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, aim_corners = true,
 		upgrades = {heavy_hit = 3},
+		elite = {twist = "its corner shots curve", upgrades = {curveball = 2}, picks = ["heavy_hit"]},
 	},
 	"twins": {
-		name = "The Twins", floors = [2, 3], twist = "Two small paddles",
+		name = "The Twins", band = "B", twist = "Two small paddles",
 		speed = 330.0, height = 0.6, aim_error = 30.0, misread = 0.0, twins = true,
+		elite = {twist = "three paddles", twin_count = 3, picks = ["long_paddle"]},
 	},
 	"gambler": {
-		name = "The Gambler", floors = [2, 3], twist = "Random upgrade swapped in each point",
+		name = "The Gambler", band = "C", twist = "Random upgrade swapped in each point",
 		speed = 360.0, height = 1.0, aim_error = 35.0, misread = 0.0, gambler = true,
+		elite = {twist = "two random upgrades at once", gamble_count = 2,
+				picks = ["quick_feet", "heavy_hit"]},
 	},
 	"mirror": {
-		name = "The Mirror", floors = [1, 3], twist = "Copies your current upgrades",
+		name = "The Mirror", band = "C", twist = "Copies your current upgrades",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0, mirror = true,
+		# DESIGN.md: Elite Mirror also copies your Active. That needs AI Actives
+		# (not built yet), so for now it only gets its upgrades.
+		elite = {twist = "brings upgrades of its own", picks = ["shield_wall", "heavy_hit"]},
 	},
 	# --- Bosses ---
 	"gatekeeper": {
-		name = "The Gatekeeper", boss = true, twist = "Grows each time you score",
+		name = "The Gatekeeper", boss = true, batch = 1, twist = "Grows each time you score",
 		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.5,
+		elite = {twist = "Grows faster each time you score; has Shield Wall", grow_on_score = 0.7, upgrades = {shield_wall = 1}},
 	},
 	"juggler": {
-		name = "The Juggler", boss = true, twist = "Plays with 2 balls from the first serve",
+		name = "The Juggler", boss = true, batch = 2, twist = "Plays with 2 balls from the first serve",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		serve_balls = 2, phase2_serve_balls = 3, phase2_text = "Three balls!",
+		elite = {twist = "Plays with 3 balls from the first serve", serve_balls = 3, phase2_serve_balls = 4, phase2_text = "Four balls!"},
 	},
 	"architect": {
-		name = "The Architect", boss = true, twist = "Builds walls in mid-field; they break after 3 hits",
+		name = "The Architect", boss = true, batch = 2, twist = "Builds walls in mid-field; they break after 3 hits",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		walls_start = 1, walls_max = 2, phase2_walls_max = 3, phase2_text = "More walls!",
+		elite = {twist = "Builds up to 3 walls in mid-field; they break after 5 hits", wall_hp = 5, walls_max = 3, phase2_walls_max = 4},
 	},
 }
 
-const FLOOR_BOSS := {1: "gatekeeper", 2: "juggler", 3: "architect"}
-const FINAL_FLOOR := 3
-const MATCHES_PER_FLOOR := 3       # regular matches before the boss
-# Map steps on each floor: the matches, then a shop, then the boss.
-const SHOP_STEP := MATCHES_PER_FLOOR
-const BOSS_STEP := MATCHES_PER_FLOOR + 1
-const SHOP_PICK_CHANCE := 0.05     # chance a regular step offers a shop in place of an opponent
+const FINAL_FLOOR := 8
+## Map stops on every floor (DESIGN.md "Run structure"). The fork offers a
+## shop or an Elite fight.
+const STOPS := ["match", "match", "fork", "match", "shop", "boss"]
+const BOSS_STEP := 5
+const SHOP_PICK_CHANCE := 0.02     # chance a match stop offers a shop in place of an opponent
+const FORK_ELITE_COINS := 3        # bonus coins for beating the fork's Elite (on top of the Rare-or-better pick)
 
-# Second twist for regular opponents from this floor on.
-const EXTRA_TWIST_FLOOR := 3
-const EXTRA_TWISTS := {
-	"corners": {text = "aims at your corners", aim_corners = true},
-	"tall": {text = "taller paddle", height_mult = 1.4},
-	"quick": {text = "faster paddle", speed_mult = 1.2},
-}
+## Bands drawn on each floor; floors 5-8 repeat 1-4 with Elite versions.
+const FLOOR_BANDS := {1: ["A"], 2: ["A", "B"], 3: ["B", "C"], 4: ["C"]}
+const ELITE_FROM_FLOOR := 5
+const COLOR_ELITE := Color(1.0, 0.45, 0.15)     # Elite opponents: orange-red (base: magenta)
 
-# Later floors draw tougher opponents (DESIGN.md): per floor past the first,
-# AI paddles get faster and aim more accurately.
-const FLOOR_SPEED_BONUS := 0.12    # +12% paddle speed per floor
-const FLOOR_AIM_BONUS := 0.15      # -15% aim error per floor
+# Later floors draw tougher opponents (DESIGN.md "Difficulty ramp for 8
+# floors"): per floor past the first, AI paddles get faster and aim better.
+const FLOOR_SPEED_BONUS := 0.04    # +4% paddle speed per floor
+const FLOOR_AIM_BONUS := 0.06      # -6% aim error per floor
 
-# AI difficulty tiers (DESIGN.md "Heat levels"). Every opponent's own
-# numbers are for Advanced; a tier scales its paddle speed and aim error and
-# can add a chance to misread the ball. A run's heat picks the tiers: heat 0
-# is Rookie and heat 1 Intermediate all run; from heat 2, floor 1 plays the
-# tier below the heat and floors 2-3 the tier equal to it.
+# AI difficulty tiers (DESIGN.md "Heat 0-5"). Every opponent's own numbers
+# are for Advanced; a tier scales its paddle speed and aim error and can add
+# a chance to misread the ball. A run's heat picks the tiers: heat 0 is
+# Rookie and heat 1 Intermediate all run; from heat 2, floors 1-4 play the
+# tier below the heat and floors 5-8 the tier equal to it. Grandmaster and
+# Legend are only reached through tier_bonus (The Bounty, not built yet).
 const TIERS := [
 	{name = "Rookie", speed_mult = 0.85, aim_mult = 1.5, misread = 0.25},
 	{name = "Intermediate", speed_mult = 0.92, aim_mult = 1.25, misread = 0.12},
 	{name = "Advanced", speed_mult = 1.0, aim_mult = 1.0, misread = 0.0},
 	{name = "Expert", speed_mult = 1.08, aim_mult = 0.8, misread = 0.0},
-	{name = "Elite", speed_mult = 1.16, aim_mult = 0.6, misread = 0.0},
+	{name = "Pro", speed_mult = 1.16, aim_mult = 0.6, misread = 0.0},
 	{name = "Master", speed_mult = 1.25, aim_mult = 0.4, misread = 0.0},
+	{name = "Grandmaster", speed_mult = 1.35, aim_mult = 0.25, misread = 0.0},
+	{name = "Legend", speed_mult = 1.45, aim_mult = 0.15, misread = 0.0},
 ]
 const MAX_HEAT := 5
+const HEAT_TIER_MAX := 5           # heat alone never goes past Master
 
 const MISREAD_MIN := 90.0          # a misread aims this far off the ball, or more
 const MISREAD_MAX := 150.0
 
 # The Gambler draws from upgrades that work for the AI and keep the ball
 # visible (no Ghost Ball), and that change play (no coins, no rule-benders).
+# Elite picks are padded from here too.
 const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
 		"ricochet", "magnet", "shield_wall", "twin_paddle"]
 # The Mirror copies everything you own except these (they do nothing for it,
@@ -110,51 +139,141 @@ const MIRROR_SKIP := ["lucky_coin", "second_wind", "ghost_ball"]
 static func tier_for(heat: int, floor_number: int) -> int:
 	if heat <= 1:
 		return maxi(heat, 0)
-	return heat - 1 if floor_number <= 1 else mini(heat, TIERS.size() - 1)
+	return heat - 1 if floor_number < ELITE_FROM_FLOOR else mini(heat, HEAT_TIER_MAX)
+
+
+## Floors 5-8 play Elite versions.
+static func elite_floor(floor_number: int) -> bool:
+	return floor_number >= ELITE_FROM_FLOOR
+
+
+## Bands drawn on a floor.
+static func bands_for(floor_number: int) -> Array:
+	return FLOOR_BANDS[(floor_number - 1) % 4 + 1]
+
+
+## Which run-wide "used" entry an opponent takes: Elite versions count apart
+## from their base version.
+static func key_of(id: String, elite: bool) -> String:
+	return "elite:" + id if elite else id
+
+
+## Upgrades an Elite gains: 1 on floors up to 6 (the fork's Elite on floors
+## 1-4 too), 2 on floors 7-8, +1 at heat 4+, +1 for the fork's "Elite+" on
+## floors 5-8.
+static func elite_pick_count(floor_number: int, heat: int, plus: bool) -> int:
+	var n := 1 if floor_number <= 6 else 2
+	if heat >= 4:
+		n += 1
+	if plus:
+		n += 1
+	return n
 
 
 ## One opponent for a match: a copy of its definition, scaled for the floor
-## it's met on and the run's heat (difficulty tier), plus an optional extra
-## twist, with its `id` and `tier` (name) filled in.
+## it's met on and the run's heat (difficulty tier), with its `id`, `key`
+## and `tier` (name) filled in. `extra` is "" (base), "elite", or
+## "elite_plus" (the fork's Elite on floors 5-8: one more upgrade).
 static func make(id: String, extra := "", floor_number := 1, heat := 0) -> Dictionary:
 	var o: Dictionary = ALL[id].duplicate(true)
 	o.id = id
-	var tier: Dictionary = TIERS[tier_for(heat, floor_number)]
+	var elite := extra != "" and o.has("elite")
+	if elite:
+		_apply_elite(o, floor_number, heat, extra == "elite_plus")
+	o.erase("elite")
+	o.key = key_of(id, elite)
+	o.extra = extra if elite else ""
+	var tier_index := mini(tier_for(heat, floor_number) + int(o.get("tier_bonus", 0)), TIERS.size() - 1)
+	var tier: Dictionary = TIERS[tier_index]
 	o.tier = tier.name
 	var floors_up := maxi(0, floor_number - 1)
 	o.speed = o.speed * (1.0 + FLOOR_SPEED_BONUS * floors_up) * tier.speed_mult
 	o.aim_error = o.aim_error * maxf(0.2, 1.0 - FLOOR_AIM_BONUS * floors_up) * tier.aim_mult
 	o.misread = maxf(o.get("misread", 0.0), tier.misread)
-	if extra != "":
-		var t: Dictionary = EXTRA_TWISTS[extra]
-		if t.get("aim_corners", false):
-			o.aim_corners = true
-		o.height = o.height * t.get("height_mult", 1.0)
-		o.speed = o.speed * t.get("speed_mult", 1.0)
-		o.twist = "%s + %s" % [o.twist, t.text]
-		o.extra = extra
 	return o
 
 
-## Up to `count` different regular opponents for `floor`, ready to play
-## (floor 3 ones with their extra twist already rolled).
-static func roll_choices(floor_number: int, count: int, heat := 0) -> Array:
-	var pool := ALL.keys().filter(func(id):
-		return not ALL[id].get("boss", false) and floor_number in ALL[id].get("floors", []))
-	pool.shuffle()
+## Turns a copied definition into its Elite version (in place).
+static func _apply_elite(o: Dictionary, floor_number: int, heat: int, plus: bool) -> void:
+	var e: Dictionary = o.elite
+	o.name = o.name.replace("The ", "Elite ")
+	o.color = COLOR_ELITE
+	# Bosses get a whole new twist line; others add theirs to the base one.
+	o.twist = e.twist if o.get("boss", false) else "%s + %s" % [o.twist, e.twist]
+	var ups: Dictionary = o.get("upgrades", {}).duplicate()
+	for id in e.get("upgrades", {}):
+		ups[id] = ups.get(id, 0) + e.upgrades[id]
+	if not o.get("boss", false):
+		# Its listed picks first, padded with random AI-safe upgrades.
+		var picks: Array = e.get("picks", []).duplicate()
+		var n := elite_pick_count(floor_number, heat, plus)
+		while picks.size() < n:
+			picks.append(GAMBLER_POOL.pick_random())
+		for id in picks.slice(0, n):
+			ups[id] = ups.get(id, 0) + 1
+	if not ups.is_empty():
+		o.upgrades = ups
+	for k in e:
+		if k not in ["twist", "upgrades", "picks"]:
+			o[k] = e[k]
+	o.elite_text = e.twist
+
+
+## Up to `count` different regular opponents for `floor_number`, ready to
+## play, never one whose key is in `used` (Elite on floors 5-8, or when
+## `elite` is set: the fork). Draws from the floor's bands; if those run
+## short, from any band; only if nothing is left at all, from opponents
+## already fought, longest ago first (the bank isn't fully built yet).
+static func roll_choices(floor_number: int, count: int, heat: int, used: Array,
+		elite := false, plus := false) -> Array:
+	elite = elite or elite_floor(floor_number)
+	var extra := ("elite_plus" if plus else "elite") if elite else ""
+	var regular := ALL.keys().filter(func(id): return not ALL[id].get("boss", false))
+	var fresh := regular.filter(func(id): return not used.has(key_of(id, elite)))
+	var bands := bands_for(floor_number)
+	var in_band := fresh.filter(func(id): return ALL[id].band in bands)
+	var off_band := fresh.filter(func(id): return not (ALL[id].band in bands))
+	in_band.shuffle()
+	off_band.shuffle()
+	var pool := in_band + off_band
+	if pool.is_empty():
+		pool = _oldest_first(regular.map(func(id): return key_of(id, elite)), used) \
+				.map(func(key): return key.trim_prefix("elite:"))
 	var picks := []
 	for id in pool.slice(0, mini(count, pool.size())):
-		var extra := ""
-		if floor_number >= EXTRA_TWIST_FLOOR:
-			var options := EXTRA_TWISTS.keys().filter(func(t):
-				return not (t == "corners" and ALL[id].get("aim_corners", false)))
-			extra = options.pick_random()
 		picks.append(make(id, extra, floor_number, heat))
 	return picks
 
 
-static func boss_for(floor_number: int, heat := 0) -> Dictionary:
-	return make(FLOOR_BOSS[floor_number], "", floor_number, heat)
+## The boss for a floor: drawn from its batch's pool, never one already in
+## `used_bosses`; if the pool is empty, any unused boss, then the one met
+## longest ago (only 3 bosses are built so far).
+static func pick_boss(floor_number: int, used_bosses: Array) -> String:
+	var batch := ceili(floor_number / 2.0)
+	var bosses := ALL.keys().filter(func(id): return ALL[id].get("boss", false))
+	var fresh := bosses.filter(func(id): return not used_bosses.has(id))
+	for pool in [fresh.filter(func(id): return ALL[id].batch == batch), fresh]:
+		if not pool.is_empty():
+			return pool.pick_random()
+	return _oldest_first(bosses, used_bosses)[0]
+
+
+## `keys` shuffled, then ordered by when each last appears in `used`
+## (never used first, then longest ago).
+static func _oldest_first(keys: Array, used: Array) -> Array:
+	var out := keys.duplicate()
+	out.shuffle()
+	out.sort_custom(func(a, b): return used.rfind(a) < used.rfind(b))
+	return out
+
+
+## Elite bosses: floors 5-8 from heat 4, every floor at heat 5.
+static func boss_is_elite(floor_number: int, heat: int) -> bool:
+	return heat >= 5 or (heat >= 4 and elite_floor(floor_number))
+
+
+static func make_boss(id: String, floor_number: int, heat: int) -> Dictionary:
+	return make(id, "elite" if boss_is_elite(floor_number, heat) else "", floor_number, heat)
 
 
 static func is_boss(id: String) -> bool:

@@ -94,8 +94,19 @@ const UNLOCKED_BY := {
 
 ## Pick up to `count` different upgrades, weighted by rarity. Skips upgrades
 ## at their stack cap and anything in `excluded` (e.g. the Active you hold).
-static func roll_choices(count: int, owned: Dictionary, excluded: Array) -> Array:
+## `rare_or_better` (the fork's Elite reward) offers Rare and Legendary
+## upgrades first, filling any slots left over from the whole pool.
+static func roll_choices(count: int, owned: Dictionary, excluded: Array, rare_or_better := false) -> Array:
 	var pool := POOL.filter(func(id): return not is_maxed(id, owned.get(id, 0)) and not excluded.has(id))
+	if rare_or_better:
+		var rare := pool.filter(func(id): return ALL[id].rarity in ["Rare", "Legendary"])
+		var picks := _weighted(count, rare)
+		return picks + _weighted(count - picks.size(), pool.filter(func(id): return not picks.has(id)))
+	return _weighted(count, pool)
+
+
+static func _weighted(count: int, pool: Array) -> Array:
+	pool = pool.duplicate()
 	var picks := []
 	while picks.size() < count and not pool.is_empty():
 		var total := 0
