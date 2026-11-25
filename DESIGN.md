@@ -1,166 +1,345 @@
 # Paddle Punk — Game Design Doc
 
-Nov 19, 2026 · @Dave · updated Nov 23, 2026 with milestone 6 details
+Nov 19, 2026 · @Dave · updated Nov 25, 2026: milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp). Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
 
 ## Pitch and pillars
 
-**Paddle Punk is classic paddle-and-ball where every point won earns an upgrade, and one lost match ends the run.** Short runs (15–25 minutes), simple controls, and build-crafting depth come from stacking upgrades that change how the ball and paddle behave.
+**Paddle Punk is classic paddle-and-ball where every match won earns an upgrade, and one lost match ends the run.** Runs of 8 floors, about 50–70 minutes, with mid-run saves, simple controls, and build-crafting depth come from stacking upgrades that change how the ball and paddle behave.
 
 - **Readable chaos.** Upgrades can stack into wild effects, but the player always sees where the ball is going.
 - **Every point is a choice.** Points and matches feed decisions: which upgrade, which path, which risk.
 - **One more run.** Runs are short, deaths feel fair, and each run shows the player something new.
+- **Learn by playing.** The finished game explains little; players discover how things work through play (see "Information shown: design build vs. finished game").
+
+## Information shown: design build vs. finished game
+
+**The current build shows as much information as possible on purpose: exact numbers, twists, phases, unlock conditions and tuning values.** That makes playtesting and balancing fast. **The finished product will remove a lot of it.** Players should discover and learn through gameplay: what an opponent does, how upgrades combine, when a boss changes phase, what unlocks what.
+
+Working rules for the finished game (to refine during milestone 8 polish):
+
+- **Readability still wins.** Hiding information never means hiding the ball or making a loss feel unfair. The player always sees the ball, their paddle, the score and their cooldown.
+- **Show names and a hint, not stats.** Opponents show a name and a short flavour line instead of exact speeds and twists. Upgrades describe what they do in plain words, without percentages.
+- **Let surprises happen in play.** Boss phase 2, synergies, The Gambler's swaps and The Mirror's copies are things the player notices, not things a tooltip announces in advance.
+- **Unlocks stay mysterious.** Locked paddles and upgrades show as "???" or a vague hint until earned.
+- **Remember what was learned.** A compendium (or run history) can fill in details once the player has seen them, so discovered knowledge isn't lost.
+- **Debug stays available.** God Mode and the detailed readouts stay in the build behind a developer flag, off in release builds.
+
+| Information | Design build (now) | Finished game (plan) |
+| --- | --- | --- |
+| Opponent twist on the map | Full twist text, extra twist listed | Name + flavour hint |
+| Opponent numbers (speed, aim, tier) | In code and doc | Hidden |
+| Boss phase 2 | Banner names the change | Happens in play; banner optional |
+| Upgrade text | Exact values (20%, 0.2 s, cooldowns) | Plain-language effect |
+| Stack counts / caps | Shown (e.g. 2/5) | To decide |
+| Synergies | Listed in doc | Discovered |
+| Unlock conditions | Shown while locked | Hint or "???" |
+| Heat tiers | Tier table | Heat number only |
+| God Mode | F1 on map | Developer flag only |
+
+## Build status
+
+Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()` and moved by hand so bounce rules are easy to read and tweak).
+
+| Milestone | Status |
+| --- | --- |
+| 1. Setup | Done |
+| 2. Plain Pong (neon look, gamepad) | Done |
+| 3. Game feel pass | Done |
+| 4. Upgrade system + 4 Commons | Done |
+| 5. Floor 1 run loop, map, The Gatekeeper | Done |
+| 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
+| 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
+| **Pre-polish design** | **Now:** enemy diversity, run length, floor length |
+| 8. Polish and Steam | Not started |
+
+Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
+
+**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
+
+### Code map
+
+| File | Role |
+| --- | --- |
+| `main.gd` | Game loop, ball physics, scoring, run flow, juice, applying upgrade effects |
+| `upgrades.gd` | Upgrade data, effect constants, rarity weights, shop prices, boss-locked upgrades |
+| `opponents.gd` | Opponents, bosses, heat tiers, floor scaling, extra twists |
+| `paddles.gd` | Starting paddles and their unlocks |
+| `save_data.gd` | JSON save file (`user://save.json`): heat, unlocks, run history (last 30) |
+| `run_setup.gd` | Pre-run screen: heat, starting paddle, unlocks, run history |
+| `run_map.gd` | Floor map (pick an opponent or a shop) |
+| `upgrade_picker.gd` | Pick 1 of 3 after a won match, with free rerolls |
+| `shop.gd` | Shop screen (buy, reroll, leave) |
+| `god_mode.gd` | Testing tool |
+| `ball.gd`, `paddle.gd` | Ball and paddle objects |
+| `sfx.gd` | Procedural synth: every sound generated at startup |
+| `ui_style.gd` | Shared neon card/button styling |
 
 ## Core gameplay
 
-**A match is first to 3 points against one AI paddle; the player is on the left.** The ball speeds up a little on each paddle hit and resets to base speed after a point.
+**A match is first to 3 points against one AI paddle; the player is on the left.** Field is 1152×648; paddles are 16×100.
 
-- **Controls:** W/S or arrow keys to move; gamepad stick supported. One action button triggers your Active upgrade. You hold one Active at a time; picking a new one replaces it.
-- **Paddle angle:** where the ball hits the paddle sets its bounce angle, so aiming is a skill.
-- **One loss ends the run:** losing any match ends the run, unless Second Wind is still unused. Matches go to 3 points to keep runs short (changed from 5 after playtesting on 2026-11-19). Revisit after playtesting if it's too hard.
-- **Points as currency:** each point scored drops 1 coin, spent in the shop. Winning a match also pays a bonus of 1 coin per point of winning margin (3–0 pays +3, 3–2 pays +1).
+- **Controls:** W/S or arrow keys; gamepad stick. Active upgrade on Space, Shift, or gamepad A/RB. One Active slot; a new Active replaces the old one.
+- **Ball speed:** starts at 420 px/s, ×1.06 per paddle hit, capped at 950 (Heavy Hit can pass the cap). Resets after each point.
+- **Aiming:** where the ball hits the paddle (up to ~40°) plus paddle movement at the hit (up to ~34°), capped at ~57°.
+- **Side hits:** catching the ball on the paddle's edge within 0.04 s of it passing the face gives a steep save (~65°); later edge contact only deflects.
+- **One loss ends the run**, unless Second Wind is unused. Matches are first to 3 (was 5; changed Nov 19 after playtesting).
+- **Coins:** 1 per point you score (+1 per Lucky Coin), plus a win bonus of 1 per point of margin (3–0 = +3, 3–2 = +1).
 
-## Run structure
+## Run structure (current — under review)
 
-**A run is 3 floors; each floor is 3 matches, a shop and a boss, and beating the floor 3 boss wins the run.** Before each match the player picks the next opponent from 2 choices on a small map (Match 1 › Match 2 › Match 3 › Shop › Boss). Each match step has a 5% chance that one of the two cards is a shop instead: picking it skips that match (and its upgrade pick) to go shopping.
+**A run is 3 floors; each floor is 3 matches, a shop and a boss. Beating the floor 3 boss wins the run** (12 matches).
 
-&#91;embedded content: run loop · one match at a time\]
+- **Map:** Match 1 › Match 2 › Match 3 › Shop › Boss. Each match step offers 2 opponent cards. Each match step has a 5% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
+- **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
+- **Lost match:** run over, or Second Wind replays it once.
+- **Floor scaling:** +12% paddle speed and −15% aim error per floor past the first (bosses too).
 
-Wins feed the upgrade pick and shop. A lost match ends the run (Second Wind grants one replay), and progress toward unlocks carries into the next run.
+Run length, floor length and the opponent pool are being redesigned now (see "Pre-polish design").
 
 ## Upgrades
 
-**After each match won, the player picks 1 of 3 random upgrades; the shop sells more for coins.** Upgrades stack, and certain pairs combine into stronger effects. This is the starter list of 15 to build and test first.
+**After each match won, pick 1 of 3 random upgrades; the shop sells more for coins.** Rarity weights: Common 60, Uncommon 28, Rare 10, Legendary 2. Maxed upgrades, your current Active and a used Second Wind are never offered.
 
 | Upgrade | Type | Rarity | Max | What it does |
 | --- | --- | --- | --- | --- |
-| Long Paddle | Paddle | Common | 5 | Paddle 20% taller |
+| Long Paddle 🔒 | Paddle | Common | 5 | Paddle 20% taller. Unlocked by beating The Gatekeeper |
 | Quick Feet | Paddle | Common | 5 | Paddle moves 20% faster |
-| Heavy Hit | Ball | Common | 5 | Your returns are 15% faster (on top of the rally speed, without compounding) |
+| Heavy Hit | Ball | Common | 5 | Your returns are 15% faster (added on top of rally speed, not compounding) |
 | Lucky Coin | Economy | Common | — | +1 coin per point scored |
-| Curveball | Ball | Uncommon | 3 | Moving while hitting puts side spin on the ball: its path arcs back *against* your movement (move up → leaves aimed up, bends back down). The spin fades over about 3 s |
-| Dash | Active | Uncommon | — | Short burst of paddle speed (×2.5 for 0.25 s). Cooldown 4 s |
-| Pulse Shot | Active | Uncommon | — | Press within 0.2 s of hitting the ball (before or after): that return flies at double speed. Cooldown 8 s |
-| Shield Wall | Survival | Uncommon | 2 | Blocks the first goal against you each match (one block per stack) |
-| Ricochet | Ball | Uncommon | 3 | Balls you hit last gain 5% speed off the top and bottom walls, up to 130% of the max rally speed |
-| Split Shot | Active | Rare | — | Splits every ball in play in two, flying off at right angles to its path (up to 6 balls). Cooldown 12 s, the longest of the Actives. The halves can come back at your own goal |
-| Twin Paddle | Paddle | Rare | 1 | A second, half-height paddle at mid-field that mirrors your paddle top-to-bottom. Its front face returns the ball (aimed by your movement); your own shots pass through it from behind; its top and bottom edges knock the ball away |
-| Magnet | Paddle | Rare | 3 | Paddle pulls nearby balls slightly toward its centre |
-| Ghost Ball | Ball | Rare | 1 | Your shots turn invisible to the opponent for 0.4 s after crossing mid-field (you see it as a pale outline) |
-| Second Wind | Survival | Rare | 1 | Once per run, a lost match is replayed instead of ending the run |
+| Curveball | Ball | Uncommon | 3 | Side spin: the ball's path arcs back against your movement; spin fades over ~3 s (stronger setting since Nov 23) |
+| Dash | Active | Uncommon | — | ×2.5 paddle speed for 0.25 s. Cooldown 4 s |
+| Pulse Shot | Active | Uncommon | — | Press within 0.2 s of your hit (before or after): that return flies at double speed. Cooldown 8 s |
+| Shield Wall | Survival | Uncommon | 2 | Blocks the first goal against you each match (one per stack) |
+| Ricochet | Ball | Uncommon | 3 | Balls you hit last gain 5% speed off top/bottom walls, up to 130% of max rally speed |
+| Split Shot 🔒 | Active | Rare | — | Splits every ball in play in two at right angles to its path (up to 6 balls). Cooldown 12 s. Halves can come back at your own goal. Unlocked by beating The Juggler |
+| Twin Paddle 🔒 | Paddle | Rare | 1 | Half-height second paddle at mid-field, mirroring yours top-to-bottom. Its front face returns the ball; your own shots pass through from behind; its edges knock the ball away. Unlocked by beating The Architect |
+| Magnet | Paddle | Rare | 3 | Pulls nearby balls toward your paddle's centre |
+| Ghost Ball | Ball | Rare | 1 | Your shots turn invisible to the opponent for 0.4 s after mid-field (you see a pale outline) |
+| Second Wind | Survival | Rare | 1 | Once per run, a lost match is replayed |
 | Overtime | Rule-bender | Legendary | 1 | You win matches at 2 points instead of 3 |
 
-**Stacking:** upgrades stack (each copy adds the bonus again) up to the Max column; a maxed upgrade is no longer offered. Actives don't stack: you hold one at a time, and a new one replaces the old.
+**Shop:** a map step before every boss, and occasionally (5%) offered in place of a match. 3 upgrades per visit; prices Common 4, Uncommon 6, Rare 9, Legendary 14. Reroll costs 2 coins after any free rerolls.
 
-**Rarity:** picks and shop stock are rolled with weights Common 60, Uncommon 28, Rare 10, Legendary 2.
+**Type colours:** Paddle cyan, Ball yellow, Economy green, Active orange, Survival violet, Rule-bender red.
 
-**Shop:** a step on the run map, always right before the boss, and now and then (5%) offered in place of a match. It stocks 3 upgrades per step, priced by rarity (Common 4, Uncommon 6, Rare 9, Legendary 14 coins); a reroll costs 2 coins, after any free rerolls (one per heat won). Leaving the shop moves on to the next step.
+**Synergy:** Split Shot + Curveball makes every split ball curve. Opponents can own upgrades too (The Gambler, The Mirror, The Sniper).
 
-**Pulse Shot variants to unlock later:** a shorter cooldown, a version that also curves the ball, or one that charges up only when you score.
+**Later ideas:** Pulse Shot variants (shorter cooldown, curving version, charges only when you score).
 
-**Example synergy:** Split Shot + Curveball makes every split ball curve too.
+## Opponents and bosses (current — under review)
 
-## Opponents and bosses
+**Each opponent is an AI paddle with one twist, shown on the map before the match.** From floor 3, regular opponents roll an extra twist: aims at your corners, 40% taller paddle, or 20% faster paddle.
 
-**Each opponent is an AI paddle with one twist; the twist is shown before the match starts.** Later floors draw tougher opponents and can stack two twists.
-
-| Opponent | Floor | Twist |
+| Opponent | Floors | Twist |
 | --- | --- | --- |
-| The Wall | 1–2 | Tall paddle, slow movement |
-| The Sniper | 1–2 | Aims returns at the corners; has Heavy Hit ×3 |
-| The Twins | 2–3 | Two small paddles |
-| The Gambler | 2–3 | Random upgrade swapped in each point |
-| The Mirror | 1, 3 | Copies your current upgrades |
+| The Wall | 1–2 | Tall paddle (×1.6), slow |
+| The Sniper | 1–2 | Aims at your corners; has Heavy Hit ×3 |
+| The Twins | 2–3 | Two 60%-height paddles, one per half of the goal |
+| The Gambler | 2–3 | One random upgrade, swapped before every serve (AI-safe pool: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle) |
+| The Mirror | 1, 3 | Copies your upgrades at match start (not Lucky Coin, Second Wind, Ghost Ball, or your Active) |
 
-- **The Twins** play two small paddles (60% height) at the goal line, one guarding each half of the goal; the halves overlap a little in the middle.
-- **The Gambler** gets one random upgrade, swapped for another before every serve. Its pool is limited to upgrades that work for the AI and keep the ball visible: Long Paddle, Quick Feet, Heavy Hit, Curveball, Ricochet, Magnet, Shield Wall, Twin Paddle (no Actives, coins, Ghost Ball or rule-benders).
-- **The Mirror** copies your upgrades when the match starts (on floor 1 that's often little or nothing), except Lucky Coin, Second Wind and Ghost Ball. It doesn't copy your Active.
-- **Floor scaling:** opponents get +12% paddle speed and −15% aim error per floor past the first (bosses too).
-- **Second twist:** from floor 3, regular opponents roll one extra twist on top of their own: aims at your corners, a 40% taller paddle, or a 20% faster paddle.
+**Bosses** close each floor. Phase 2 starts when you're one point from winning.
 
-**Bosses** close each floor and have phases. Phase 2 starts when you're one point from winning, announced with a banner before the next serve.
+- **Floor 1 — The Gatekeeper:** grows 50% taller each time you score (stops at your match point).
+- **Floor 2 — The Juggler:** 2 balls from the first serve; phase 2: three balls.
+- **Floor 3 — The Architect:** mid-field walls that break after 3 hits; starts with 1, adds one per serve up to 2; phase 2: up to 3. Walls never block the serve spot.
 
-- **Floor 1 — The Gatekeeper:** a paddle that grows 50% taller each time you score (it stops growing at your match point).
-- **Floor 2 — The Juggler:** plays with 2 balls from the first serve. Phase 2: three balls.
-- **Floor 3 — The Architect:** builds walls in mid-field that the ball bounces off; walls break after 3 hits. It starts with 1 wall and adds one per serve, up to 2. Phase 2: up to 3 walls. Walls never block the serve spot.
+The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty tier (Nov 23).
 
-## Meta-progression
+## Meta-progression (built)
 
 **Progress between runs unlocks variety, not raw power, so skill stays the main way to win.**
 
-- **Unlock pool:** some upgrades start locked and enter the random pool (picks and shop) for good once you beat their boss: Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). The unlock is announced on the win screen; the pre-run screen lists what's unlocked. God Mode runs don't unlock anything.
-- **Paddles as characters:** starting paddles, chosen on the pre-run screen. God Mode can pick any of them.
+- **Save file:** heat unlocked, heats won, unlocked upgrades and paddles, run history (last 30 runs).
+- **Pre-run screen:** choose heat and starting paddle, see unlocks and the last 5 runs.
+- **Boss-locked upgrades:** Long Paddle (The Gatekeeper), Split Shot (The Juggler), Twin Paddle (The Architect). Announced on the win screen.
+- **Starting paddles:**
 
   | Paddle | Effect | Unlock |
   | --- | --- | --- |
-  | Standard | No perks, no drawbacks | Always available |
-  | Glass | Starts with 2× Heavy Hit; paddle 20% shorter | Win a match without conceding a point |
-  | Brick | Paddle 40% taller; moves 20% slower | Beat The Wall |
+  | Standard | No perks, no drawbacks | Always |
+  | Glass | Starts with 2× Heavy Hit; 20% shorter | Win a match without conceding a point |
+  | Brick | 40% taller; 20% slower | Beat The Wall |
   | Gold | Starts with Lucky Coin and 5 coins | Hold 20 coins at once |
-  | Mountain | Face bulges out: hits near the tips fly off steeper (hit-spot tilt ×1.6, up to ~66°) | Unlock heat 1 |
-  | Bowl | Face dips in: off-centre hits bend back toward the middle (hit-spot tilt reversed, ×0.6); aim with your movement | Unlock heat 2 |
-- **Heat levels:** after the first win, players can raise the heat (0–5). Heat sets how well every opponent's AI plays, through six difficulty tiers:
+  | Mountain | Bulging face: tip hits fly off steeper (×1.6 tilt, up to ~66°) | Unlock heat 1 |
+  | Bowl | Hollow face: off-centre hits bend back to the middle (tilt reversed, ×0.6) | Unlock heat 2 |
 
-  | Tier | Paddle speed | Aim error | Misreads the ball | Heat |
+- **Heat 0–5:** winning a run at heat N unlocks heat N+1; each distinct heat won gives one free reroll per pick and shop visit. Heat sets the AI difficulty tier:
+
+  | Tier | Paddle speed | Aim error | Misreads | Heat |
   | --- | --- | --- | --- | --- |
-  | Rookie | ×0.85 | ×1.5 | 25% | 0 (first runs) |
+  | Rookie | ×0.85 | ×1.5 | 25% | 0 |
   | Intermediate | ×0.92 | ×1.25 | 12% | 1–2 |
   | Advanced | ×1.0 | ×1.0 | — | 2–3 |
   | Expert | ×1.08 | ×0.8 | — | 3–4 |
   | Elite | ×1.16 | ×0.6 | — | 4–5 |
   | Master | ×1.25 | ×0.4 | — | 5 |
 
-  Heat 0 plays the whole run at Rookie and heat 1 at Intermediate. From heat 2 the AI ramps up during the run: floor 1 plays the lower tier, floors 2–3 the higher one (heat 2 = Intermediate → Advanced, up to heat 5 = Elite → Master). Each opponent's own numbers are its Advanced level; floor scaling applies on top. Built: the tiers (heat 0 in normal runs, any heat in God Mode). To build in milestone 7: unlocking and choosing heat, saved between runs.
-- **Run history:** a log of each run's upgrades and how it ended.
+  Heat 0 plays all of it at Rookie, heat 1 at Intermediate. From heat 2, floor 1 plays the lower tier and floors 2–3 the higher one. Floor scaling applies on top.
+
+## Pre-polish design (in progress, Nov 25)
+
+**Goal: more enemy diversity and a longer, better-paced run before milestone 8.**
+
+### Decided (Nov 25)
+
+- **Run length: 8 floors is the base** (many roguelikes use 8–12).
+- **No repetition:** the player shouldn't face the same opponent twice in a run.
+- **No floor shows the whole bank:** each floor draws from a subset of opponents, so a floor never shows every possible enemy.
+- **Keep all 7 proposed new opponents** (alongside the 5 current ones = 12 regular opponents):
+
+  | Opponent | Family | Twist |
+  | --- | --- | --- |
+  | The Spinner | Ball | Every return it hits curves |
+  | The Changeup | Ball | Alternates slow and fast returns |
+  | The Blinker | Movement | Teleports in short hops instead of sliding |
+  | The Tide | Field | Gravity pulls the ball toward the top or bottom wall, flipping each serve |
+  | The Leech | Economy | Steals a coin each time it scores |
+  | The Shrinker | Pressure | Each of its hits shrinks your paddle until the point ends |
+  | The Phantom | Information | Its own paddle fades out while the ball is on your side (the ball stays visible) |
+
+- **Floor length:** 6 map stops per floor including the pre-boss shop (see map shape below).
+- **Elite versions on floors 5–8:** floors 1–4 use base opponents, floors 5–8 use their Elite versions (same opponent + an extra twist + upgrades, new name/colour). Elite difficulty stays proportional to the floor and the heat, not a flat jump at floor 5.
+- **The fork is Shop or Elite** (Nov 25). Reason: with too few shops, players stockpile coins and buy a pile of upgrades at one stop.
+- **The random shop card stays, at lower odds** (proposed 2%, was 5%).
+- **Run time of ~50–70 min is fine**, but **the game saves progress mid-run** so players can quit and resume.
+- **Boss pools per batch of floors:** 4 batches of 2 floors, 3 bosses each for early access; floors 5–8 have their own bosses; Elite bosses from heat 4 (floors 5–8) and heat 5 (all floors); floor 8 uses the pool for now.
+- **Readjust the per-floor difficulty ramp for 8 floors** (proposal below).
+
+### Map shape per floor (proposed)
+
+| Stop | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Content | Match (2 cards) | Match (2 cards) | **Fork: Shop or Elite** | Match (2 cards) | Shop | Boss |
+
+- Taking the Elite: 5 matches on that floor including the boss, reward is a Rare-or-better pick plus bonus coins. Taking the Shop: 4 matches and two shops.
+- On floors 5–8, where everyone is already Elite, the fork's Elite gets one more upgrade ("Elite+").
+- Any match stop has a 2% chance that one card is a shop instead.
+- Alternative if every floor must always have 5 matches: 7 stops (Match › Match › Fork › Match › Match › Shop › Boss).
+
+### Mid-run save (proposed)
+
+- The run is saved at every map stop and between points (score included), and removed when the run ends.
+- Quitting mid-match resumes at the same score, so quitting can't be used to escape a losing match.
+- The pre-run screen shows "Continue run" when a saved run exists.
+
+### Difficulty ramp for 8 floors (proposed)
+
+- **Floor scaling:** +4% paddle speed and −6% aim error per floor past the first (was +12% / −15% over 3 floors).
+
+  | Floor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Speed | ×1.00 | ×1.04 | ×1.08 | ×1.12 | ×1.16 | ×1.20 | ×1.24 | ×1.28 |
+  | Aim error | ×1.00 | ×0.94 | ×0.88 | ×0.82 | ×0.76 | ×0.70 | ×0.64 | ×0.58 |
+
+- **Heat tiers:** heat 0 = Rookie all run, heat 1 = Intermediate all run. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one.
+- **Elite scaling:** extra twist from floor 5; 1 upgrade on floors 5–6, 2 on floors 7–8; +1 upgrade at heat 4+.
+- **Rename the "Elite" heat tier** (e.g. to "Pro") so it isn't confused with Elite opponents.
+- The old "extra twist from floor 3" rule is replaced by the Elite rule.
+
+## Opponent bank (draft, Nov 25)
+
+**Target: 20 base opponents, each with an Elite version** (40 encounters). A run needs 12 base matches (floors 1–4), up to 4 Elite forks on floors 1–4, and 12–16 Elite matches on floors 5–8, with 2 unseen cards per step. An Elite fought early is used up. If the pool ever runs dry at a step, the map shows one card (rare edge case).
+
+**Bands:** each opponent belongs to one band. Floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions. Each floor draws from 6–13 opponents, never the whole bank.
+
+| # | Opponent | Status | Family | Twist | Band |
+| --- | --- | --- | --- | --- | --- |
+| 1 | The Wall | Built | Paddle | Tall paddle (×1.6), slow | A |
+| 2 | The Sniper | Built | Aim | Aims at your corners; Heavy Hit ×3 | A |
+| 3 | The Spinner | Designed | Ball | Every return it hits curves | A |
+| 4 | The Changeup | Designed | Ball | Alternates slow and fast returns | A |
+| 5 | The Leech | Designed | Economy | Steals a coin each time it scores | A |
+| 6 | **The Pendulum** | New draft | Movement | Paddle never stops: it sweeps up and down and can only change speed, not stand still | A |
+| 7 | **The Bounty** | New draft | Reward | Plays sharper than its band (+1 tier) but pays double coins | A |
+| 8 | The Twins | Built | Paddle | Two 60% paddles, one per half | B |
+| 9 | The Blinker | Designed | Movement | Teleports in short hops instead of sliding | B |
+| 10 | The Tide | Designed | Field | Gravity pulls the ball toward the top or bottom wall, flipping each serve | B |
+| 11 | The Shrinker | Designed | Pressure | Each of its hits shrinks your paddle until the point ends | B |
+| 12 | **The Lobber** | New draft | Ball | Its returns leave slow, then speed up sharply after mid-field | B |
+| 13 | **The Bruiser** | New draft | Pressure | Its heavy hits jolt your paddle: you move 30% slower for 0.5 s after returning one | B |
+| 14 | The Gambler | Built | Upgrades | Random upgrade swapped before every serve | C |
+| 15 | The Mirror | Built | Upgrades | Copies your upgrades at match start (moved from floors 1 and 3 to Band C, where you own more to copy) | C |
+| 16 | The Phantom | Designed | Information | Its paddle fades out while the ball is on your side (ball stays visible) | C |
+| 17 | **The Saboteur** | New draft | Upgrades | Switches off one of your upgrades at random each point (shown greyed out) | C |
+| 18 | **The Jammer** | New draft | Active | Your Active cooldown runs 50% slower; each of its hits adds 0.5 s to it | C |
+| 19 | **The Repeller** | New draft | Field | Your paddle pushes the ball away from its centre, toward your tips (reverse Magnet) | C |
+| 20 | **The Squeeze** | New draft | Field | Top and bottom walls close in a little on every hit, reset each point | C |
+
+Design notes on the new drafts:
+- **Pendulum** teaches anticipation: read where the sweep will be, not where the paddle is.
+- **Bounty** is a risk/reward card on the map: a harder fight for a bigger payout, which feeds the shop-or-elite economy.
+- **Lobber** punishes reacting late; the slow first half is a fake-out.
+- **Bruiser** rewards positioning early instead of last-second saves.
+- **Saboteur, Jammer** are build checks for Band C: they hit players who lean on one upgrade or one Active.
+- **Repeller** makes centre hits unreliable and edge saves more common.
+- **Squeeze** builds rally tension; long rallies get cramped and steep.
+
+Elite versions: name prefix (e.g. "Elite Lobber") and a new colour; extra twist and upgrades per the Elite scaling rule. Each opponent's Elite twist can be hand-picked later to suit it (e.g. Elite Twins + Ricochet, Elite Phantom + Ghost Ball for the AI).
+
+## Boss pools (draft, Nov 25)
+
+**Decided (Nov 25):**
+- **4 batches of 2 floors** (1–2, 3–4, 5–6, 7–8). Each floor draws one boss from its batch's pool; no boss repeats in a run.
+- **3 bosses per batch for early access** (12 bosses); pools can grow after launch.
+- **Floors 5–8 have their own bosses**, not Elite versions of earlier ones.
+- **Elite bosses are reserved for high heat:** at heat 4, bosses on floors 5–8 are Elite; at heat 5, every boss is Elite. Elite bosses get an extra twist and a tougher phase 2.
+- **Floor 8 draws from the pool like the others** for now; a fixed final boss may be revisited.
+
+| Boss | Status | Batch | Idea | Phase 2 (one point from your win) |
+| --- | --- | --- | --- | --- |
+| The Gatekeeper | Built | I (1–2) | Grows 50% taller each time you score | — (stops growing at your match point) |
+| **The Fortress** | New draft | I (1–2) | Rows of breakable blocks guard its goal; you have to knock holes through to score | Blocks regrow once |
+| **The Hive** | New draft | I (1–2) | Small drone paddles drift around its half and return balls | Drones speed up and multiply |
+| The Juggler | Built | II (3–4) | 2 balls from the first serve | Three balls |
+| The Architect | Built | II (3–4) | Builds mid-field walls that break after 3 hits | Up to 3 walls |
+| **The Conductor** | New draft | II (3–4) | Ball speed pulses on a beat (fast/slow every 2 s), synced to the music | Tempo doubles |
+| **The Vortex** | New draft | III (5–6) | A spinning vortex in mid-field bends any ball that passes near it | Second vortex, spinning the other way |
+| **The Usurper** | New draft | III (5–6) | Plays normally, with a strong Active of its own (Dash) | Steals your Active for the rest of the match and uses it |
+| **The Hydra** | New draft | III (5–6) | Every point you score splits its paddle into one more piece (1 → 2 → 3) | Pieces move independently |
+| **The Champion** | New draft | IV (7–8) | A "player-like" AI with a full build: Dash, Pulse Shot, Shield Wall | Three phases: adds Pulse Shot, then Shield Wall refills |
+| **The Collector** | New draft | IV (7–8) | Uses one twist from each opponent you beat this run, rotating each serve | Uses two at once |
+| **The Eclipse** | New draft | IV (7–8) | The field goes dark except a glow around the ball and paddles; its paddle only lights up when the ball is close | Only the ball's glow remains (ball always visible) |
+
+Notes:
+- Boss-locked upgrades stay tied to their boss, not the floor: Long Paddle (Gatekeeper), Split Shot (Juggler), Twin Paddle (Architect). New bosses can lock future upgrades.
+- The Eclipse must pass the readability rule: the ball and your paddle always glow.
 
 ## Art, audio and feel
 
-**Neon-on-black, minimal shapes: it looks great, honours original Pong, and needs no artist to start.**
+**Neon-on-black, minimal shapes.**
 
-- **Visuals:** glowing paddles and ball, a colour per upgrade type, particle trails that grow with ball speed.
-- **Juice:** screen shake on fast hits, a brief freeze-frame on a goal, a ball that squashes on impact. These cheap effects make the game feel good.
-- **Audio:** a synth "blip" whose pitch rises with ball speed, plus a synthwave music loop per floor. Free and paid asset packs both work.
-- **Readability rule:** effects never hide the ball.
+- **Built juice:** screen shake on fast hits, freeze-frame on goals, hit-stop on saves and shield blocks, ball squash, speed-scaled trail, flashes, sparks.
+- **Audio (built):** procedural synth for every effect; pitch rises with ball speed.
+- **Not built:** synthwave music loop per floor; art pass.
+- **Readability rule:** effects never hide the ball from the player.
 
-## Build roadmap
+## Roadmap ahead
 
-**Build in Godot 4 with Claude Code, one playable milestone at a time; playtest after each before moving on.**
+1. **Pre-polish design:** enemy diversity, run length, floor length (now), then build it.
+2. **Milestone 8 — Polish and Steam:** menus, settings, art pass, music, information pass (hide design-build info), Steamworks account ($100 fee), store page, GodotSteam achievements.
+3. **Bonus mode:** local 2-player versus with no upgrades.
+4. **Playtest build** on itch.io to check difficulty.
 
-1. **Setup:** install Godot 4, Claude Code and a Godot MCP; create the project folder.
-2. **Plain Pong:** paddles, ball, scoring, one AI opponent, first to 5.
-3. **Game feel pass:** paddle angle, ball speed-up, screen shake, sounds. Tune until it's fun with no upgrades.
-4. **Upgrade system:** pick 1 of 3 after a match; build the 4 Common upgrades first.
-5. **Run loop:** coins, floor 1 map with 3 matches and The Gatekeeper.
-6. **Content:** remaining upgrades, opponents, floors 2–3 and their bosses, shop.
-7. **Meta-progression:** unlocks, starting paddles, run history, save file.
-8. **Polish and Steam:** menus, settings, art pass, Steamworks account ($100 fee), store page, GodotSteam for achievements.
+## Decisions log
 
-**Progress:** milestones 1–6 are done (as of Nov 23, 2026); next is milestone 7.
+- Single-player roguelike runs, plus a bonus local 2-player versus mode with no upgrades. Must not use the name "Pong" or copy the original's look and sounds.
+- One lost match ends the run, no hearts. Second Wind is the only way to survive a loss.
+- Matches are first to 3 (was 5), Nov 19.
+- Win bonus of +1 coin per point of margin, Nov 19.
+- Neon minimal art style.
+- v1 runs: 3 floors of 3 matches plus a boss (12 matches, ~15–25 min). **Replaced Nov 25 by 8 floors.**
+- Active upgrades on a cooldown, one slot.
+- Ghost Ball hides the ball from the AI only.
+- Nov 23 (after playtesting): Curveball is real side spin at the stronger setting; Split Shot is an Active and its halves can hurt you; Twin Paddle lets your shots through from behind; The Sniper has Heavy Hit ×3; Heavy Hit and Quick Feet cap at 5; Lucky Coin stays uncapped; Pulse Shot unchanged.
+- Nov 23: The Rookie becomes a difficulty tier. Floor lineup Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1 and 3. Shop moved to a map step before each boss, plus a 5% chance to replace a match.
+- **Nov 25: 6 map stops per floor with a Shop-or-Elite fork and a pre-boss shop; Elite versions on floors 5–8, scaled to floor and heat; random shop card kept at lower odds; mid-run save; boss pools of 3 per 2-floor batch (12 bosses for early access, Elite bosses on floors 5–8 at heat 4 and on every floor at heat 5, floor 8 from the pool for now); difficulty ramp retuned for 8 floors.**
+- **Nov 25: runs are 8 floors (base); no opponent repeats in a run; no floor shows the whole enemy bank; the 7 new opponents (Spinner, Changeup, Blinker, Tide, Leech, Shrinker, Phantom) are in.**
+- **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
+- Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
-**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat, and starts a match against any opponent, floor and extra twist. The loadout carries into new runs until cleared, and the header shows GOD MODE while it's on.
+## Open questions
 
-A free playtest build after milestone 5 (e.g. on itch.io) is a good early check that the idea works.
-
-## Open questions for the designer
-
-- [x] Check "Paddle Punk" for conflicts on Steam and in the CIPO and USPTO trademark databases before going public.
-
-  Checked 2026-11-19: no conflicts found.
-
-- [ ] Design more opponents and extend runs (more floors and/or matches per floor) before milestone 8.
-- [ ] Once there are more opponents and longer runs, stop the map from offering an opponent you've already beaten on the same floor. Deferred on Nov 23, 2026: with only 3 opponents on floors 1 and 3 it would leave the last match with a single choice.
-
-**Decided:** single-player roguelike runs, plus a bonus local 2-player versus mode with no upgrades. It must not use the name "Pong" or copy the original's look and sounds.
-
-**Decided:** one lost match ends the run, with no hearts. Second Wind stays as the only way to survive a loss. Revisit if playtests show it's too hard.
-
-**Decided:** neon minimal art style, as described in Art, audio and feel.
-
-**Decided:** version 1 runs are 3 floors of 3 matches plus a boss (12 matches, about 15–25 minutes).
-
-**Decided:** add Active upgrades on a cooldown, starting with Pulse Shot (your idea) and Dash. One Active slot at a time.
-
-**Decided (Nov 23, 2026, after playtesting):** Curveball is real side spin that arcs against your movement, at the stronger setting. Split Shot is an Active rather than a passive, and its halves can hurt you. Twin Paddle lets your own shots through from behind. The Sniper hits hard (Heavy Hit ×3). Heavy Hit and Quick Feet cap at 5 stacks; Lucky Coin stays uncapped. Pulse Shot is fine as is.
-
-**Decided (Nov 23, 2026):** The Rookie is no longer an opponent; "Rookie" is now the AI difficulty tier for first runs (heat 0), the lowest of six tiers driven by heat. Floor lineup: Wall 1–2, Sniper 1–2, Twins 2–3, Gambler 2–3, Mirror 1 and 3 (taken off floor 2 the same day). The shop moved from a map button to a map step before each boss, plus a 5% chance to replace a match.
-
-**Decided:** working title is **Paddle Punk**, replacing "Rogue Pong" (Pong is an Atari trademark).
+- Is first-to-3 with one-loss runs too hard? Needs a playtest.
+- Run length, floor length and opponent pool (see Pre-polish design).
+- Which stack counts and numbers, if any, stay visible in the finished game?
