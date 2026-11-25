@@ -317,6 +317,44 @@ Floors 1–2; Elite versions on floors 5–6. Numbers are the Advanced-tier base
 
 **To watch in playtests:** The Fortress may make matches long; if so, let your direct shots break blocks too.
 
+## Group B details (Nov 25)
+
+Floors 2–3; Elite versions on floors 6–7 (1 upgrade on floor 6, 2 on floor 7 — the second upgrade is picked per run from the opponent's list).
+
+| Opponent | Behaviour (tunable) | Teaches | Counterplay |
+| --- | --- | --- | --- |
+| The Twins | Two 60% paddles at speed 330, one per half, slight overlap in the middle | Fast flat shots to the far edges beat split coverage | Split Shot, Ricochet, Heavy Hit |
+| The Blinker | No sliding: every 0.35 s it can teleport up to 120 px toward its target, with a 0.1 s flicker before each jump | Hit right after it jumps, during its wait | Heavy Hit, Pulse Shot, Ghost Ball (it jumps to its old guess) |
+| The Tide | Gravity pulls the ball toward the top or bottom wall (250 px/s²), flipping each serve | Aim against the pull; read the arc | Curveball against the pull, Magnet |
+| The Shrinker | Each of its hits shrinks your paddle 12% until the point ends (min 50%) | End rallies fast | Long Paddle, Heavy Hit, Pulse Shot |
+| The Lobber | Its returns leave at ×0.6 speed, then speed up to ×1.5 over 0.3 s after mid-field | Commit on the angle, not the speed | Magnet, Long Paddle, early positioning |
+| The Bruiser | Heavy Hit ×2; returning one of its shots slows your paddle 30% for 0.5 s | Be in position early | Quick Feet, Dash (ignores the slow), Twin Paddle |
+
+| Elite version | Extra twist | Upgrade |
+| --- | --- | --- |
+| Elite Twins | Three paddles | Long Paddle |
+| Elite Blinker | Jumps every 0.25 s, up to 160 px | Heavy Hit |
+| Elite Tide | Gravity flips on every paddle hit, 320 px/s² | Ricochet |
+| Elite Shrinker | 18% per hit, min 40% | Magnet |
+| Elite Lobber | Its returns also carry spin | Curveball |
+| Elite Bruiser | Slows you 45% for 0.7 s | Heavy Hit (3 total) |
+
+**Finished-game map hints:** Twins "Two of them. Half the size." · Blinker "Never where you left it." · Tide "Everything falls." · Shrinker "The longer it lasts, the less of you there is." · Lobber "Slow… then not." · Bruiser "Every hit hurts."
+
+The Blinker's flicker is a learnable tell: kept in the finished game, never explained.
+
+## Batch II boss details: floors 3–4 (Nov 25)
+
+| Boss | Behaviour | Phase 2 | Teaches | Counterplay |
+| --- | --- | --- | --- | --- |
+| The Juggler | 2 balls from the first serve | 3 balls | Handle the nearest threat first | Long Paddle, Twin Paddle, Shield Wall |
+| The Architect | Mid-field walls that break after 3 hits; 1 wall, +1 per serve up to 2 | Up to 3 walls | Use walls as bank shots | Split Shot, Ricochet, Heavy Hit |
+| The Conductor | Ball speed pulses on a beat: ×0.75 / ×1.3, switching every 2 s, shown by pulsing field lines and the music | Beat every 1 s | Timing | Pulse Shot on the fast beat, Magnet |
+
+**Elite versions (heat 5 only for this batch):** Juggler 3 balls, 4 in phase 2 · Architect walls take 5 hits, up to 3 walls (4 in phase 2) · Conductor swings ×0.6 / ×1.5 and times its returns to land on the fast beat.
+
+**Finished-game map hints:** Juggler "Watch both." · Architect "It builds while you play." · Conductor "Keep the beat."
+
 ## Boss pools (draft, Nov 25)
 
 **Decided (Nov 25):**
@@ -376,6 +414,7 @@ Notes:
 - **Nov 25: 6 map stops per floor with a Shop-or-Elite fork and a pre-boss shop; Elite versions on floors 5–8, scaled to floor and heat; random shop card kept at lower odds; mid-run save; boss pools of 3 per 2-floor batch (12 bosses for early access, Elite bosses on floors 5–8 at heat 4 and on every floor at heat 5, floor 8 from the pool for now); difficulty ramp retuned for 8 floors.**
 - **Nov 25: runs are 8 floors (base); no opponent repeats in a run; no floor shows the whole enemy bank; the 7 new opponents (Spinner, Changeup, Blinker, Tide, Leech, Shrinker, Phantom) are in.**
 - **Nov 25: group A opponents and batch I bosses detailed. The Leech's stolen coins are not returned when you beat it (no false consequence).**
+- **Nov 25: group B opponents and batch II bosses detailed.**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
