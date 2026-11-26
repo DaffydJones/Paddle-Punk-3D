@@ -42,6 +42,15 @@ extends RefCounted
 ##                over lob_ramp s once past mid-field (The Lobber)
 ##   bruise_*     returning its shot slows your paddle by bruise_slow for
 ##                bruise_time s; Dash ignores it (The Bruiser)
+##   phantom_reveal  its paddle only shows while a ball is past this fraction
+##                of the field's width (0.5 = its own half) (The Phantom)
+##   sabotage     how many of your upgrades it switches off each point (The Saboteur)
+##   jam_*        your Active recharges at jam_rate speed; each of its hits
+##                adds jam_add s (The Jammer)
+##   repel*       within repel_range px of your paddle, the ball is pushed
+##                from its centre toward its tips, px/s² (The Repeller)
+##   squeeze_px   top and bottom walls move in this far on every hit, reset
+##                each point (The Squeeze)
 ##   grow_on_score  boss: paddle grows by this fraction per point you score
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
 ##   walls_*, wall_hp  boss: mid-field walls built by The Architect
@@ -141,6 +150,32 @@ const ALL := {
 		# (not built yet), so for now it only gets its upgrades.
 		elite = {twist = "brings upgrades of its own", picks = ["shield_wall", "heavy_hit"]},
 	},
+	"phantom": {
+		name = "The Phantom", band = "C", twist = "Its paddle fades out while the ball is on your half",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, phantom_reveal = 0.5,
+		elite = {twist = "only shows when the ball nears its goal", phantom_reveal = 0.75,
+				picks = ["heavy_hit", "magnet"]},
+	},
+	"saboteur": {
+		name = "The Saboteur", band = "C", twist = "Switches off one of your upgrades each point",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, sabotage = 1,
+		elite = {twist = "two at a time", sabotage = 2, picks = ["quick_feet", "heavy_hit"]},
+	},
+	"jammer": {
+		name = "The Jammer", band = "C", twist = "Your Active recharges at half speed; its hits add to the wait",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, jam_rate = 0.5, jam_add = 0.5,
+		elite = {twist = "jams harder", jam_rate = 0.25, jam_add = 1.0, picks = ["heavy_hit", "curveball"]},
+	},
+	"repeller": {
+		name = "The Repeller", band = "C", twist = "Near your paddle, the ball is pushed from its centre to its tips",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, repel = 400.0, repel_range = 200.0,
+		elite = {twist = "pushes harder", repel = 600.0, picks = ["ricochet", "heavy_hit"]},
+	},
+	"squeeze": {
+		name = "The Squeeze", band = "C", twist = "Top and bottom walls close in on every hit",
+		speed = 350.0, height = 1.0, aim_error = 30.0, misread = 0.0, squeeze_px = 12.0,
+		elite = {twist = "closes in faster", squeeze_px = 18.0, picks = ["ricochet", "quick_feet"]},
+	},
 	# --- Bosses ---
 	"gatekeeper": {
 		name = "The Gatekeeper", boss = true, batch = 1, twist = "Grows each time you score",
@@ -206,6 +241,9 @@ const LEECH_GROWTH_MAX := 0.5
 const PENDULUM_MIN_FRAC := 0.4
 const PENDULUM_REVERSE_TIME := 0.3
 
+const PHANTOM_FADE := 0.2         # The Phantom fades out / in over this long
+const SQUEEZE_MAX := 162.0         # The Squeeze: each wall moves in at most this far (half the height in all)
+const SABOTAGE_SKIP := ["second_wind"]   # The Saboteur never switches these off
 const BLINK_TELL := 0.1            # The Blinker flickers this long before each hop
 
 const MISREAD_MIN := 90.0          # a misread aims this far off the ball, or more

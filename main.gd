@@ -52,6 +52,7 @@ const SERVE_DELAY := 1.0
 const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
 const SECOND_WIND_DELAY := 2.0     # pause before a Second Wind replay starts
 const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the field height
+const MESSAGE_MARGIN := 60.0       # side margin for the centre message
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
 
 const STICK_DEADZONE := 0.2
@@ -162,6 +163,9 @@ var blink_tell := false            # …flickering: about to hop
 var tide_dir := 1.0                # The Tide: +1 pulls the ball down, -1 up
 var shrink := 0.0                  # The Shrinker: fraction taken off your paddle this point
 var bruise_timer := 0.0            # The Bruiser: your paddle is slowed while > 0
+var phantom_alpha := 1.0           # The Phantom: how visible its paddle is (0..1)
+var sabotaged: Array = []          # The Saboteur: your upgrade ids switched off this point
+var squeeze := 0.0                 # The Squeeze: how far each wall has moved in this point, px
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -183,6 +187,9 @@ func _ready() -> void:
 	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
 	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
 	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
+	message_label.position.x = MESSAGE_MARGIN          # long twists wrap instead of running off screen
+	message_label.size.x = FIELD.x - 2.0 * MESSAGE_MARGIN
+	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	match_label = _make_label(18, Vector2(20, 14), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
 	coins_label = _make_label(18, Vector2(-20, 14), Upgrades.TYPE_COLORS["Economy"], HORIZONTAL_ALIGNMENT_RIGHT)
 	upgrades_label = _make_label(16, Vector2(20, FIELD.y - 34), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
@@ -232,7 +239,7 @@ func _physics_process(delta: float) -> void:
 		_reset_ball()
 
 	clock += delta
-	active_cooldown = maxf(active_cooldown - delta, 0.0)
+	active_cooldown = maxf(active_cooldown - delta * opponent.get("jam_rate", 1.0), 0.0)   # The Jammer slows it
 	dash_timer = maxf(dash_timer - delta, 0.0)
 	bruise_timer = maxf(bruise_timer - delta, 0.0)
 	_update_paddle_sizes()
@@ -273,8 +280,18 @@ func _process(delta: float) -> void:
 	for ring in rings:
 		ring.life -= delta
 	rings = rings.filter(func(ring): return ring.life > 0.0)
+	_update_phantom(delta)
 	_update_active_label()
 	queue_redraw()
+
+
+## The Phantom's paddle fades out unless a ball is far enough toward it.
+func _update_phantom(delta: float) -> void:
+	var shown := true
+	if opponent.has("phantom_reveal") and state == State.PLAYING:
+		var line: float = FIELD.x * opponent.phantom_reveal
+		shown = balls.any(func(b): return b.pos.x >= line)
+	phantom_alpha = move_toward(phantom_alpha, 1.0 if shown else 0.0, delta / Opponents.PHANTOM_FADE)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -338,12 +355,14 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -
 
 ## Player's stacks of an upgrade.
 func stacks(id: String) -> int:
+	if sabotaged.has(id):
+		return 0                   # switched off this point by The Saboteur
 	return owned.get(id, 0)
 
 
 ## Stacks of an upgrade for either side (0 = player, 1 = opponent).
 func side_stacks(side: int, id: String) -> int:
-	return (owned if side == 0 else ai_owned).get(id, 0)
+	return stacks(id) if side == 0 else ai_owned.get(id, 0)
 
 
 ## Main paddle size for a side. Long Paddle makes it taller; the opponent's
@@ -517,7 +536,7 @@ func _on_shop_reroll(shop: Node) -> void:
 func _use_active() -> void:
 	if active_id == "":
 		return
-	if active_cooldown > 0.0:
+	if active_cooldown > 0.0 or sabotaged.has(active_id):
 		sfx.play("denied")
 		return
 	match active_id:
@@ -842,7 +861,10 @@ func _move_twins(side: int, delta: float) -> void:
 func _move_paddle(p: Paddle, new_y: float, delta: float) -> void:
 	var old_y := p.y
 	var half := p.size.y / 2.0
-	p.y = clampf(new_y, p.min_y + half, p.max_y - half)
+	# The Squeeze's walls close in on every paddle's range too.
+	var lo := maxf(p.min_y, squeeze) + half
+	var hi := minf(p.max_y, FIELD.y - squeeze) - half
+	p.y = clampf(new_y, lo, hi) if lo <= hi else (lo + hi) / 2.0
 	p.vel = (p.y - old_y) / delta  # 0 when pinned against a wall
 
 
@@ -886,6 +908,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		if absf(b.spin) < 0.005:
 			b.spin = 0.0
 	_apply_magnets(b, delta)
+	_apply_repel(b, delta)
 	if opponent.has("tide"):
 		b.vel.y += tide_dir * opponent.tide * delta
 
@@ -901,9 +924,9 @@ func _move_ball(b: Ball, delta: float) -> void:
 		_on_ghost(b)
 
 	# Top / bottom walls. Spin flips so a curving ball bends away from the wall.
-	if b.pos.y - r < 0.0 or b.pos.y + r > FIELD.y:
-		var top: bool = b.pos.y - r < 0.0
-		b.pos.y = r if top else FIELD.y - r
+	if b.pos.y - r < squeeze or b.pos.y + r > FIELD.y - squeeze:
+		var top: bool = b.pos.y - r < squeeze
+		b.pos.y = squeeze + r if top else FIELD.y - squeeze - r
 		b.vel.y = absf(b.vel.y) if top else -absf(b.vel.y)
 		b.spin = -b.spin
 		_apply_ricochet(b)
@@ -946,7 +969,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		_collide_walls(b, prev)
 
 	# Shield Wall: an invisible-until-needed barrier in front of the goal.
-	if b.vel.x < 0.0 and shields[0] > 0 and b.pos.x - r <= SHIELD_X:
+	if b.vel.x < 0.0 and shields[0] > 0 and not sabotaged.has("shield_wall") and b.pos.x - r <= SHIELD_X:
 		_shield_block(b, 0)
 	elif b.vel.x > 0.0 and shields[1] > 0 and b.pos.x + r >= FIELD.x - SHIELD_X:
 		_shield_block(b, 1)
@@ -987,6 +1010,17 @@ func _apply_magnets(b: Ball, delta: float) -> void:
 		if absf(b.pos.x - p.face_x()) < Upgrades.MAGNET_RANGE:
 			var pull := clampf((p.y - b.pos.y) / 80.0, -1.0, 1.0)
 			b.vel.y += pull * Upgrades.MAGNET_ACCEL * strength * delta
+
+
+## The Repeller: near your paddle, an incoming ball is pushed away from its
+## centre toward its tips (one Magnet stack outpulls the base push).
+func _apply_repel(b: Ball, delta: float) -> void:
+	if not opponent.has("repel") or b.vel.x >= 0.0:
+		return
+	var p := player_paddle
+	if absf(b.pos.x - p.face_x()) < opponent.repel_range:
+		var push := clampf((b.pos.y - p.y) / 80.0, -1.0, 1.0)
+		b.vel.y += push * opponent.repel * delta
 
 
 ## Ricochet: balls you hit last speed up off the top and bottom walls.
@@ -1218,6 +1252,10 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 			player_paddle.flash = FLASH_TIME
 	if opponent.get("tide_flip_on_hit", false):
 		tide_dir = -tide_dir
+	if side == 1 and opponent.has("jam_add") and active_id != "":
+		active_cooldown = minf(active_cooldown + opponent.jam_add, Upgrades.cooldown(active_id))
+	if opponent.has("squeeze_px"):
+		squeeze = minf(squeeze + opponent.squeeze_px, Opponents.SQUEEZE_MAX)
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
 	# mirrored by travel direction so "moving up" always bends it back down.
 	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
@@ -1248,7 +1286,9 @@ func _reset_ball() -> void:
 	state = State.SERVING
 	shrink = 0.0
 	bruise_timer = 0.0
+	squeeze = 0.0
 	tide_dir = -tide_dir           # The Tide flips every serve
+	_sabotage()
 	if opponent.get("gambler", false):
 		_gamble()
 	if opponent.has("walls_start"):
@@ -1277,6 +1317,27 @@ func _launch_ball() -> void:
 	state = State.PLAYING
 	phase_banner = ""
 	message_label.text = ""        # the hint is done once the ball is in play
+
+
+## The Saboteur: switch off `sabotage` of your upgrades (Active included)
+## for this point. Rolled before every serve.
+func _sabotage() -> void:
+	var had_twin := stacks("twin_paddle") > 0
+	sabotaged = []
+	var n: int = opponent.get("sabotage", 0)
+	if n > 0:
+		var pool: Array = owned.keys().filter(func(id): return not Opponents.SABOTAGE_SKIP.has(id))
+		if active_id != "":
+			pool.append(active_id)
+		pool.shuffle()
+		sabotaged = pool.slice(0, n)
+		if not sabotaged.is_empty():
+			phase_banner = "%s switched off %s" % [opponent.name.to_upper(),
+					", ".join(sabotaged.map(func(id): return Upgrades.ALL[id].name))]
+			sfx.play("denied")
+	if had_twin != (stacks("twin_paddle") > 0):
+		_build_paddles()           # Twin Paddle switched off or back on
+	_update_labels()
 
 
 ## The Leech scored: it takes coins (gone for good) and its paddle grows.
@@ -1337,6 +1398,8 @@ func _score(side: int, b: Ball = null) -> void:
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
 	if scores[side] >= _win_target(side):
+		sabotaged = []             # the match is over: everything works again
+		squeeze = 0.0
 		if side == 0:
 			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
 			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
@@ -1387,6 +1450,9 @@ func _start_match(resume := {}) -> void:
 	blink_timer = opponent.get("blink_interval", 0.0)
 	blink_tell = false
 	tide_dir = 1.0 if randf() < 0.5 else -1.0
+	phantom_alpha = 1.0
+	sabotaged = []
+	squeeze = 0.0
 	phase2 = false
 	phase_banner = ""
 	walls.clear()
@@ -1616,6 +1682,8 @@ func _update_labels() -> void:
 		var text: String = Upgrades.ALL[id].name + (" x%d" % n if n > 1 else "")
 		if id == "second_wind" and second_wind_used:
 			text += " (used)"
+		if sabotaged.has(id):
+			text += " (OFF)"
 		names.append(text)
 	upgrades_label.text = "  ·  ".join(names)
 
@@ -1651,7 +1719,7 @@ func _update_labels() -> void:
 		State.SECOND_WIND:
 			message_label.text = "SECOND WIND!\nReplaying the match vs %s" % opponent.name
 		_:
-			if phase_banner != "":
+			if phase_banner != "" and scores != [0, 0]:
 				message_label.text = phase_banner
 			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
@@ -1660,6 +1728,8 @@ func _update_labels() -> void:
 					hint += "\nW/S, arrows or stick to move — first to %d" % _win_target(0)
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
+				if phase_banner != "":
+					hint += "\n" + phase_banner      # e.g. The Saboteur's first switch-off
 				message_label.text = hint
 			else:
 				message_label.text = ""
@@ -1670,7 +1740,10 @@ func _update_active_label() -> void:
 		active_label.text = ""
 		return
 	var active_name: String = Upgrades.ALL[active_id].name.to_upper()
-	if active_cooldown > 0.0:
+	if sabotaged.has(active_id):
+		active_label.text = "%s  OFF" % active_name
+		active_label.modulate = Color(1, 1, 1, 0.3)
+	elif active_cooldown > 0.0:
 		active_label.text = "%s  %.1fs" % [active_name, active_cooldown]
 		active_label.modulate = Color(1, 1, 1, 0.45)
 	else:
@@ -1788,10 +1861,25 @@ func _draw() -> void:
 	# Shield Wall: a thin violet line in front of the goal while it has blocks left.
 	var shield_color: Color = Upgrades.TYPE_COLORS["Survival"]
 	if state == State.SERVING or state == State.PLAYING:
-		if shields[0] > 0:
+		if shields[0] > 0 and not sabotaged.has("shield_wall"):
 			_draw_glow_rect(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
 		if shields[1] > 0:
 			_draw_glow_rect(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
+
+	# The Squeeze: the closed-in strips are filled, with a bright edge.
+	if squeeze > 0.0 and (state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0):
+		var sq_color: Color = _paddle_color(1)
+		draw_rect(Rect2(0, 0, FIELD.x, squeeze), Color(sq_color, 0.12))
+		draw_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, squeeze), Color(sq_color, 0.12))
+		_draw_glow_rect(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
+		_draw_glow_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
+
+	# The Repeller: a faint field in front of your paddle where the push acts.
+	if opponent.has("repel") and (state == State.SERVING or state == State.PLAYING):
+		var rp_color: Color = _paddle_color(1)
+		var fx := player_paddle.face_x()
+		for i in 5:
+			draw_rect(Rect2(fx, 0, opponent.repel_range * (1.0 - i / 5.0), FIELD.y), Color(rp_color, 0.02))
 
 	# The Tide: the wall gravity pulls toward glows, fading out into the field.
 	if opponent.has("tide") and (state == State.SERVING or state == State.PLAYING):
@@ -1808,6 +1896,10 @@ func _draw() -> void:
 			color = color.darkened(0.15)
 		if p.side == 1 and blink_tell:
 			color.a = 0.25 if fmod(clock, 0.05) < 0.025 else 1.0    # The Blinker's tell
+		if p.side == 1:
+			color.a *= phantom_alpha
+			if color.a <= 0.01:
+				continue
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
 		if face != "":
 			_draw_curved_paddle(p, face, color, p.flash / FLASH_TIME)

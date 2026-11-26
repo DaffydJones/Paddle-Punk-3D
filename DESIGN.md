@@ -49,7 +49,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, Elite versions of the 5 built opponents and 3 bosses, boss pools, 8-floor ramp, Pro tier, mid-run save. Next: new opponents, bosses and upgrades. New upgrade list in draft |
+| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents with Elite versions, boss pools (3 of 12 bosses), 8-floor ramp, Pro tier, mid-run save. Next: the 9 new bosses and new upgrades. New upgrade list in draft |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
@@ -97,7 +97,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 - **Fork:** the Elite is a harder fight that pays a Rare-or-better pick plus 3 bonus coins; the Shop is a second shop on that floor. On floors 1–4 the fork's Elite has its Elite twist and 1 upgrade (2 at heat 4+). On floors 5–8, where everyone is already Elite, it gets one more upgrade ("Elite+"). If fewer than 3 Rare or Legendary upgrades are left, the pick is topped up from the normal pool.
 - **Random shop card:** any match stop has a 2% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
 - **Opponents:** floors 1–4 draw base opponents by band, floors 5–8 their Elite versions (see "Opponent bank"). No opponent repeats in a run; an Elite version counts as a different opponent from its base version. Cards shown but not picked can come back later.
-- **While the bank is small (5 of 20 opponents, 3 of 12 bosses built):** when a floor's bands run out, cards come from other bands; when every opponent (or boss) has been used, the one met longest ago comes back. These fallbacks stop mattering as the bank fills up.
+- **While the bank is incomplete (3 of 12 bosses built):** when a floor's bands run out, cards come from other bands; when every opponent (or boss) has been used, the one met longest ago comes back. With all 20 opponents built, the regular fallbacks are rare; bosses still repeat until the 9 new ones exist.
 - **Bosses:** each floor draws one boss from its 2-floor batch's pool; no boss repeats in a run (see "Boss pools").
 - **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
 - **Lost match:** run over, or Second Wind replays it once.
@@ -163,7 +163,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 **Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
 
-- **20 base opponents, each with an Elite version** (40 encounters). Built: groups A and B (all 13) and The Gambler, The Mirror, with their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
+- **20 base opponents, each with an Elite version** (40 encounters). All 20 are built (Nov 25), each with its Elite version. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
 - **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
 - **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
 - **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
@@ -301,11 +301,11 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 | 13 | **The Bruiser** | Built | Pressure | Its heavy hits jolt your paddle: you move 30% slower for 0.5 s after returning one | B |
 | 14 | The Gambler | Built | Upgrades | Random upgrade swapped before every serve | C |
 | 15 | The Mirror | Built | Upgrades | Copies your upgrades at match start (moved from floors 1 and 3 to Band C, where you own more to copy) | C |
-| 16 | The Phantom | Designed | Information | Its paddle fades out while the ball is on your side (ball stays visible) | C |
-| 17 | **The Saboteur** | New draft | Upgrades | Switches off one of your upgrades at random each point (shown greyed out) | C |
-| 18 | **The Jammer** | New draft | Active | Your Active cooldown runs 50% slower; each of its hits adds 0.5 s to it | C |
-| 19 | **The Repeller** | New draft | Field | Your paddle pushes the ball away from its centre, toward your tips (reverse Magnet) | C |
-| 20 | **The Squeeze** | New draft | Field | Top and bottom walls close in a little on every hit, reset each point | C |
+| 16 | The Phantom | Built | Information | Its paddle fades out while the ball is on your side (ball stays visible) | C |
+| 17 | **The Saboteur** | Built | Upgrades | Switches off one of your upgrades at random each point (shown greyed out) | C |
+| 18 | **The Jammer** | Built | Active | Your Active cooldown runs 50% slower; each of its hits adds 0.5 s to it | C |
+| 19 | **The Repeller** | Built | Field | Your paddle pushes the ball away from its centre, toward your tips (reverse Magnet) | C |
+| 20 | **The Squeeze** | Built | Field | Top and bottom walls close in a little on every hit, reset each point | C |
 
 Design notes on the new drafts:
 - **Pendulum** teaches anticipation: read where the sweep will be, not where the paddle is.
@@ -460,10 +460,10 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 ## Build requirements found during design (do not build yet)
 
 - **AI Actives:** the AI can't use Actives today. The Usurper (Dash, stolen Active, Pulse Shot) and The Champion (Dash, Pulse Shot) need an AI Active system: when to trigger Dash (about to miss), when to fire Pulse Shot (just after its hit), and cooldowns shared with the player's rules. Elite Mirror (copies your Active) needs it too. Build once, used by all three.
-- **Upgrade switch-off:** The Saboteur needs a way to temporarily disable an owned upgrade per point (and show it greyed out).
-- **Field effects:** The Tide (gravity), The Vortex (spin zones), The Repeller (push near your paddle) and The Squeeze (moving walls) need per-match field forces and movable top/bottom walls.
-- **New paddle behaviours:** The Pendulum (always moving), The Blinker (teleport hops), The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks).
-- **Visibility:** The Phantom and The Eclipse need per-object fade and a darkness/light layer that never hides the ball or your paddle.
+- **Upgrade switch-off:** built Nov 25 for The Saboteur (switched-off upgrades show "(OFF)"; Second Wind is never switched off).
+- **Field effects:** The Vortex (spin zones) still needs building. Built Nov 25: The Tide (gravity), The Repeller (push near your paddle), The Squeeze (moving walls).
+- **New paddle behaviours:** The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks). Built Nov 25: The Pendulum (always moving), The Blinker (teleport hops).
+- **Visibility:** The Eclipse needs a darkness/light layer that never hides the ball or your paddle. Built Nov 25: The Phantom's paddle fade.
 - **Twist list for The Collector:** twists need to be data that can be switched on per serve.
 - **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Approved Nov 25; this is the first thing to build.
 - **Bounty tiers:** Grandmaster and Legend AI tiers, used only by The Bounty and Elite Bounty.
