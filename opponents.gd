@@ -60,6 +60,16 @@ extends RefCounted
 ##                you only score through a hole (The Fortress)
 ##   hive_*       boss: drifting drone mini-paddles in its half, how many and
 ##                how fast (The Hive)
+##   vortex_*     boss: spinning zones in mid-field that bend passing balls;
+##                vortex_drift = they wander, px/s (The Vortex)
+##   ai_actives   Actives the AI uses: Dash when it would miss, Pulse Shot /
+##                Split Shot right after its own hit (shared cooldown rules)
+##   copy_active  also copies your Active (Elite Mirror)
+##   phase2_usurp / usurp_at_start  boss: takes your Active for the rest of
+##                the match (Pulse Shot if you have none) (The Usurper)
+##   hydra_*      boss: its paddle is hydra_start + your points pieces, each
+##                hydra_height tall; they move as one until phase 2 (The Hydra)
+##   tier_min     plays at least this tier (Elite Champion: Master)
 ##   tempo_*, beat  boss: balls move at tempo_slow / tempo_fast x speed,
 ##                switching every `beat` s; beat_sync = its returns start a
 ##                fast beat (The Conductor)
@@ -154,9 +164,7 @@ const ALL := {
 	"mirror": {
 		name = "The Mirror", band = "C", twist = "Copies your current upgrades",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0, mirror = true,
-		# DESIGN.md: Elite Mirror also copies your Active. That needs AI Actives
-		# (not built yet), so for now it only gets its upgrades.
-		elite = {twist = "brings upgrades of its own", picks = ["shield_wall", "heavy_hit"]},
+		elite = {twist = "also copies your Active", copy_active = true, picks = ["shield_wall", "heavy_hit"]},
 	},
 	"phantom": {
 		name = "The Phantom", band = "C", twist = "Its paddle fades out while the ball is on your half",
@@ -185,6 +193,29 @@ const ALL := {
 		elite = {twist = "closes in faster", squeeze_px = 18.0, picks = ["ricochet", "quick_feet"]},
 	},
 	# --- Bosses ---
+	"vortex": {
+		name = "The Vortex", boss = true, batch = 3,
+		twist = "A spinning vortex in mid-field bends any ball passing through",
+		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		vortex_count = 1, phase2_vortex_count = 2, phase2_text = "A second vortex, spinning the other way!",
+		elite = {twist = "Drifting vortices; three when cornered", vortex_drift = 30.0, phase2_vortex_count = 3,
+				phase2_text = "Three vortices!"},
+	},
+	"usurper": {
+		name = "The Usurper", boss = true, batch = 3,
+		twist = "Dashes to reach balls it would otherwise miss",
+		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		ai_actives = ["dash"], phase2_usurp = true, phase2_text = "It steals your Active!",
+		elite = {twist = "Steals your Active from the start", usurp_at_start = true,
+				phase2_ai_cooldown_mult = 0.5, phase2_text = "It uses your Active twice as often!"},
+	},
+	"hydra": {
+		name = "The Hydra", boss = true, batch = 3,
+		twist = "Every point you score splits its paddle into one more piece",
+		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		hydra_start = 1, hydra_height = 0.7, phase2_text = "The pieces break formation!",
+		elite = {twist = "Starts split in two; bigger pieces", hydra_start = 2, hydra_height = 0.8},
+	},
 	"conductor": {
 		name = "The Conductor", boss = true, batch = 2,
 		twist = "The ball's speed pulses on a beat: slow, fast, slow…",
@@ -279,6 +310,11 @@ const FORTRESS_X := [1116.0, 1130.0] # left edge of each column (the first one i
 const FORTRESS_BLOCK_W := 10.0
 const HIVE_DRONE_H := 30.0
 const HIVE_BOX := Rect2(640, 40, 380, 568)   # where drones drift (its half, clear of the serve and its paddle)
+const VORTEX_RADIUS := 140.0
+const VORTEX_TURN := 2.4           # rad/s a ball's path turns at a vortex's centre (less toward its edge)
+const VORTEX_BOX := Rect2(420, 150, 312, 348)   # where drifting vortex centres wander
+const AI_DASH_LOOKAHEAD := 0.5
+const HYDRA_SPACING := 1.6         # The Hydra's pieces sit this many piece-heights apart (gaps between)     # the AI only Dashes for a ball this close (seconds away)
 const PHANTOM_FADE := 0.2         # The Phantom fades out / in over this long
 const SQUEEZE_MAX := 162.0         # The Squeeze: each wall moves in at most this far (half the height in all)
 const SABOTAGE_SKIP := ["second_wind"]   # The Saboteur never switches these off
@@ -346,6 +382,7 @@ static func make(id: String, extra := "", floor_number := 1, heat := 0) -> Dicti
 	o.key = key_of(id, elite)
 	o.extra = extra if elite else ""
 	var tier_index := mini(tier_for(heat, floor_number) + int(o.get("tier_bonus", 0)), TIERS.size() - 1)
+	tier_index = maxi(tier_index, int(o.get("tier_min", 0)))
 	var tier: Dictionary = TIERS[tier_index]
 	o.tier = tier.name
 	var floors_up := maxi(0, floor_number - 1)

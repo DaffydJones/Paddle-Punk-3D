@@ -169,6 +169,11 @@ var squeeze := 0.0                 # The Squeeze: how far each wall has moved in
 var fortress: Array = []           # The Fortress: per column, per block: true = still standing
 var drones: Array = []             # The Hive: drone Paddles (kept across points)
 var beat_clock := 0.0              # The Conductor: seconds into this point's beat
+var ai_actives: Array = []         # Actives the AI uses this match (Usurper, Champion, Elite Mirror)
+var ai_cooldowns := {}             # …seconds until each is ready again
+var ai_dash_timer := 0.0           # AI Dash in progress
+var usurped := ""                  # The Usurper holds your Active ("" = you have it)
+var vortices: Array = []           # The Vortex: each {pos, dir (+1/-1), drift}
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -245,6 +250,10 @@ func _physics_process(delta: float) -> void:
 	active_cooldown = maxf(active_cooldown - delta * opponent.get("jam_rate", 1.0), 0.0)   # The Jammer slows it
 	dash_timer = maxf(dash_timer - delta, 0.0)
 	bruise_timer = maxf(bruise_timer - delta, 0.0)
+	ai_dash_timer = maxf(ai_dash_timer - delta, 0.0)
+	for id in ai_cooldowns:
+		ai_cooldowns[id] = maxf(ai_cooldowns[id] - delta, 0.0)
+	_move_vortices(delta)
 	_update_paddle_sizes()
 	_move_player(delta)
 	_move_ai(delta)
@@ -377,6 +386,8 @@ func _paddle_size(side: int) -> Vector2:
 		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
+		if opponent.has("hydra_start") and ai_mains.size() > 1:
+			h *= opponent.hydra_height     # The Hydra's pieces
 	return Vector2(PADDLE_SIZE.x, h)
 
 
@@ -389,6 +400,8 @@ func _paddle_speed(side: int) -> float:
 		speed *= 1.0 - opponent.bruise_slow    # The Bruiser (Dash ignores it)
 	if side == 1 and phase2:
 		speed *= opponent.get("phase2_speed_mult", 1.0)   # The Gatekeeper
+	if side == 1 and ai_dash_timer > 0.0:
+		speed *= Upgrades.DASH_SPEED_MULT
 	return speed
 
 
@@ -542,7 +555,7 @@ func _on_shop_reroll(shop: Node) -> void:
 func _use_active() -> void:
 	if active_id == "":
 		return
-	if active_cooldown > 0.0 or sabotaged.has(active_id):
+	if active_cooldown > 0.0 or sabotaged.has(active_id) or usurped != "":
 		sfx.play("denied")
 		return
 	match active_id:
@@ -730,6 +743,18 @@ func _build_paddles() -> void:
 			p.y = FIELD.y * (i + 0.5) / n
 			if i > 0:
 				ai_mains.append(p)
+	if opponent.has("hydra_start"):
+		# The Hydra: one more piece per point you've scored. Until phase 2
+		# they move as one (see _move_hydra_formation); then each guards a zone.
+		var n: int = opponent.hydra_start + scores[0]
+		for i in n:
+			var p := ai_paddle if i == 0 else Paddle.new(1, ai_x)
+			if phase2:
+				p.min_y = FIELD.y * maxf(0.0, float(i) / n - TWINS_OVERLAP)
+				p.max_y = FIELD.y * minf(1.0, float(i + 1) / n + TWINS_OVERLAP)
+			if i > 0:
+				p.y = ai_y + (i - (n - 1) / 2.0) * PADDLE_SIZE.y * opponent.hydra_height * Opponents.HYDRA_SPACING
+				ai_mains.append(p)
 	paddles = [player_paddle] + ai_mains
 	paddles.append_array(drones)
 	pendulum_shadow = null
@@ -792,6 +817,11 @@ func _move_ai(delta: float) -> void:
 		_move_pendulum(incoming, delta)
 		_move_twins(1, delta)
 		return
+	_ai_try_dash(incoming)
+	if opponent.has("hydra_start") and not phase2 and ai_mains.size() > 1:
+		_move_hydra_formation(incoming, delta)
+		_move_twins(1, delta)
+		return
 	for p in ai_mains:
 		var target: float = (p.min_y + p.max_y) / 2.0
 		var aim := ai_seen_y + ai_offset
@@ -803,6 +833,83 @@ func _move_ai(delta: float) -> void:
 			new_y += signf(diff) * minf(_paddle_speed(1) * delta, absf(diff))
 		_move_paddle(p, new_y, delta)
 	_move_twins(1, delta)
+
+
+## AI Dash (DESIGN.md "AI Actives"): when the next incoming ball is close and
+## its paddle can't get there in time at normal speed, it Dashes.
+func _ai_try_dash(incoming: Ball) -> void:
+	if not ai_actives.has("dash") or ai_cooldowns.get("dash", 0.0) > 0.0 \
+			or state != State.PLAYING or incoming == null or incoming.vel.x <= 0.0:
+		return
+	var arrive := (ai_paddle.face_x() - incoming.pos.x) / incoming.vel.x
+	if arrive > Opponents.AI_DASH_LOOKAHEAD or arrive < 0.0:
+		return
+	var gap := absf(ai_seen_y + ai_offset - ai_paddle.y) - ai_paddle.size.y * 0.4
+	if gap <= 0.0 or gap / _paddle_speed(1) <= arrive:
+		return
+	ai_dash_timer = Upgrades.DASH_TIME
+	_ai_cooldown("dash")
+	sfx.play("dash", 0.8)
+	_spawn_sparks(Vector2(ai_paddle.face_x(), ai_paddle.y), Vector2.RIGHT, Upgrades.TYPE_COLORS["Active"], 8)
+
+
+func _ai_cooldown(id: String) -> void:
+	var mult: float = opponent.get("phase2_ai_cooldown_mult", 1.0) if phase2 else 1.0
+	ai_cooldowns[id] = Upgrades.cooldown(id) * mult
+
+
+## AI Pulse Shot / Split Shot: fired right after its own hit, when ready.
+func _ai_after_hit(b: Ball) -> void:
+	if ai_actives.has("pulse_shot") and ai_cooldowns.get("pulse_shot", 0.0) <= 0.0:
+		_ai_cooldown("pulse_shot")
+		b.vel *= Upgrades.PULSE_SPEED_MULT
+		sfx.play("pulse", _speed_pitch(b) * 0.8)
+		ai_paddle.flash = FLASH_TIME * 2.0
+		_spawn_sparks(b.pos, b.vel.normalized(), Upgrades.TYPE_COLORS["Active"], 14)
+		_add_shake(0.4)
+	elif ai_actives.has("split_shot") and ai_cooldowns.get("split_shot", 0.0) <= 0.0 \
+			and balls.size() < Upgrades.MAX_BALLS:
+		_ai_cooldown("split_shot")
+		_split(b)
+
+
+## The Usurper takes your Active for the rest of the match (and uses it);
+## with no Active to take, it gets Pulse Shot.
+func _usurp() -> void:
+	if usurped != "" or ai_actives.has("pulse_shot") and active_id == "":
+		return
+	var taken := active_id if active_id != "" else "pulse_shot"
+	usurped = active_id
+	if not ai_actives.has(taken):
+		ai_actives.append(taken)
+	ai_cooldowns[taken] = 0.0
+	sfx.play("phase")
+	_update_labels()
+
+
+## The Hydra before phase 2: its pieces move as one, with gaps between them.
+func _move_hydra_formation(incoming: Ball, delta: float) -> void:
+	var n := ai_mains.size()
+	var piece_h: float = ai_mains[0].size.y
+	var spacing := piece_h * Opponents.HYDRA_SPACING
+	var span := spacing * (n - 1) + piece_h
+	var centre: float = (ai_mains[0].y + ai_mains[n - 1].y) / 2.0
+	var target := FIELD.y / 2.0
+	if state == State.PLAYING and incoming != null:
+		# Line up the nearest piece with the ball.
+		var aim := ai_seen_y + ai_offset
+		var best := INF
+		for i in n:
+			var offset := (i - (n - 1) / 2.0) * spacing
+			if absf(aim - (centre + offset)) < absf(best):
+				best = aim - (centre + offset)
+		target = centre + best
+	target = clampf(target, span / 2.0, FIELD.y - span / 2.0)
+	var step := clampf(target - centre, -_paddle_speed(1) * delta, _paddle_speed(1) * delta)
+	if absf(target - centre) <= 4.0:
+		step = 0.0
+	for i in n:
+		_move_paddle(ai_mains[i], centre + step + (i - (n - 1) / 2.0) * spacing, delta)
 
 
 ## The Pendulum never stands still: it chases at full speed when it can,
@@ -918,6 +1025,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 			b.spin = 0.0
 	_apply_magnets(b, delta)
 	_apply_repel(b, delta)
+	_apply_vortices(b, delta)
 	if opponent.has("tide"):
 		b.vel.y += tide_dir * opponent.tide * delta
 
@@ -993,6 +1101,43 @@ func _move_ball(b: Ball, delta: float) -> void:
 		_score(1, b)
 	elif b.pos.x > FIELD.x:
 		_score(0, b)
+
+
+## The Vortex: a ball inside a vortex has its path turned, hardest at the
+## centre. It can't be turned into going straight up and down or backward.
+func _apply_vortices(b: Ball, delta: float) -> void:
+	for v in vortices:
+		var d: float = b.pos.distance_to(v.pos)
+		if d >= Opponents.VORTEX_RADIUS:
+			continue
+		var forward := 1.0 if b.vel.x >= 0.0 else -1.0
+		b.vel = b.vel.rotated(v.dir * Opponents.VORTEX_TURN * (1.0 - d / Opponents.VORTEX_RADIUS) * delta)
+		if absf(b.vel.x) < b.vel.length() * Upgrades.SPLIT_MIN_ACROSS or b.vel.x * forward < 0.0:
+			b.vel = _keep_crossing(Vector2(absf(b.vel.x) * forward, b.vel.y), forward)
+
+
+## The Vortex: `count` vortices stacked in mid-field, alternating spin.
+func _build_vortices() -> void:
+	vortices = []
+	var count: int = opponent.get("phase2_vortex_count", 0) if phase2 else opponent.get("vortex_count", 0)
+	for i in count:
+		var y := FIELD.y / 2.0 + (i - (count - 1) / 2.0) * (300.0 if count == 2 else 200.0)
+		var drift: Vector2 = Vector2.from_angle(randf() * TAU) * opponent.get("vortex_drift", 0.0)
+		vortices.append({pos = Vector2(FIELD.x / 2.0, y), dir = 1.0 if i % 2 == 0 else -1.0, drift = drift})
+
+
+## Elite Vortex: vortices wander slowly inside a mid-field box.
+func _move_vortices(delta: float) -> void:
+	var box: Rect2 = Opponents.VORTEX_BOX
+	for v in vortices:
+		if v.drift == Vector2.ZERO:
+			continue
+		v.pos += v.drift * delta
+		if v.pos.x < box.position.x or v.pos.x > box.end.x:
+			v.drift.x = -v.drift.x
+		if v.pos.y < box.position.y or v.pos.y > box.end.y:
+			v.drift.y = -v.drift.y
+		v.pos = v.pos.clamp(box.position, box.end)
 
 
 ## The Lobber's return: slow until it crosses mid-field, then it ramps up
@@ -1289,6 +1434,8 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 		squeeze = minf(squeeze + opponent.squeeze_px, Opponents.SQUEEZE_MAX)
 	if side == 1 and opponent.get("beat_sync", false):
 		_sync_beat()
+	if side == 1 and not ai_actives.is_empty():
+		_ai_after_hit(b)
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
 	# mirrored by travel direction so "moving up" always bends it back down.
 	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
@@ -1360,6 +1507,12 @@ func _start_phase2() -> void:
 			col.fill(true)
 	if opponent.has("phase2_hive_drones"):
 		_build_drones(opponent.phase2_hive_drones)
+	if opponent.has("phase2_vortex_count"):
+		_build_vortices()
+	if opponent.get("phase2_usurp", false):
+		_usurp()
+	if opponent.has("hydra_start"):
+		_build_paddles()           # The Hydra: its pieces get their own zones
 
 
 ## The Fortress: fresh columns of blocks in front of its goal.
@@ -1548,12 +1701,18 @@ func _score(side: int, b: Ball = null) -> void:
 			_start_phase2()
 	elif opponent.get("steal", 0) > 0:
 		_leech_steal()
+	if side == 0 and opponent.has("hydra_start") and scores[0] < _win_target(0):
+		_build_paddles()           # The Hydra splits into one more piece
+		for p in ai_mains:
+			p.flash = FLASH_TIME * 2.0
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
 	if scores[side] >= _win_target(side):
 		sabotaged = []             # the match is over: everything works again
 		squeeze = 0.0
+		usurped = ""               # The Usurper gives your Active back
+		vortices = []
 		if side == 0:
 			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
 			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
@@ -1609,6 +1768,12 @@ func _start_match(resume := {}) -> void:
 	squeeze = 0.0
 	_build_fortress()
 	drones = []
+	ai_actives = opponent.get("ai_actives", []).duplicate()
+	if opponent.get("copy_active", false) and active_id != "" and not ai_actives.has(active_id):
+		ai_actives.append(active_id)   # Elite Mirror
+	ai_cooldowns = {}
+	ai_dash_timer = 0.0
+	usurped = ""
 	phase2 = false
 	phase_banner = ""
 	walls.clear()
@@ -1630,6 +1795,9 @@ func _start_match(resume := {}) -> void:
 	_build_paddles()
 	if opponent.has("hive_drones"):
 		_build_drones(opponent.hive_drones)
+	_build_vortices()
+	if opponent.get("usurp_at_start", false):
+		_usurp()
 	player_paddle.y = FIELD.y / 2.0
 	for p in ai_mains:
 		p.y = (p.min_y + p.max_y) / 2.0
@@ -1645,6 +1813,11 @@ func _start_match(resume := {}) -> void:
 			fortress = resume.fortress.duplicate(true)
 		if phase2 and opponent.has("phase2_hive_drones"):
 			_build_drones(opponent.phase2_hive_drones)
+		if phase2:
+			_build_vortices()
+			if opponent.get("phase2_usurp", false):
+				_usurp()
+		_build_paddles()           # The Hydra's pieces follow the score
 	_reset_ball()
 	_update_labels()
 	if resume.is_empty():
@@ -1854,6 +2027,8 @@ func _update_labels() -> void:
 	for id in ai_owned:
 		var n: int = ai_owned[id]
 		ai_names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
+	for id in ai_actives:
+		ai_names.append(Upgrades.ALL[id].name)
 	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP \
 			else "%s: %s" % [opponent.name.to_upper(), "  ·  ".join(ai_names)]
 
@@ -1902,7 +2077,10 @@ func _update_active_label() -> void:
 		active_label.text = ""
 		return
 	var active_name: String = Upgrades.ALL[active_id].name.to_upper()
-	if sabotaged.has(active_id):
+	if usurped != "":
+		active_label.text = "%s  STOLEN" % active_name
+		active_label.modulate = Color(1, 1, 1, 0.3)
+	elif sabotaged.has(active_id):
 		active_label.text = "%s  OFF" % active_name
 		active_label.modulate = Color(1, 1, 1, 0.3)
 	elif active_cooldown > 0.0:
@@ -2044,6 +2222,15 @@ func _draw() -> void:
 		draw_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, squeeze), Color(sq_color, 0.12))
 		_draw_glow_rect(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
 		_draw_glow_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
+
+	# The Vortex: a faint rim and spinning arcs (they turn the way the ball bends).
+	if state == State.SERVING or state == State.PLAYING:
+		for v in vortices:
+			var vc: Color = _paddle_color(1)
+			draw_arc(v.pos, Opponents.VORTEX_RADIUS, 0.0, TAU, 48, Color(vc, 0.15), 2.0)
+			for k in 3:
+				var a0: float = clock * v.dir * 1.8 + k * TAU / 3.0
+				draw_arc(v.pos, Opponents.VORTEX_RADIUS * (0.3 + 0.22 * k), a0, a0 + 1.7, 16, Color(vc, 0.3), 3.0)
 
 	# The Repeller: a faint field in front of your paddle where the push acts.
 	if opponent.has("repel") and (state == State.SERVING or state == State.PLAYING):
