@@ -88,6 +88,12 @@ const SPARK_LIFE := 0.35
 const PITCH_RANGE := 0.8           # sounds rise up to +80% pitch at top speed
 const COLOR_GHOST := Color(0.75, 0.85, 1.0)     # pale blue-white
 const COLOR_WALL := Color(1.0, 0.5, 0.15)       # The Architect's walls, orange
+# Art pass (DESIGN.md "Art, audio and feel"): each pair of floors has a tint
+# for the background grid and the top / bottom walls, so the run visibly moves on.
+const FLOOR_TINTS := [Color(0.2, 0.95, 1.0), Color(0.65, 0.4, 1.0), Color(1.0, 0.62, 0.2), Color(1.0, 0.3, 0.35)]
+const GRID_STEP := 48.0
+const GRID_ALPHA := 0.065
+const BORDER_ALPHA := 0.55
 
 # The Architect's walls.
 const WALL_SIZE := Vector2(16, 90)
@@ -97,6 +103,9 @@ const SERVE_CLEARANCE := Rect2(516, 184, 120, 280)  # keep the serve spot clear
 
 var sfx := preload("res://sfx.gd").new()
 var music := Music.new()
+var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted when drawn)
+var vignette_tex: GradientTexture2D  # darkens the field's edges
+var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
 var shake := 0.0                   # 0..1, offset grows with shake²
 var freeze_timer := 0.0
 var reset_pending := false         # serve the next point once the goal freeze ends
@@ -220,6 +229,11 @@ func _ready() -> void:
 	# The background is the clear colour, so labels can sit behind the ball
 	# (z_index -1) without the field covering them.
 	RenderingServer.set_default_clear_color(COLOR_BG)
+	_make_art_textures()
+	background = Node2D.new()
+	background.z_index = -2        # under the labels (-1) and the game (0)
+	background.draw.connect(_draw_background)
+	add_child(background)
 	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
 	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
 	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
@@ -348,6 +362,7 @@ func _process(delta: float) -> void:
 	_update_phantom(delta)
 	_update_active_label()
 	queue_redraw()
+	background.queue_redraw()      # the floor tint changes between floors
 
 
 ## The Phantom's (and The Eclipse's) paddle fades out unless a ball is close enough.
@@ -2593,6 +2608,8 @@ func _update_trail(b: Ball) -> void:
 func _draw() -> void:
 	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
+	_draw_field()
+
 	# Thin solid midline, faintly tinted. The Conductor: field lines pulse
 	# with the beat, bright and in its colour on the fast beat.
 	var line_color := Color(COLOR_FG, 0.12)
@@ -2724,11 +2741,13 @@ func _draw() -> void:
 			for i in 4:
 				draw_circle(b.pos, 40.0 + i * 30.0, Color(COLOR_BALL, 0.025))
 	for b in balls:
-		# Trail: fading, shrinking copies of the ball, oldest first.
+		# Trail: a tapered streak, oldest point first, thicker and brighter
+		# toward the ball.
 		var n: int = b.trail.size()
-		for i in n - 1:             # skip the newest point (that's the ball itself)
+		for i in n - 1:
 			var k := float(i + 1) / n
-			draw_circle(b.trail[i], r * (0.35 + 0.55 * k), Color(COLOR_BALL, 0.35 * k))
+			draw_line(b.trail[i], b.trail[i + 1], Color(COLOR_BALL, 0.4 * k), r * 2.0 * (0.2 + 0.7 * k))
+			draw_circle(b.trail[i + 1], r * (0.2 + 0.7 * k), Color(COLOR_BALL, 0.4 * k))   # round joints
 
 		# Ball, squashed briefly on impact.
 		var squash_k: float = b.squash_timer / SQUASH_TIME
@@ -2741,9 +2760,11 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, r, Color(COLOR_GHOST, 0.15))
 			draw_arc(Vector2.ZERO, r + 2.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.8), 2.0)
 		else:
-			for i in range(3, 0, -1):
-				draw_circle(Vector2.ZERO, r + i * 4.0, Color(COLOR_BALL, 0.08))
+			# Soft glow that grows with speed, a solid ball and a hot white centre.
+			var glow := r * (4.0 + 3.0 * _speed_frac(b))
+			draw_texture_rect(glow_tex, Rect2(-glow, -glow, glow * 2.0, glow * 2.0), false, Color(COLOR_BALL, 0.55))
 			draw_circle(Vector2.ZERO, r, COLOR_BALL)
+			draw_circle(Vector2.ZERO, r * 0.45, Color(1, 1, 1, 0.85))
 			if b.spin != 0.0:
 				# Spinning ball: a dark stripe rotates across it, so you can read the spin.
 				var stripe := Vector2.from_angle(b.spin_angle) * (r - 1.0)
@@ -2754,7 +2775,65 @@ func _draw() -> void:
 			draw_arc(b.decoy_pos(), r + 1.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)
 
 
-## Cheap neon glow: a few translucent, larger copies behind the solid shape.
+## The glow and vignette, made once from gradients (no image files).
+func _make_art_textures() -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.3, Color(1, 1, 1, 0.45))         # bright core, long soft falloff
+	glow_tex = GradientTexture2D.new()
+	glow_tex.gradient = g
+	glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	glow_tex.fill_from = Vector2(0.5, 0.5)
+	glow_tex.fill_to = Vector2(1.0, 0.5)
+	glow_tex.width = 128
+	glow_tex.height = 128
+	var v := Gradient.new()
+	v.set_color(0, Color(0, 0, 0, 0))
+	v.set_color(1, Color(0, 0, 0, 0.6))
+	v.add_point(0.55, Color(0, 0, 0, 0))
+	vignette_tex = GradientTexture2D.new()
+	vignette_tex.gradient = v
+	vignette_tex.fill = GradientTexture2D.FILL_RADIAL
+	vignette_tex.fill_from = Vector2(0.5, 0.5)
+	vignette_tex.fill_to = Vector2(1.15, 0.5)      # reaches into the corners
+	vignette_tex.width = 256
+	vignette_tex.height = 144
+
+
+func _floor_tint() -> Color:
+	return FLOOR_TINTS[clampi((floor_number - 1) / 2, 0, FLOOR_TINTS.size() - 1)]
+
+
+## Background layer: a faint grid in the floor's tint, darker toward the
+## edges. Drawn on its own node so the vignette never dims the labels.
+func _draw_background() -> void:
+	var eclipse: bool = opponent.has("eclipse_light") and state != State.MAP
+	var grid := Color(_floor_tint(), 0.0 if eclipse else GRID_ALPHA)   # The Eclipse: no grid
+	var x := GRID_STEP / 2.0
+	while x < FIELD.x:
+		background.draw_line(Vector2(x, 0), Vector2(x, FIELD.y), grid, 1.0)
+		x += GRID_STEP
+	var y := FIELD.y / 2.0 - floorf(FIELD.y / 2.0 / GRID_STEP) * GRID_STEP
+	while y < FIELD.y:
+		background.draw_line(Vector2(0, y), Vector2(FIELD.x, y), grid, 1.0)
+		y += GRID_STEP
+	background.draw_texture_rect(vignette_tex, Rect2(Vector2.ZERO, FIELD), false)
+
+
+## Glowing top and bottom walls (the ones the ball bounces off).
+func _draw_field() -> void:
+	var alpha := BORDER_ALPHA
+	if opponent.has("eclipse_light") and state != State.MAP:
+		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
+	if alpha <= 0.0:
+		return
+	for wall_y in [0.0, FIELD.y - 3.0]:
+		_draw_glow_rect(Rect2(0, wall_y, FIELD.x, 3.0), Color(_floor_tint(), alpha))
+
+
+## Neon glow: a soft radial glow behind the solid shape, plus a pale core
+## line down a tall shape (a lit tube). `flash` (0..1) brightens it.
 ## `flash` (0..1) brightens the shape toward white and widens the glow.
 ## Mountain / Bowl paddle: the front face (right side) curves out or in.
 func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) -> void:
@@ -2778,7 +2857,10 @@ func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) ->
 
 
 func _draw_glow_rect(rect: Rect2, color: Color, flash := 0.0) -> void:
-	var glow_alpha := 0.08 + 0.1 * flash
-	for i in range(3, 0, -1):
-		draw_rect(rect.grow(i * (4.0 + 3.0 * flash)), Color(color, glow_alpha))
+	var spread := 22.0 + 12.0 * flash
+	draw_texture_rect(glow_tex, rect.grow(spread), false, Color(color, color.a * (0.6 + 0.3 * flash)))
 	draw_rect(rect, color.lerp(Color.WHITE, 0.6 * flash))
+	if rect.size.y > rect.size.x * 3.0 and rect.size.x >= 8.0:
+		var core := Rect2(rect.position.x + rect.size.x * 0.35, rect.position.y + 3.0,
+				rect.size.x * 0.3, rect.size.y - 6.0)
+		draw_rect(core, Color(1, 1, 1, 0.35 * color.a))
