@@ -33,6 +33,15 @@ extends RefCounted
 ##                coin stolen this match (The Leech)
 ##   pendulum     never stops moving and turns around slowly (The Pendulum);
 ##                shadow = a second paddle this tall, mirrored top-to-bottom
+##   blink_*      no sliding: every blink_interval s it jumps up to blink_px
+##                toward its target, flickering for BLINK_TELL s first (The Blinker)
+##   tide         gravity on the ball, px/s², toward the top or bottom wall,
+##                flipping each serve (Elite: every paddle hit) (The Tide)
+##   shrink_*     each of its hits shrinks your paddle until the point ends (The Shrinker)
+##   lob_*        its returns leave at lob_start x speed and ramp to lob_end x
+##                over lob_ramp s once past mid-field (The Lobber)
+##   bruise_*     returning its shot slows your paddle by bruise_slow for
+##                bruise_time s; Dash ignores it (The Bruiser)
 ##   grow_on_score  boss: paddle grows by this fraction per point you score
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
 ##   walls_*, wall_hp  boss: mid-field walls built by The Architect
@@ -86,6 +95,38 @@ const ALL := {
 		name = "The Twins", band = "B", twist = "Two small paddles",
 		speed = 330.0, height = 0.6, aim_error = 30.0, misread = 0.0, twins = true,
 		elite = {twist = "three paddles", twin_count = 3, picks = ["long_paddle"]},
+	},
+	"blinker": {
+		name = "The Blinker", band = "B", twist = "Teleports in short hops instead of sliding",
+		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		blink_interval = 0.35, blink_px = 120.0,
+		elite = {twist = "hops more often, and farther", blink_interval = 0.25, blink_px = 160.0,
+				picks = ["heavy_hit"]},
+	},
+	"tide": {
+		name = "The Tide", band = "B", twist = "Gravity pulls the ball to one wall, flipping each serve",
+		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, tide = 250.0,
+		elite = {twist = "stronger, flips on every hit", tide = 320.0, tide_flip_on_hit = true,
+				picks = ["ricochet"]},
+	},
+	"shrinker": {
+		name = "The Shrinker", band = "B", twist = "Each of its hits shrinks your paddle until the point ends",
+		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		shrink_per_hit = 0.12, shrink_min = 0.5,
+		elite = {twist = "shrinks you faster", shrink_per_hit = 0.18, shrink_min = 0.4, picks = ["magnet"]},
+	},
+	"lobber": {
+		name = "The Lobber", band = "B", twist = "Its returns start slow, then speed up past mid-field",
+		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		lob_start = 0.6, lob_end = 1.5, lob_ramp = 0.3,
+		elite = {twist = "its lobs curve too", spin_returns = 1.0, picks = ["curveball"]},
+	},
+	"bruiser": {
+		name = "The Bruiser", band = "B", twist = "Hits hard; returning its shots slows your paddle",
+		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, upgrades = {heavy_hit = 2},
+		bruise_slow = 0.3, bruise_time = 0.5,
+		elite = {twist = "slows you more, for longer", bruise_slow = 0.45, bruise_time = 0.7,
+				picks = ["heavy_hit"]},
 	},
 	"gambler": {
 		name = "The Gambler", band = "C", twist = "Random upgrade swapped in each point",
@@ -165,6 +206,8 @@ const LEECH_GROWTH_MAX := 0.5
 const PENDULUM_MIN_FRAC := 0.4
 const PENDULUM_REVERSE_TIME := 0.3
 
+const BLINK_TELL := 0.1            # The Blinker flickers this long before each hop
+
 const MISREAD_MIN := 90.0          # a misread aims this far off the ball, or more
 const MISREAD_MAX := 150.0
 
@@ -230,7 +273,10 @@ static func make(id: String, extra := "", floor_number := 1, heat := 0) -> Dicti
 	var tier: Dictionary = TIERS[tier_index]
 	o.tier = tier.name
 	var floors_up := maxi(0, floor_number - 1)
-	o.speed = o.speed * (1.0 + FLOOR_SPEED_BONUS * floors_up) * tier.speed_mult
+	var speed_factor: float = (1.0 + FLOOR_SPEED_BONUS * floors_up) * tier.speed_mult
+	o.speed = o.speed * speed_factor
+	if o.has("blink_px"):
+		o.blink_px = o.blink_px * speed_factor     # The Blinker's hops scale like speed
 	o.aim_error = o.aim_error * maxf(0.2, 1.0 - FLOOR_AIM_BONUS * floors_up) * tier.aim_mult
 	o.misread = maxf(o.get("misread", 0.0), tier.misread)
 	return o

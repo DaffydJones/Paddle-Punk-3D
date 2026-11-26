@@ -157,6 +157,11 @@ var ai_growth := 0.0               # Gatekeeper / Leech: extra paddle height thi
 var changeup_count := 0            # The Changeup: returns made this match (odd = fast)
 var pendulum_vel := 0.0            # The Pendulum: its paddle's current speed, px/s (+ = down)
 var pendulum_shadow: Paddle = null # Elite Pendulum: second paddle, mirrored top-to-bottom
+var blink_timer := 0.0             # The Blinker: seconds until its next hop
+var blink_tell := false            # …flickering: about to hop
+var tide_dir := 1.0                # The Tide: +1 pulls the ball down, -1 up
+var shrink := 0.0                  # The Shrinker: fraction taken off your paddle this point
+var bruise_timer := 0.0            # The Bruiser: your paddle is slowed while > 0
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -229,6 +234,7 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	active_cooldown = maxf(active_cooldown - delta, 0.0)
 	dash_timer = maxf(dash_timer - delta, 0.0)
+	bruise_timer = maxf(bruise_timer - delta, 0.0)
 	_update_paddle_sizes()
 	_move_player(delta)
 	_move_ai(delta)
@@ -345,7 +351,7 @@ func side_stacks(side: int, id: String) -> int:
 func _paddle_size(side: int) -> Vector2:
 	var h := PADDLE_SIZE.y * (1.0 + Upgrades.LONG_PADDLE_BONUS * side_stacks(side, "long_paddle"))
 	if side == 0:
-		h *= paddle_def.get("height_mult", 1.0)
+		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
 	return Vector2(PADDLE_SIZE.x, h)
@@ -356,6 +362,8 @@ func _paddle_speed(side: int) -> float:
 	var speed := base * (1.0 + Upgrades.QUICK_FEET_BONUS * side_stacks(side, "quick_feet"))
 	if side == 0 and dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
+	elif side == 0 and bruise_timer > 0.0:
+		speed *= 1.0 - opponent.bruise_slow    # The Bruiser (Dash ignores it)
 	return speed
 
 
@@ -748,6 +756,10 @@ func _move_ai(delta: float) -> void:
 	var incoming := _first_incoming_ball()
 	if state == State.PLAYING and incoming != null and incoming.ghost_timer <= 0.0:
 		ai_seen_y = incoming.pos.y   # a ghosted ball can't be seen: keep the old guess
+	if opponent.has("blink_px"):
+		_move_blinker(incoming, delta)
+		_move_twins(1, delta)
+		return
 	if opponent.get("pendulum", false):
 		_move_pendulum(incoming, delta)
 		_move_twins(1, delta)
@@ -796,6 +808,26 @@ func _move_pendulum(incoming: Ball, delta: float) -> void:
 		pendulum_vel = -signf(pendulum_vel) * min_speed    # hit an end: bounce off it
 	if pendulum_shadow != null:
 		_move_paddle(pendulum_shadow, FIELD.y - p.y, delta)
+
+
+## The Blinker doesn't slide: every blink_interval it hops up to blink_px
+## toward where it wants to be, flickering for BLINK_TELL s before each hop.
+func _move_blinker(incoming: Ball, delta: float) -> void:
+	var p := ai_paddle
+	var target: float = (p.min_y + p.max_y) / 2.0
+	if state == State.PLAYING and incoming != null:
+		target = ai_seen_y + ai_offset
+	var hop := clampf(target - p.y, -opponent.blink_px, opponent.blink_px)
+	blink_timer -= delta
+	blink_tell = blink_timer <= Opponents.BLINK_TELL and absf(hop) > 6.0
+	if blink_timer > 0.0:
+		_move_paddle(p, p.y, delta)
+		return
+	blink_timer = opponent.blink_interval
+	if absf(hop) > 6.0:
+		_spawn_sparks(Vector2(p.face_x(), p.y), Vector2.UP if hop > 0.0 else Vector2.DOWN, _paddle_color(1), 5)
+		_move_paddle(p, p.y + hop, delta)
+		p.vel = 0.0                # a hop isn't a swing: it doesn't aim the return
 
 
 ## Twin paddles mirror their main paddle top-to-bottom, so together they
@@ -854,9 +886,12 @@ func _move_ball(b: Ball, delta: float) -> void:
 		if absf(b.spin) < 0.005:
 			b.spin = 0.0
 	_apply_magnets(b, delta)
+	if opponent.has("tide"):
+		b.vel.y += tide_dir * opponent.tide * delta
 
 	var prev: Vector2 = b.pos
 	b.pos += b.vel * delta
+	_update_lob(b, prev, delta)
 
 	# Ghost Ball: invisible to the opponent for a moment after crossing mid-field.
 	b.ghost_timer = maxf(b.ghost_timer - delta, 0.0)
@@ -924,6 +959,22 @@ func _move_ball(b: Ball, delta: float) -> void:
 		_score(0, b)
 
 
+## The Lobber's return: slow until it crosses mid-field, then it ramps up
+## to lob_end x the speed it would have had, over lob_ramp seconds.
+func _update_lob(b: Ball, prev: Vector2, delta: float) -> void:
+	if b.lob_armed and prev.x >= FIELD.x / 2.0 and b.pos.x < FIELD.x / 2.0:
+		b.lob_armed = false
+		b.lob_t = 0.0
+		_spawn_sparks(b.pos, b.vel.normalized(), _paddle_color(1), 8)
+	if b.lob_t < 0.0:
+		return
+	b.lob_t += delta
+	var k := minf(b.lob_t / opponent.lob_ramp, 1.0)
+	b.vel = b.vel.normalized() * b.lob_base * lerpf(opponent.lob_start, opponent.lob_end, k)
+	if k >= 1.0:
+		b.lob_t = -1.0
+
+
 ## Magnet: a paddle pulls an incoming ball towards its centre when it's close.
 func _apply_magnets(b: Ball, delta: float) -> void:
 	for side in 2:
@@ -960,6 +1011,8 @@ func _shield_block(b: Ball, side: int) -> void:
 		b.pos.x = FIELD.x - SHIELD_X - r
 		b.vel.x = -absf(b.vel.x)
 	b.spin = 0.0
+	b.lob_armed = false
+	b.lob_t = -1.0
 	b.last_hitter = side
 	sfx.play("shield")
 	_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
@@ -1149,6 +1202,22 @@ func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 ## direction `out_dir` (+1 right, -1 left).
 func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	b.last_hitter = side
+	b.lob_armed = false
+	b.lob_t = -1.0
+	if side == 0 and b.bruising:
+		bruise_timer = opponent.bruise_time        # returned a Bruiser shot
+		_spawn_sparks(Vector2(player_paddle.face_x(), player_paddle.y), Vector2.LEFT, _paddle_color(1), 10)
+	b.bruising = side == 1 and opponent.has("bruise_slow")
+	if side == 1:
+		if opponent.has("lob_start"):
+			b.lob_base = b.vel.length()
+			b.vel *= opponent.lob_start
+			b.lob_armed = true
+		if opponent.has("shrink_per_hit"):
+			shrink = minf(shrink + opponent.shrink_per_hit, 1.0 - opponent.shrink_min)
+			player_paddle.flash = FLASH_TIME
+	if opponent.get("tide_flip_on_hit", false):
+		tide_dir = -tide_dir
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
 	# mirrored by travel direction so "moving up" always bends it back down.
 	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
@@ -1177,6 +1246,9 @@ func _reset_ball() -> void:
 		balls.append(Ball.new(FIELD / 2.0 + Vector2(0, (i - (n - 1) / 2.0) * 70.0)))
 	serve_timer = SERVE_DELAY
 	state = State.SERVING
+	shrink = 0.0
+	bruise_timer = 0.0
+	tide_dir = -tide_dir           # The Tide flips every serve
 	if opponent.get("gambler", false):
 		_gamble()
 	if opponent.has("walls_start"):
@@ -1312,6 +1384,9 @@ func _start_match(resume := {}) -> void:
 	ai_growth = 0.0
 	changeup_count = 0
 	pendulum_vel = 0.0
+	blink_timer = opponent.get("blink_interval", 0.0)
+	blink_tell = false
+	tide_dir = 1.0 if randf() < 0.5 else -1.0
 	phase2 = false
 	phase_banner = ""
 	walls.clear()
@@ -1615,7 +1690,9 @@ func _speed_pitch(b: Ball) -> float:
 
 
 func _paddle_color(side: int) -> Color:
-	return COLOR_PLAYER if side == 0 else opponent.get("color", COLOR_AI)
+	if side == 0:
+		return COLOR_PLAYER.darkened(0.45) if bruise_timer > 0.0 else COLOR_PLAYER
+	return opponent.get("color", COLOR_AI)
 
 
 func _on_paddle_hit(b: Ball, p: Paddle, out_dir: int) -> void:
@@ -1716,10 +1793,21 @@ func _draw() -> void:
 		if shields[1] > 0:
 			_draw_glow_rect(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
 
+	# The Tide: the wall gravity pulls toward glows, fading out into the field.
+	if opponent.has("tide") and (state == State.SERVING or state == State.PLAYING):
+		var tide_color: Color = _paddle_color(1)
+		var wall_y := FIELD.y if tide_dir > 0.0 else 0.0
+		for i in 6:
+			var band := Rect2(0, wall_y - (i + 1) * 12.0 if tide_dir > 0.0 else wall_y + i * 12.0, FIELD.x, 12.0)
+			draw_rect(band, Color(tide_color, 0.10 * (1.0 - i / 6.0)))
+		draw_rect(Rect2(0, wall_y - 3.0 if tide_dir > 0.0 else 0.0, FIELD.x, 3.0), Color(tide_color, 0.7))
+
 	for p in paddles:
 		var color := _paddle_color(p.side)
 		if not p.is_main:
 			color = color.darkened(0.15)
+		if p.side == 1 and blink_tell:
+			color.a = 0.25 if fmod(clock, 0.05) < 0.025 else 1.0    # The Blinker's tell
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
 		if face != "":
 			_draw_curved_paddle(p, face, color, p.flash / FLASH_TIME)

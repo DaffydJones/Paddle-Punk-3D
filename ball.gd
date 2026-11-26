@@ -9,6 +9,10 @@ var last_hitter := -1              # side that last hit it: 0 player, 1 AI, -1 s
 var ghost_armed := false           # Ghost Ball: goes invisible to the AI at mid-field
 var ghost_timer := 0.0             # > 0 while invisible to the AI
 var passing: Array = []            # Twin paddles it is passing through from behind
+var lob_base := 0.0                # The Lobber: speed its return would have had
+var lob_armed := false             # …slowed, waiting to cross mid-field
+var lob_t := -1.0                  # …seconds into the speed-up (-1 = not ramping)
+var bruising := false              # The Bruiser hit it last: returning it slows you
 var trail: Array[Vector2] = []
 var squash_timer := 0.0
 var squash_scale := Vector2.ONE
@@ -27,4 +31,8 @@ func clone() -> RefCounted:
 	b.ghost_armed = ghost_armed
 	b.ghost_timer = ghost_timer
 	b.passing = passing.duplicate()
+	b.lob_base = lob_base
+	b.lob_armed = lob_armed
+	b.lob_t = lob_t
+	b.bruising = bruising
 	return b

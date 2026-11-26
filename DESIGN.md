@@ -163,7 +163,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 **Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
 
-- **20 base opponents, each with an Elite version** (40 encounters). Built: group A (all 7) and The Twins, The Gambler, The Mirror, with their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
+- **20 base opponents, each with an Elite version** (40 encounters). Built: groups A and B (all 13) and The Gambler, The Mirror, with their Elite versions. Elite Mirror doesn't copy your Active yet (needs AI Actives); it only brings its upgrades.
 - **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
 - **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
 - **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
@@ -294,11 +294,11 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 | 6 | **The Pendulum** | Built | Movement | Paddle never stops: it sweeps up and down and can only change speed, not stand still | A |
 | 7 | **The Bounty** | Built | Reward | Plays sharper than its band (+1 tier) but pays double coins | A |
 | 8 | The Twins | Built | Paddle | Two 60% paddles, one per half | B |
-| 9 | The Blinker | Designed | Movement | Teleports in short hops instead of sliding | B |
-| 10 | The Tide | Designed | Field | Gravity pulls the ball toward the top or bottom wall, flipping each serve | B |
-| 11 | The Shrinker | Designed | Pressure | Each of its hits shrinks your paddle until the point ends | B |
-| 12 | **The Lobber** | New draft | Ball | Its returns leave slow, then speed up sharply after mid-field | B |
-| 13 | **The Bruiser** | New draft | Pressure | Its heavy hits jolt your paddle: you move 30% slower for 0.5 s after returning one | B |
+| 9 | The Blinker | Built | Movement | Teleports in short hops instead of sliding | B |
+| 10 | The Tide | Built | Field | Gravity pulls the ball toward the top or bottom wall, flipping each serve | B |
+| 11 | The Shrinker | Built | Pressure | Each of its hits shrinks your paddle until the point ends | B |
+| 12 | **The Lobber** | Built | Ball | Its returns leave slow, then speed up sharply after mid-field | B |
+| 13 | **The Bruiser** | Built | Pressure | Its heavy hits jolt your paddle: you move 30% slower for 0.5 s after returning one | B |
 | 14 | The Gambler | Built | Upgrades | Random upgrade swapped before every serve | C |
 | 15 | The Mirror | Built | Upgrades | Copies your upgrades at match start (moved from floors 1 and 3 to Band C, where you own more to copy) | C |
 | 16 | The Phantom | Designed | Information | Its paddle fades out while the ball is on your side (ball stays visible) | C |
