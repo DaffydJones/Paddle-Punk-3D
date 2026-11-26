@@ -23,6 +23,7 @@ const GodMode := preload("res://god_mode.gd")
 const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
 const Paddles := preload("res://paddles.gd")
+const Settings := preload("res://settings.gd")
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -135,6 +136,9 @@ var shop_free_rerolls := 0         # free shop rerolls left at this step
 var run_end_note := ""             # unlocks earned by the run that just ended
 var unlock_note := ""              # upgrades unlocked by the match just won
 var god_mode := false              # testing: a God Mode loadout is set (F1 on the map)
+## Developer build: God Mode (F1) is available. On in the editor and debug
+## exports; off in release exports (the playtest builds), or with --no-dev.
+var dev_build := OS.is_debug_build() and not OS.get_cmdline_user_args().has("--no-dev")
 var god_loadout := {}              # …its upgrades, given at the start of every run
 var god_active := ""               # …and its Active
 var god_fight := {}                # last opponent picked in God Mode ({id, extra, floor})
@@ -210,6 +214,12 @@ func _ready() -> void:
 	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	_build_paddles()
 	save.load_file()
+	if not save.data.has("full_info"):
+		# First launch: half the testers get full design info, half hidden
+		# (DESIGN.md playtest plan, information A/B test).
+		save.data.full_info = randf() < 0.5
+		save.save_file()
+	Settings.full_info = save.data.full_info
 	_show_run_setup()
 
 
@@ -326,7 +336,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_run_setup()
 	elif state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
-	elif state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
+	elif dev_build and state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_F1 \
 			and is_instance_valid(map_node) and not map_node.is_queued_for_deletion():
 		get_viewport().set_input_as_handled()
@@ -1631,6 +1641,8 @@ func _collector_serve() -> void:
 			opponent[k] = Opponents.ALL[id][k]
 	blink_timer = opponent.get("blink_interval", 0.0)
 	pendulum_vel = 0.0
+	if not Settings.full_info:
+		return                     # hidden info: you work out what it borrowed
 	_add_banner("%s borrows: %s" % [opponent.name.to_upper(), ", ".join(picks.map(func(id):
 			return "%s (%s)" % [Opponents.ALL[id].name, Opponents.COLLECTOR_TWISTS[id].label]))])
 
@@ -1845,7 +1857,9 @@ func _score(side: int, b: Ball = null) -> void:
 		# Boss phase 2 once you're one point from winning.
 		if opponent.has("phase2_text") and not phase2 and scores[0] == _win_target(0) - 1:
 			phase2 = true
-			phase_banner = "%s — PHASE 2\n%s" % [opponent.name.to_upper(), opponent.phase2_text]
+			phase_banner = "%s — PHASE 2" % opponent.name.to_upper()
+			if Settings.full_info:
+				phase_banner += "\n" + opponent.phase2_text   # hidden info: you find out in play
 			sfx.play("phase")
 			_start_phase2()
 		_champion_check()
@@ -1991,6 +2005,10 @@ func _show_run_setup() -> void:
 			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary())
 	setup.start.connect(_new_run)
 	setup.continue_run.connect(_continue_run)
+	setup.info_changed.connect(func(full: bool):
+		Settings.full_info = full
+		save.data.full_info = full
+		save.save_file())
 	add_child(setup)
 	_update_labels()
 
@@ -2158,7 +2176,9 @@ func _update_labels() -> void:
 	ai_score_label.text = str(scores[1])
 	match_label.text = "FLOOR %d/%d  ·  %s" % [floor_number, Opponents.FINAL_FLOOR, _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
-		match_label.text += "  ·  %s (%s)" % [opponent.name.to_upper(), opponent.tier.to_upper()]
+		match_label.text += "  ·  %s" % opponent.name.to_upper()
+		if Settings.full_info:
+			match_label.text += " (%s)" % opponent.tier.to_upper()   # AI tier: design info
 	if heat > 0:
 		match_label.text += "  ·  HEAT %d" % heat
 	if god_mode:
@@ -2183,7 +2203,7 @@ func _update_labels() -> void:
 		ai_names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
 	for id in ai_actives:
 		ai_names.append(Upgrades.ALL[id].name)
-	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP \
+	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP or not Settings.full_info \
 			else "%s: %s" % [opponent.name.to_upper(), "  ·  ".join(ai_names)]
 
 	match state:
@@ -2214,7 +2234,8 @@ func _update_labels() -> void:
 				message_label.text = phase_banner
 			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
-				var hint := "VS %s — %s" % [opponent.name.to_upper(), opponent.twist]
+				var hint := "VS %s — %s" % [opponent.name.to_upper(),
+						opponent.twist if Settings.full_info else opponent.get("hint", "")]
 				if floor_number == 1 and step == 0:
 					hint += "\nW/S, arrows or stick to move — first to %d" % _win_target(0)
 				elif _win_target(0) != WIN_SCORE:

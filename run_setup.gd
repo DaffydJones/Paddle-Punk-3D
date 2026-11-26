@@ -7,11 +7,13 @@ extends CanvasLayer
 
 signal start(heat: int, paddle_id: String)
 signal continue_run
+signal info_changed(full: bool)
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
+const Settings := preload("res://settings.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
 const HISTORY_SHOWN := 3
 const LINE_WIDTH := 900.0          # long info lines wrap at this width
@@ -31,6 +33,8 @@ var _paddle_label: Label
 var _paddle_info: Label
 var _saved_run := ""               # summary of the saved run in progress, "" if none
 var _continue_button: Button
+var _info_button: Button
+var _unlocks_label: Control
 
 var _heat_label: Label
 var _tier_label: Label
@@ -137,7 +141,15 @@ func _ready() -> void:
 		saved.custom_minimum_size.x = LINE_WIDTH
 		column.add_child(saved)
 
-	column.add_child(_unlocks_line())
+	_info_button = _button("", UI.COLOR_DIM, Vector2(0, 32))
+	_info_button.add_theme_font_size_override("font_size", 15)
+	_info_button.pressed.connect(_toggle_info)
+	var info_row := CenterContainer.new()
+	info_row.add_child(_info_button)
+	column.add_child(info_row)
+
+	_unlocks_label = _unlocks_line()
+	column.add_child(_unlocks_label)
 	column.add_child(_history_panel())
 
 	_refresh()
@@ -198,14 +210,18 @@ func _refresh() -> void:
 		if _any_heat and not Paddles.is_unlocked(_paddle, _unlocks, _heat_unlocked):
 			_paddle_info.text += "\n(God Mode: not unlocked yet)"
 	else:
-		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock, def.desc]
+		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock if Settings.full_info else "???", def.desc]
 	_start_button.disabled = not open or _buttons[0].disabled
 	_start_button.text = "Start run" if open else "Locked"
 
 	_heat_label.text = str(_heat)
+	_info_button.text = "Info: %s  (design numbers %s)" % ["FULL" if Settings.full_info else "HIDDEN",
+			"shown" if Settings.full_info else "hidden — learn by playing"]
 	var low: String = Opponents.TIERS[Opponents.tier_for(_heat, 1)].name
 	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, Opponents.ELITE_FROM_FLOOR)].name
 	var tiers := "AI: %s" % low if low == high else "AI: %s on floors 1–4, %s on floors 5–8" % [low, high]
+	if not Settings.full_info:
+		tiers = ""                 # hidden info: the heat number says enough
 	if _heat >= _max_pickable() and _heat < Opponents.MAX_HEAT:
 		tiers += "\nHeat %d unlocks when you win a run at heat %d" % [_heat + 1, _heat]
 	elif _any_heat and _heat > _heat_unlocked:
@@ -220,8 +236,10 @@ func _unlocks_line() -> Control:
 		var name: String = Upgrades.ALL[id].name
 		if _unlocks.has(id):
 			parts.append("%s ✓" % name)
-		else:
+		elif Settings.full_info:
 			parts.append("%s: beat %s" % [name, Opponents.ALL[Upgrades.UNLOCKED_BY[id]].name])
+		else:
+			parts.append("???")
 	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 15, Color(0.7, 0.5, 1.0, 0.9), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.custom_minimum_size.x = LINE_WIDTH   # wraps instead of widening the screen
@@ -280,6 +298,18 @@ func _button(text: String, color: Color, size: Vector2) -> Button:
 	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
 	_buttons.append(b)
 	return b
+
+
+## Design info on / off (the A/B test setting), saved by main.gd.
+func _toggle_info() -> void:
+	Settings.full_info = not Settings.full_info
+	info_changed.emit(Settings.full_info)
+	_refresh()
+	# The unlocks line depends on it too: rebuild it in place.
+	var old := _unlocks_label
+	_unlocks_label = _unlocks_line()
+	old.add_sibling(_unlocks_label)
+	old.queue_free()
 
 
 func _on_continue() -> void:

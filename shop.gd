@@ -135,7 +135,7 @@ func _make_card(id: String) -> Button:
 	if cap > 0:
 		info += " · %d/%d" % [_owned.get(id, 0), cap]
 	content.add_child(UI.label(info, 14, UI.COLOR_DIM))
-	content.add_child(UI.label(def.desc, 16, UI.COLOR_TEXT, true))
+	content.add_child(UI.label(Upgrades.describe(id), 16, UI.COLOR_TEXT, true))
 	if Upgrades.is_active(id) and _active_id != "":
 		content.add_child(UI.label("Replaces " + Upgrades.ALL[_active_id].name, 14, color, true))
 	var price_label := UI.label("%d coins" % price, 22, COLOR_COINS if affordable else COLOR_TOO_EXPENSIVE)

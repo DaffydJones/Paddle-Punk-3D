@@ -544,9 +544,9 @@ Notes:
 ### Build needs for playtesting (do not build yet)
 
 - Godot export presets: Web (single-threaded) and Windows.
-- A setting to show or hide design-build information (for the A/B test).
+- A setting to show or hide design-build information (for the A/B test). **Built Nov 25:** each new player is assigned FULL or HIDDEN at random on first launch; the pre-run screen shows it and can switch it. HIDDEN shows map hints instead of twists, plain upgrade descriptions, no AI tiers, no opponent upgrade list, phase 2 banners without the change, no Collector announcements, "???" for unlock conditions and heat without tiers.
 - "Copy run summary" button.
-- God Mode hidden behind a developer flag in playtest builds.
+- God Mode hidden behind a developer flag in playtest builds. **Built Nov 25:** F1 works only in debug builds (the editor and debug exports); release exports have no God Mode.
 - A butler upload script.
 
 ## Art, audio and feel

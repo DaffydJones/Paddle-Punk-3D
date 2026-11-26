@@ -12,6 +12,7 @@ signal chosen(index: int)
 
 const Opponents := preload("res://opponents.gd")
 const UI := preload("res://ui_style.gd")
+const Settings := preload("res://settings.gd")
 const INPUT_DELAY := 0.5           # so a key still held from the last screen can't auto-pick
 const CARD_SIZE := Vector2(150, 140)
 const CARD_PADDING := 32.0         # card_button's margins, top + bottom
@@ -127,7 +128,7 @@ func _make_step(i: int) -> Control:
 		var p := UI.card_panel(CARD_SIZE, UI.COLOR_BOSS)
 		var content: VBoxContainer = p.get_meta("content")
 		content.add_child(UI.label(_boss.name, 20, UI.COLOR_BOSS, true))
-		content.add_child(UI.label(_boss.twist, 15, UI.COLOR_DIM, true))
+		content.add_child(UI.label(_boss.twist if Settings.full_info else _boss.hint, 15, UI.COLOR_DIM, true))
 		col.add_child(p)
 	else:
 		var p := UI.card_panel(CARD_SIZE, Color(1, 1, 1, 0.2))
@@ -154,8 +155,9 @@ func _make_choice(def: Dictionary, index: int) -> Button:
 	else:
 		content.add_child(UI.label(def.name, 20, color, true))
 		if def.get("fork", false):
-			content.add_child(UI.label("Rare+ pick · +%d coins" % Opponents.FORK_ELITE_COINS, 13, COLOR_COINS, true))
-		content.add_child(UI.label(def.twist, 14, UI.COLOR_TEXT, true))
+			var reward := "Rare+ pick · +%d coins" % Opponents.FORK_ELITE_COINS if Settings.full_info else "A rare reward"
+			content.add_child(UI.label(reward, 13, COLOR_COINS, true))
+		content.add_child(UI.label(def.twist if Settings.full_info else def.hint, 14, UI.COLOR_TEXT, true))
 	# Buttons don't grow with their text: Elite cards (longer twists) grow here.
 	content.minimum_size_changed.connect(func():
 		card.custom_minimum_size.y = maxf(CARD_SIZE.y, content.get_combined_minimum_size().y + CARD_PADDING))

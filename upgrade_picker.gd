@@ -126,7 +126,7 @@ func _make_card(id: String) -> Button:
 	if cap > 0:
 		info += " · %d/%d" % [_owned.get(id, 0), cap]
 	content.add_child(UI.label(info, 15, UI.COLOR_DIM))
-	content.add_child(UI.label(def.desc, 17, UI.COLOR_TEXT, true))
+	content.add_child(UI.label(Upgrades.describe(id), 17, UI.COLOR_TEXT, true))
 	if Upgrades.is_active(id):
 		var note := "Use with Space / gamepad A"
 		if _active_id != "":
