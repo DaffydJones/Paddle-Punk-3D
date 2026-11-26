@@ -94,6 +94,9 @@ const FLOOR_TINTS := [Color(0.2, 0.95, 1.0), Color(0.65, 0.4, 1.0), Color(1.0, 0
 const GRID_STEP := 48.0
 const GRID_ALPHA := 0.065
 const BORDER_ALPHA := 0.55
+const SCREEN_FLASH_TIME := 0.25
+const SCORE_POP := 1.35            # a score label jumps to this scale when it changes
+const ATTRACT_OPPONENT := "sniper" # the demo rally's right-hand AI
 
 # The Architect's walls.
 const WALL_SIZE := Vector2(16, 90)
@@ -106,6 +109,10 @@ var music := Music.new()
 var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted when drawn)
 var vignette_tex: GradientTexture2D  # darkens the field's edges
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
+var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
+var screen_flash := 0.0            # goal: brief full-field flash in the scorer's colour
+var screen_flash_color := Color.WHITE
+var shown_scores := [0, 0]         # last scores on the labels, to pop them when they change
 var shake := 0.0                   # 0..1, offset grows with shake²
 var freeze_timer := 0.0
 var reset_pending := false         # serve the next point once the goal freeze ends
@@ -236,6 +243,13 @@ func _ready() -> void:
 	add_child(background)
 	player_score_label = _make_label(64, Vector2(-120, 24), COLOR_PLAYER)
 	ai_score_label = _make_label(64, Vector2(120, 24), COLOR_AI)
+	for l in [player_score_label, ai_score_label]:
+		# Neon glow on the digits: a soft shadow with no offset.
+		l.add_theme_color_override("font_shadow_color", Color(l.get_theme_color("font_color"), 0.55))
+		l.add_theme_constant_override("shadow_outline_size", 14)
+		l.add_theme_constant_override("shadow_offset_x", 0)
+		l.add_theme_constant_override("shadow_offset_y", 0)
+		l.pivot_offset = l.size / 2.0
 	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
 	message_label.position.x = MESSAGE_MARGIN          # long twists wrap instead of running off screen
 	message_label.size.x = FIELD.x - 2.0 * MESSAGE_MARGIN
@@ -356,6 +370,7 @@ func _process(delta: float) -> void:
 		s.vel *= 1.0 - 4.0 * delta     # drag
 		s.life -= delta
 	sparks = sparks.filter(func(s): return s.life > 0.0)
+	screen_flash = maxf(screen_flash - delta, 0.0)
 	for ring in rings:
 		ring.life -= delta
 	rings = rings.filter(func(ring): return ring.life > 0.0)
@@ -413,6 +428,7 @@ func _show_title() -> void:
 	balls.clear()
 	music.want("title")
 	music.prefetch("floor1")
+	_start_attract()
 	var title := TitleMenu.new()
 	title.setup(not save.load_run().is_empty())
 	title.play.connect(func():
@@ -423,6 +439,48 @@ func _show_title() -> void:
 	add_child(title)
 	menu_node = title
 	_update_labels()
+
+
+## Attract mode: a silent AI-vs-AI rally behind the title and pre-run
+## screens. It never touches the saved run (a run continued later is loaded
+## from the save file), keeps no score and makes no sound or shake.
+func _start_attract() -> void:
+	if attract:
+		return
+	attract = true
+	sfx.quiet = true
+	owned = {}
+	ai_owned = {}
+	active_id = ""
+	opponent = Opponents.make(ATTRACT_OPPONENT, "", 3, 3)
+	opponent_id = ATTRACT_OPPONENT
+	floor_number = 1
+	_start_match()
+	_update_labels()
+
+
+func _stop_attract() -> void:
+	if not attract:
+		return
+	attract = false
+	sfx.quiet = false
+	balls.clear()
+	walls.clear()
+	state = State.MAP
+	scores = [0, 0]
+	shown_scores = [0, 0]
+
+
+## The demo rally's left paddle: chase the ball coming its way, a little off.
+func _move_attract_player(delta: float) -> void:
+	var target := FIELD.y / 2.0
+	for b in balls:
+		if b.vel.x < 0.0:
+			target = b.pos.y + sin(clock * 1.7) * 30.0
+	var p := player_paddle
+	var diff := target - p.y
+	var step := clampf(diff, -PLAYER_SPEED * 0.85 * delta, PLAYER_SPEED * 0.85 * delta)
+	_move_paddle(p, p.y + (step if absf(diff) > 4.0 else 0.0), delta)
 
 
 ## `back_to`: the menu to give focus back to when Settings closes.
@@ -440,7 +498,7 @@ func _open_settings(back_to: Node) -> void:
 ## Pausing works during a match and on the map (not on other screens,
 ## which don't run on a clock).
 func _can_pause() -> bool:
-	if pause_node != null or get_tree().paused:
+	if attract or pause_node != null or get_tree().paused:
 		return false
 	if state == State.SERVING or state == State.PLAYING:
 		return true
@@ -1004,6 +1062,9 @@ func _update_paddle_sizes() -> void:
 
 
 func _move_player(delta: float) -> void:
+	if attract:
+		_move_attract_player(delta)
+		return
 	var dir := 0.0
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
 		dir -= 1.0
@@ -2014,6 +2075,13 @@ func _gamble() -> void:
 
 ## `side` scored with ball `b`. Any point ends the rally for every ball.
 func _score(side: int, b: Ball = null) -> void:
+	if attract:                    # demo rally: just the goal effect, then serve again
+		serve_dir = -1 if side == 1 else 1
+		_on_goal(side, b)
+		state = State.SERVING
+		serve_timer = INF
+		reset_pending = true
+		return
 	# Match Point: the first point of the match counts double.
 	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
 	if side == 0:
@@ -2169,6 +2237,7 @@ func _start_match(resume := {}) -> void:
 ## The screen before every run: pick the heat, see the run history.
 func _show_run_setup() -> void:
 	music.want("title")
+	_start_attract()
 	if is_instance_valid(run_end_layer):
 		run_end_layer.queue_free()
 	run_end_layer = null
@@ -2228,6 +2297,8 @@ func _finish_run(won: bool) -> void:
 ## "map" (also covers an open shop: its stock is kept), "match" (between
 ## points, at this score) or "pick" (a won match's upgrade pick).
 func _save_run(phase := "map") -> void:
+	if attract:
+		return                     # the demo rally is never saved
 	var run := {
 		phase = phase, heat = heat, paddle_id = paddle_id,
 		floor_number = floor_number, step = step, beaten = beaten, used = used,
@@ -2259,6 +2330,7 @@ func _saved_run_summary() -> String:
 
 ## Picks the saved run back up where it was left.
 func _continue_run() -> void:
+	_stop_attract()
 	var run := save.load_run()
 	if run.is_empty():
 		_show_run_setup()
@@ -2380,6 +2452,7 @@ func _upgrade_summary() -> String:
 
 
 func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
+	_stop_attract()
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
@@ -2420,6 +2493,13 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
+	for i in 2:
+		if scores[i] > shown_scores[i]:
+			_pop_label(player_score_label if i == 0 else ai_score_label)
+	shown_scores = scores.duplicate()
+	for l in [player_score_label, ai_score_label, match_label, coins_label, upgrades_label,
+			active_label, ai_upgrades_label, message_label]:
+		l.visible = not attract    # the demo rally shows no game text
 	match_label.text = "FLOOR %d/%d  ·  %s" % [floor_number, Opponents.FINAL_FLOOR, _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
@@ -2494,6 +2574,12 @@ func _update_labels() -> void:
 				message_label.text = ""
 
 
+## A score that just changed jumps up and settles back.
+func _pop_label(l: Label) -> void:
+	l.scale = Vector2.ONE * SCORE_POP
+	create_tween().tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func _update_active_label() -> void:
 	if active_id == "":
 		active_label.text = ""
@@ -2536,6 +2622,8 @@ func _on_paddle_hit(b: Ball, p: Paddle, out_dir: int) -> void:
 	p.flash = FLASH_TIME
 	_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
 	_spawn_sparks(b.pos, Vector2(out_dir, 0), _paddle_color(p.side), 4 + int(8 * frac))
+	# A ring at the hit, bigger the faster the ball.
+	rings.append({pos = b.pos, life = 0.22, max_life = 0.22, radius = 26.0 + 44.0 * frac, color = _paddle_color(p.side)})
 	if b.vel.length() >= SHAKE_HIT_MIN_SPEED:
 		_add_shake(0.25 + 0.3 * frac)
 
@@ -2575,12 +2663,17 @@ func _on_goal(side: int, b: Ball) -> void:
 	goal_flash[edge] = FLASH_TIME * 2.0
 	var x := 0.0 if edge == 0 else FIELD.x
 	var burst_y := clampf(b.pos.y, 0.0, FIELD.y) if b != null else FIELD.y / 2.0
-	_spawn_sparks(Vector2(x, burst_y), Vector2(1 if edge == 0 else -1, 0), _paddle_color(side), 32)
+	_spawn_sparks(Vector2(x, burst_y), Vector2(1 if edge == 0 else -1, 0), _paddle_color(side), 48)
+	rings.append({pos = Vector2(x, burst_y), life = 0.45, max_life = 0.45, radius = 170.0, color = _paddle_color(side)})
+	screen_flash = SCREEN_FLASH_TIME
+	screen_flash_color = _paddle_color(side)
 	_add_shake(0.7)
 	freeze_timer = GOAL_FREEZE
 
 
 func _add_shake(amount: float) -> void:
+	if attract:
+		return
 	shake = minf(shake + amount * settings.get("shake", 1.0), 1.0)
 
 
@@ -2609,6 +2702,8 @@ func _draw() -> void:
 	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
 	_draw_field()
+	if screen_flash > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, FIELD), Color(screen_flash_color, 0.12 * screen_flash / SCREEN_FLASH_TIME))
 
 	# Thin solid midline, faintly tinted. The Conductor: field lines pulse
 	# with the beat, bright and in its colour on the fast beat.

@@ -50,7 +50,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
 | **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. 29 upgrades. Next: playtest round 1 |
-| 8. Polish and Steam | Started Nov 25: title, pause and settings menus; music; art pass round 1 |
+| 8. Polish and Steam | Started Nov 25: title, pause and settings menus; music; art pass rounds 1–2 |
 
 Not built yet: local 2-player versus mode, the release-build information pass above.
 
@@ -559,6 +559,7 @@ Notes:
 - **Audio (built):** procedural synth for every effect; pitch rises with ball speed.
 - **Music (built Nov 25):** generated in code like the sound effects, no audio files. A calm title track (84 BPM) and an 8-bar synthwave loop per floor (96–128 BPM, its own key and chords, busier on later floors: drums, octave bass, pad, arpeggio). Tracks render a little each frame (3 ms during a match, 10 ms on menus); the next floor's renders in the background. A lost run fades to silence. Music volume in Settings.
 - **Art pass, first round (Nov 25):** soft radial glows (generated gradients, no image files) on the ball, paddles, walls and blocks, with a pale core line down each paddle; a ball glow that grows with speed and a tapered streak for a trail; glowing top and bottom walls; a faint background grid and a vignette, drawn behind the labels. Each pair of floors has its own tint for the grid and walls: 1–2 cyan, 3–4 violet, 5–6 amber, 7–8 red. The Eclipse hides the grid and dims the walls (Elite: no walls).
+- **Art pass, second round (Nov 25):** an attract mode, a silent AI-vs-AI rally behind the title and pre-run screens (no score, no saves, no shake; your run is untouched). Glowing score digits that pop when they change. Goals flash the field in the scorer's colour with a shockwave ring and more sparks. Each paddle hit sends out a ring that grows with ball speed.
 - **Readability rule:** effects never hide the ball from the player.
 
 ## Roadmap ahead

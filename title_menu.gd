@@ -23,7 +23,7 @@ func setup(has_saved_run: bool) -> void:
 
 func _ready() -> void:
 	layer = 10
-	var column := UI.menu_column(self, 0.9, 16)
+	var column := UI.menu_column(self, 0.72, 16)   # the attract-mode rally shows through
 	var title := UI.label("PADDLE PUNK", 72, COLOR_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)

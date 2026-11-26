@@ -64,7 +64,12 @@ func _ready() -> void:
 
 
 ## Play a sound. pitch 1.0 = as generated; 2.0 = an octave up.
+var quiet := false                 # attract mode: the demo rally makes no sound
+
+
 func play(sound: String, pitch := 1.0) -> void:
+	if quiet:
+		return
 	var player: AudioStreamPlayer = _players.get(sound)
 	if player == null:
 		return
