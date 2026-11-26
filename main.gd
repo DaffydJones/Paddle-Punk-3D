@@ -168,6 +168,7 @@ var sabotaged: Array = []          # The Saboteur: your upgrade ids switched off
 var squeeze := 0.0                 # The Squeeze: how far each wall has moved in this point, px
 var fortress: Array = []           # The Fortress: per column, per block: true = still standing
 var drones: Array = []             # The Hive: drone Paddles (kept across points)
+var beat_clock := 0.0              # The Conductor: seconds into this point's beat
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -254,6 +255,7 @@ func _physics_process(delta: float) -> void:
 			if serve_timer <= 0.0:
 				_launch_ball()
 		State.PLAYING:
+			_tick_beat(delta)
 			for b in balls.duplicate():
 				_move_ball(b, delta)
 				if state != State.PLAYING:
@@ -920,7 +922,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.vel.y += tide_dir * opponent.tide * delta
 
 	var prev: Vector2 = b.pos
-	b.pos += b.vel * delta
+	b.pos += b.vel * delta * _tempo()
 	_update_lob(b, prev, delta)
 
 	# Ghost Ball: invisible to the opponent for a moment after crossing mid-field.
@@ -1285,6 +1287,8 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 		active_cooldown = minf(active_cooldown + opponent.jam_add, Upgrades.cooldown(active_id))
 	if opponent.has("squeeze_px"):
 		squeeze = minf(squeeze + opponent.squeeze_px, Opponents.SQUEEZE_MAX)
+	if side == 1 and opponent.get("beat_sync", false):
+		_sync_beat()
 	# Curveball: moving while hitting puts side spin on the ball. The turn is
 	# mirrored by travel direction so "moving up" always bends it back down.
 	b.spin = Upgrades.CURVE_DIRECTION * motion * out_dir * Upgrades.CURVE_TURN_RATE * side_stacks(side, "curveball")
@@ -1316,6 +1320,7 @@ func _reset_ball() -> void:
 	shrink = 0.0
 	bruise_timer = 0.0
 	squeeze = 0.0
+	beat_clock = 0.0               # every point starts on a slow beat
 	tide_dir = -tide_dir           # The Tide flips every serve
 	_sabotage()
 	if opponent.get("gambler", false):
@@ -1397,6 +1402,41 @@ func _hit_fortress(b: Ball, prev: Vector2) -> bool:
 		_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
 		return true
 	return false
+
+
+## The Conductor's beat: how long each slow / fast half lasts right now.
+func _beat_period() -> float:
+	return opponent.phase2_beat if phase2 and opponent.has("phase2_beat") else opponent.get("beat", 0.0)
+
+
+func _beat_fast() -> bool:
+	var period := _beat_period()
+	return period > 0.0 and int(beat_clock / period) % 2 == 1
+
+
+## Ball speed multiplier from The Conductor's beat (1 for everyone else).
+func _tempo() -> float:
+	if not opponent.has("tempo_slow"):
+		return 1.0
+	return opponent.tempo_fast if _beat_fast() else opponent.tempo_slow
+
+
+func _tick_beat(delta: float) -> void:
+	if not opponent.has("tempo_slow"):
+		return
+	var was_fast := _beat_fast()
+	beat_clock += delta
+	if _beat_fast() != was_fast:
+		sfx.play("beat", 1.5 if _beat_fast() else 0.75)
+
+
+## Elite Conductor: its return starts a fast beat, so the ball comes at you fast.
+func _sync_beat() -> void:
+	if _beat_fast():
+		return
+	var period := _beat_period()
+	beat_clock = (floorf(beat_clock / period) + 1.0) * period
+	sfx.play("beat", 1.5)
 
 
 ## The Hive: make sure there are `count` drones, and set their drift speed.
@@ -1968,8 +2008,17 @@ func _update_trail(b: Ball) -> void:
 func _draw() -> void:
 	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
-	# Thin solid midline, faintly tinted.
-	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), Color(COLOR_FG, 0.12), 2.0)
+	# Thin solid midline, faintly tinted. The Conductor: field lines pulse
+	# with the beat, bright and in its colour on the fast beat.
+	var line_color := Color(COLOR_FG, 0.12)
+	if opponent.has("tempo_slow") and state == State.PLAYING:
+		var period := _beat_period()
+		var into := fmod(beat_clock, period) / period            # 0 -> 1 through this half-beat
+		var pulse := 1.0 - into
+		line_color = Color(_paddle_color(1), 0.25 + 0.5 * pulse) if _beat_fast() else Color(COLOR_FG, 0.12 + 0.15 * pulse)
+		for y in [1.0, FIELD.y - 1.0]:
+			draw_line(Vector2(0, y), Vector2(FIELD.x, y), line_color, 2.0)
+	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), line_color, 2.0)
 
 	# Goal edges flash in the scorer's colour.
 	for edge in 2:

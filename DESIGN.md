@@ -392,7 +392,9 @@ The Blinker's flicker is a learnable tell: kept in the finished game, never expl
 | The Architect | Mid-field walls that break after 3 hits; 1 wall, +1 per serve up to 2 | Up to 3 walls | Use walls as bank shots | Split Shot, Ricochet, Heavy Hit |
 | The Conductor | Ball speed pulses on a beat: ×0.75 / ×1.3, switching every 2 s, shown by pulsing field lines and the music | Beat every 1 s | Timing | Pulse Shot on the fast beat, Magnet |
 
-**Elite versions (heat 5 only for this batch):** Juggler 3 balls, 4 in phase 2 · Architect walls take 5 hits, up to 3 walls (4 in phase 2) · Conductor swings ×0.6 / ×1.5 and times its returns to land on the fast beat.
+**Elite versions (heat 5 only for this batch):** Juggler 3 balls, 4 in phase 2 · Architect walls take 5 hits, up to 3 walls (4 in phase 2) · Conductor swings ×0.6 / ×1.5 and times its returns to land on the fast beat (built as: each of its returns starts a fast beat).
+
+**Built (Nov 25):** with no music yet, the beat shows as pulsing field lines (in its colour on the fast beat) and a tick when the tempo changes. Every point starts on a slow beat.
 
 **Finished-game map hints:** Juggler "Watch both." · Architect "It builds while you play." · Conductor "Keep the beat."
 
@@ -485,7 +487,7 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 | **The Hive** | Built | I (1–2) | Small drone paddles drift around its half and return balls | Drones speed up and multiply |
 | The Juggler | Built | II (3–4) | 2 balls from the first serve | Three balls |
 | The Architect | Built | II (3–4) | Builds mid-field walls that break after 3 hits | Up to 3 walls |
-| **The Conductor** | New draft | II (3–4) | Ball speed pulses on a beat (fast/slow every 2 s), synced to the music | Tempo doubles |
+| **The Conductor** | Built | II (3–4) | Ball speed pulses on a beat (fast/slow every 2 s), synced to the music | Tempo doubles |
 | **The Vortex** | New draft | III (5–6) | A spinning vortex in mid-field bends any ball that passes near it | Second vortex, spinning the other way |
 | **The Usurper** | New draft | III (5–6) | Plays normally, with a strong Active of its own (Dash) | Steals your Active for the rest of the match and uses it |
 | **The Hydra** | New draft | III (5–6) | Every point you score splits its paddle into one more piece (1 → 2 → 3) | Pieces move independently |

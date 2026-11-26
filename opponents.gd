@@ -60,6 +60,9 @@ extends RefCounted
 ##                you only score through a hole (The Fortress)
 ##   hive_*       boss: drifting drone mini-paddles in its half, how many and
 ##                how fast (The Hive)
+##   tempo_*, beat  boss: balls move at tempo_slow / tempo_fast x speed,
+##                switching every `beat` s; beat_sync = its returns start a
+##                fast beat (The Conductor)
 ##   elite        the Elite version: its twist text (added to the base one;
 ##                a boss's replaces it), fields that override the
 ##                base ones, `upgrades` added on top, and `picks`, the upgrades
@@ -182,6 +185,15 @@ const ALL := {
 		elite = {twist = "closes in faster", squeeze_px = 18.0, picks = ["ricochet", "quick_feet"]},
 	},
 	# --- Bosses ---
+	"conductor": {
+		name = "The Conductor", boss = true, batch = 2,
+		twist = "The ball's speed pulses on a beat: slow, fast, slow…",
+		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		tempo_slow = 0.75, tempo_fast = 1.3, beat = 2.0, phase2_beat = 1.0,
+		phase2_text = "The tempo doubles!",
+		elite = {twist = "Wilder tempo, and it hits on the fast beat", tempo_slow = 0.6, tempo_fast = 1.5,
+				beat_sync = true},
+	},
 	"gatekeeper": {
 		name = "The Gatekeeper", boss = true, batch = 1, twist = "Grows each time you score",
 		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.5,

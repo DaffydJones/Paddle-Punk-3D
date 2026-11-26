@@ -34,6 +34,7 @@ func _ready() -> void:
 	_add("wallbreak", _tone([[520.0, 90.0, 0.3]], "square", 0.2))
 	_add("phase",   _tone([[220.0, 220.0, 0.12], [330.0, 330.0, 0.12], [440.0, 445.0, 0.3]], "square", 0.18))
 	_add("shield",  _tone([[200.0, 420.0, 0.16]], "square", 0.2))
+	_add("beat",    _tone([[1000.0, 980.0, 0.04]], "square", 0.12))   # The Conductor's tempo change
 	_add("secondwind", _tone([[392.0, 392.0, 0.12], [523.0, 523.0, 0.12], [784.0, 790.0, 0.35]], "triangle", 0.55))
 
 
