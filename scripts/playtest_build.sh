@@ -25,6 +25,7 @@ echo "Paddle Punk $VERSION — exporting with $GODOT"
 
 rm -rf build/web build/windows
 mkdir -p build/web build/windows
+touch build/.gdignore              # keep Godot from importing its own build output
 # Release exports: no God Mode (it's debug-build only).
 "$GODOT" --headless --path . --export-release "Web" build/web/index.html
 "$GODOT" --headless --path . --export-release "Windows Desktop" build/windows/PaddlePunk.exe

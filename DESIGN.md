@@ -543,7 +543,7 @@ Notes:
 
 ### Build needs for playtesting (do not build yet)
 
-- Godot export presets: Web (single-threaded) and Windows. **Built Nov 25** (`export_presets.cfg`; Web uses the Compatibility renderer). Exporting needs Godot's export templates installed.
+- Godot export presets: Web (single-threaded) and Windows. **Built Nov 25** (`export_presets.cfg`; Web uses the Compatibility renderer). Exporting needs Godot's export templates installed (4.7.2 installed Nov 25). First export Nov 25: Web build 39 MB (mostly the engine's .wasm), Windows .exe 109 MB; the Web build boots and plays in Firefox (WebGL 2, single-threaded). Audio not yet checked in a browser.
 - A setting to show or hide design-build information (for the A/B test). **Built Nov 25:** each new player is assigned FULL or HIDDEN at random on first launch; the pre-run screen shows it and can switch it. HIDDEN shows map hints instead of twists, plain upgrade descriptions, no AI tiers, no opponent upgrade list, phase 2 banners without the change, no Collector announcements, "???" for unlock conditions and heat without tiers.
 - "Copy run summary" button. **Built Nov 25:** on the run-over and run-won screens. It copies the version, date, heat, paddle, info mode, result, floor reached, upgrades and every match played (floor, opponent, score). The build's version is set in project.godot (`0.9.0-playtest1`).
 - God Mode hidden behind a developer flag in playtest builds. **Built Nov 25:** F1 works only in debug builds (the editor and debug exports); release exports have no God Mode.
