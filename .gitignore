@@ -9,3 +9,6 @@
 .DS_Store
 Thumbs.db
 *.tmp
+
+# itch.io upload target (yourname/paddle-punk), local only
+.itch_target

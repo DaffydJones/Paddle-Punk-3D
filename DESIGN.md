@@ -547,7 +547,7 @@ Notes:
 - A setting to show or hide design-build information (for the A/B test). **Built Nov 25:** each new player is assigned FULL or HIDDEN at random on first launch; the pre-run screen shows it and can switch it. HIDDEN shows map hints instead of twists, plain upgrade descriptions, no AI tiers, no opponent upgrade list, phase 2 banners without the change, no Collector announcements, "???" for unlock conditions and heat without tiers.
 - "Copy run summary" button. **Built Nov 25:** on the run-over and run-won screens. It copies the version, date, heat, paddle, info mode, result, floor reached, upgrades and every match played (floor, opponent, score). The build's version is set in project.godot (`0.9.0-playtest1`).
 - God Mode hidden behind a developer flag in playtest builds. **Built Nov 25:** F1 works only in debug builds (the editor and debug exports); release exports have no God Mode.
-- A butler upload script. **Built Nov 25:** `scripts/playtest_build.sh` exports both builds to `build/`; with `--push` it uploads them with butler to `$ITCH_TARGET` (channels `html5` and `windows`), tagged with the version from project.godot.
+- A butler upload script. **Built Nov 25:** `scripts/playtest_build.sh` exports both builds to `build/`; with `--push` it uploads them with butler to the itch.io project named in `ITCH_TARGET` or a local, git-ignored `.itch_target` file (channels `html5` and `windows`), tagged with the version from project.godot. butler 15.32.0 installed Nov 25.
 
 ## Art, audio and feel
 

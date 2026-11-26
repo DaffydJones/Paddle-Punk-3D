@@ -7,8 +7,9 @@
 #
 # Needs: Godot's export templates for this Godot version (Editor > Manage
 # Export Templates), and for --push: butler (https://itch.io/docs/butler/),
-# logged in once with `butler login`, and ITCH_TARGET set to your itch.io
-# project, e.g. ITCH_TARGET=yourname/paddle-punk
+# logged in once with `butler login`, and your itch.io project as
+# yourname/paddle-punk, either in ITCH_TARGET or in a .itch_target file at the
+# project root (kept out of git).
 #
 # GODOT can point at the Godot binary; otherwise `godot` on the PATH is used,
 # then ~/Godot/Godot_v*_linux.x86_64.
@@ -32,7 +33,10 @@ touch build/.gdignore              # keep Godot from importing its own build out
 ls -la build/web build/windows
 
 if [[ "${1:-}" == "--push" ]]; then
-	: "${ITCH_TARGET:?set ITCH_TARGET to your itch.io project, e.g. yourname/paddle-punk}"
+	if [[ -z "${ITCH_TARGET:-}" && -f .itch_target ]]; then
+		ITCH_TARGET="$(tr -d '[:space:]' < .itch_target)"
+	fi
+	: "${ITCH_TARGET:?set ITCH_TARGET or write yourname/paddle-punk into .itch_target}"
 	butler push build/web "$ITCH_TARGET:html5" --userversion "$VERSION"
 	butler push build/windows "$ITCH_TARGET:windows" --userversion "$VERSION"
 	echo "Pushed $VERSION to $ITCH_TARGET (channels html5, windows)."
