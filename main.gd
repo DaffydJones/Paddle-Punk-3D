@@ -166,6 +166,8 @@ var bruise_timer := 0.0            # The Bruiser: your paddle is slowed while > 
 var phantom_alpha := 1.0           # The Phantom: how visible its paddle is (0..1)
 var sabotaged: Array = []          # The Saboteur: your upgrade ids switched off this point
 var squeeze := 0.0                 # The Squeeze: how far each wall has moved in this point, px
+var fortress: Array = []           # The Fortress: per column, per block: true = still standing
+var drones: Array = []             # The Hive: drone Paddles (kept across points)
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -383,6 +385,8 @@ func _paddle_speed(side: int) -> float:
 		speed *= Upgrades.DASH_SPEED_MULT
 	elif side == 0 and bruise_timer > 0.0:
 		speed *= 1.0 - opponent.bruise_slow    # The Bruiser (Dash ignores it)
+	if side == 1 and phase2:
+		speed *= opponent.get("phase2_speed_mult", 1.0)   # The Gatekeeper
 	return speed
 
 
@@ -725,6 +729,7 @@ func _build_paddles() -> void:
 			if i > 0:
 				ai_mains.append(p)
 	paddles = [player_paddle] + ai_mains
+	paddles.append_array(drones)
 	pendulum_shadow = null
 	if opponent.has("shadow"):
 		pendulum_shadow = Paddle.new(1, ai_x)
@@ -769,6 +774,8 @@ func _move_player(delta: float) -> void:
 
 
 func _move_ai(delta: float) -> void:
+	if not drones.is_empty() and (state == State.PLAYING or state == State.SERVING):
+		_move_drones(delta)
 	# Chase the incoming ball that will arrive first; otherwise drift back to
 	# the middle of its zone. (The Twins: each paddle only chases balls headed
 	# for its own half.)
@@ -854,7 +861,7 @@ func _move_blinker(incoming: Ball, delta: float) -> void:
 func _move_twins(side: int, delta: float) -> void:
 	var main := player_paddle if side == 0 else ai_paddle
 	for p in paddles:
-		if p.side == side and not p.is_main:
+		if p.side == side and not p.is_main and not p.drone:
 			_move_paddle(p, FIELD.y - main.y, delta)
 
 
@@ -952,6 +959,10 @@ func _move_ball(b: Ball, delta: float) -> void:
 			break
 
 	if not hit:
+		hit = _drone_back(b, prev)
+	if not hit:
+		hit = _hit_fortress(b, prev)
+	if not hit:
 		# Main paddles' top/bottom edges (side saves and deflects).
 		for p in paddles:
 			if p.is_main and b.vel.x * p.dir() < 0.0 and _side_hit(b, p):
@@ -996,6 +1007,24 @@ func _update_lob(b: Ball, prev: Vector2, delta: float) -> void:
 	b.vel = b.vel.normalized() * b.lob_base * lerpf(opponent.lob_start, opponent.lob_end, k)
 	if k >= 1.0:
 		b.lob_t = -1.0
+
+
+## The Hive: a ball coming at a drone from behind (moving toward you) is
+## knocked back toward the Hive's own goal. Returns true on a knock.
+func _drone_back(b: Ball, prev: Vector2) -> bool:
+	if drones.is_empty() or b.vel.x >= 0.0:
+		return false
+	var r := BALL_SIZE / 2.0
+	for d in drones:
+		var back: float = d.x + d.size.x
+		if prev.x - r >= back and b.pos.x - r <= back and absf(b.pos.y - d.y) <= d.size.y / 2.0 + r:
+			b.pos.x = back + r
+			b.vel.x = absf(b.vel.x)
+			d.flash = FLASH_TIME
+			sfx.play("crack", _speed_pitch(b))
+			_spawn_sparks(b.pos, Vector2.RIGHT, _paddle_color(1), 8)
+			return true
+	return false
 
 
 ## Magnet: a paddle pulls an incoming ball towards its centre when it's close.
@@ -1319,6 +1348,90 @@ func _launch_ball() -> void:
 	message_label.text = ""        # the hint is done once the ball is in play
 
 
+## Boss phase 2 effects that happen once, when it starts.
+func _start_phase2() -> void:
+	if opponent.get("phase2_fortress_regrow", false):
+		for col in fortress:       # The Fortress: broken blocks grow back (once)
+			col.fill(true)
+	if opponent.has("phase2_hive_drones"):
+		_build_drones(opponent.phase2_hive_drones)
+
+
+## The Fortress: fresh columns of blocks in front of its goal.
+func _build_fortress() -> void:
+	fortress = []
+	for c in opponent.get("fortress_columns", 0):
+		var col := []
+		col.resize(Opponents.FORTRESS_BLOCKS)
+		col.fill(true)
+		fortress.append(col)
+
+
+func _fortress_rect(c: int, i: int) -> Rect2:
+	var h := FIELD.y / Opponents.FORTRESS_BLOCKS
+	return Rect2(Opponents.FORTRESS_X[c], i * h + 1.0, Opponents.FORTRESS_BLOCK_W, h - 2.0)
+
+
+## A ball heading for The Fortress's goal meets its columns: a standing block
+## breaks and sends the ball back; a hole lets it through. Returns true if a
+## block was hit.
+func _hit_fortress(b: Ball, prev: Vector2) -> bool:
+	if fortress.is_empty() or b.vel.x <= 0.0:
+		return false
+	var r := BALL_SIZE / 2.0
+	for c in fortress.size():
+		var face: float = Opponents.FORTRESS_X[c]
+		if prev.x + r > face or b.pos.x + r < face:
+			continue
+		var i := clampi(int(b.pos.y / (FIELD.y / Opponents.FORTRESS_BLOCKS)), 0, Opponents.FORTRESS_BLOCKS - 1)
+		if not fortress[c][i]:
+			continue               # a hole: on to the next column, or the goal
+		fortress[c][i] = false
+		b.pos.x = face - r
+		b.vel.x = -absf(b.vel.x)
+		b.spin = -b.spin
+		var block := _fortress_rect(c, i)
+		sfx.play("wallbreak")
+		_spawn_sparks(block.get_center(), Vector2.LEFT, _paddle_color(1), 16)
+		_add_shake(0.3)
+		_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
+		return true
+	return false
+
+
+## The Hive: make sure there are `count` drones, and set their drift speed.
+func _build_drones(count: int) -> void:
+	var speed: float = opponent.get("phase2_hive_speed", 0.0) if phase2 else opponent.get("hive_speed", 0.0)
+	while drones.size() < count:
+		var d := Paddle.new(1, 0.0, false)
+		d.drone = true
+		d.size = Vector2(PADDLE_SIZE.x, Opponents.HIVE_DRONE_H)
+		var box: Rect2 = Opponents.HIVE_BOX
+		d.x = randf_range(box.position.x, box.end.x - d.size.x)
+		d.y = randf_range(box.position.y + 20.0, box.end.y - 20.0)
+		d.drift = Vector2.from_angle(randf() * TAU)
+		drones.append(d)
+	for d in drones:
+		d.drift = d.drift.normalized() * speed
+	_build_paddles()
+
+
+## Drones drift around the Hive's half, bouncing off the edges of its box.
+func _move_drones(delta: float) -> void:
+	var box: Rect2 = Opponents.HIVE_BOX
+	for d in drones:
+		d.x += d.drift.x * delta
+		d.y += d.drift.y * delta
+		if d.x < box.position.x or d.x + d.size.x > box.end.x:
+			d.drift.x = -d.drift.x
+			d.x = clampf(d.x, box.position.x, box.end.x - d.size.x)
+		var half: float = d.size.y / 2.0
+		if d.y - half < box.position.y or d.y + half > box.end.y:
+			d.drift.y = -d.drift.y
+			d.y = clampf(d.y, box.position.y + half, box.end.y - half)
+		d.vel = d.drift.y
+
+
 ## The Saboteur: switch off `sabotage` of your upgrades (Active included)
 ## for this point. Rolled before every serve.
 func _sabotage() -> void:
@@ -1392,6 +1505,7 @@ func _score(side: int, b: Ball = null) -> void:
 			phase2 = true
 			phase_banner = "%s — PHASE 2\n%s" % [opponent.name.to_upper(), opponent.phase2_text]
 			sfx.play("phase")
+			_start_phase2()
 	elif opponent.get("steal", 0) > 0:
 		_leech_steal()
 	# Serve towards whoever just lost the point.
@@ -1453,6 +1567,8 @@ func _start_match(resume := {}) -> void:
 	phantom_alpha = 1.0
 	sabotaged = []
 	squeeze = 0.0
+	_build_fortress()
+	drones = []
 	phase2 = false
 	phase_banner = ""
 	walls.clear()
@@ -1472,6 +1588,8 @@ func _start_match(resume := {}) -> void:
 	last_player_hit_at = -INF
 	last_player_hit_ball = null
 	_build_paddles()
+	if opponent.has("hive_drones"):
+		_build_drones(opponent.hive_drones)
 	player_paddle.y = FIELD.y / 2.0
 	for p in ai_mains:
 		p.y = (p.min_y + p.max_y) / 2.0
@@ -1483,6 +1601,10 @@ func _start_match(resume := {}) -> void:
 		phase2 = resume.phase2
 		walls = resume.walls.duplicate(true)
 		serve_dir = resume.serve_dir
+		if resume.has("fortress"):
+			fortress = resume.fortress.duplicate(true)
+		if phase2 and opponent.has("phase2_hive_drones"):
+			_build_drones(opponent.phase2_hive_drones)
 	_reset_ball()
 	_update_labels()
 	if resume.is_empty():
@@ -1554,7 +1676,7 @@ func _save_run(phase := "map") -> void:
 	if phase == "match":
 		run.match = {scores = scores, shields = shields, ai_growth = ai_growth, phase2 = phase2,
 				walls = walls.map(func(w): return {rect = w.rect, hp = w.hp, flash = 0.0}),
-				serve_dir = serve_dir}
+				serve_dir = serve_dir, fortress = fortress}
 	save.save_run(run.duplicate(true))
 
 
@@ -1913,6 +2035,13 @@ func _draw() -> void:
 			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), w.flash / FLASH_TIME)
 			for i in w.hp:
 				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
+
+	# The Fortress: its blocks, in its colour.
+	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
+		for c in fortress.size():
+			for i in Opponents.FORTRESS_BLOCKS:
+				if fortress[c][i]:
+					_draw_glow_rect(_fortress_rect(c, i), Color(_paddle_color(1), 0.85))
 
 	# Active cooldown bar, under the active label.
 	if active_id != "":

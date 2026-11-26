@@ -480,9 +480,9 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 
 | Boss | Status | Batch | Idea | Phase 2 (one point from your win) |
 | --- | --- | --- | --- | --- |
-| The Gatekeeper | Built | I (1–2) | Grows 50% taller each time you score | — (stops growing at your match point) |
-| **The Fortress** | New draft | I (1–2) | Rows of breakable blocks guard its goal; you have to knock holes through to score | Blocks regrow once |
-| **The Hive** | New draft | I (1–2) | Small drone paddles drift around its half and return balls | Drones speed up and multiply |
+| The Gatekeeper | Built | I (1–2) | Grows 50% taller each time you score | Stops growing, moves 20% faster |
+| **The Fortress** | Built | I (1–2) | Rows of breakable blocks guard its goal; you have to knock holes through to score | Blocks regrow once |
+| **The Hive** | Built | I (1–2) | Small drone paddles drift around its half and return balls | Drones speed up and multiply |
 | The Juggler | Built | II (3–4) | 2 balls from the first serve | Three balls |
 | The Architect | Built | II (3–4) | Builds mid-field walls that break after 3 hits | Up to 3 walls |
 | **The Conductor** | New draft | II (3–4) | Ball speed pulses on a beat (fast/slow every 2 s), synced to the music | Tempo doubles |

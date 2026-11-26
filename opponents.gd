@@ -55,6 +55,11 @@ extends RefCounted
 ##   serve_balls  boss: balls in play from each serve (The Juggler)
 ##   walls_*, wall_hp  boss: mid-field walls built by The Architect
 ##   phase2_*     boss: what changes once you're one point from winning
+##                (phase2_speed_mult: The Gatekeeper speeds up)
+##   fortress_columns  boss: columns of breakable blocks in front of its goal;
+##                you only score through a hole (The Fortress)
+##   hive_*       boss: drifting drone mini-paddles in its half, how many and
+##                how fast (The Hive)
 ##   elite        the Elite version: its twist text (added to the base one;
 ##                a boss's replaces it), fields that override the
 ##                base ones, `upgrades` added on top, and `picks`, the upgrades
@@ -180,7 +185,23 @@ const ALL := {
 	"gatekeeper": {
 		name = "The Gatekeeper", boss = true, batch = 1, twist = "Grows each time you score",
 		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.5,
+		phase2_speed_mult = 1.2, phase2_text = "It stops growing — and speeds up!",
 		elite = {twist = "Grows faster each time you score; has Shield Wall", grow_on_score = 0.7, upgrades = {shield_wall = 1}},
+	},
+	"fortress": {
+		name = "The Fortress", boss = true, batch = 1,
+		twist = "Blocks guard its goal: break through them to score",
+		speed = 300.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		fortress_columns = 1, phase2_fortress_regrow = true, phase2_text = "The blocks grow back!",
+		elite = {twist = "Two layers of blocks guard its goal", fortress_columns = 2},
+	},
+	"hive": {
+		name = "The Hive", boss = true, batch = 1,
+		twist = "Drone paddles drift around its half; their backs knock the ball away",
+		speed = 320.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		hive_drones = 3, hive_speed = 80.0, phase2_hive_drones = 5, phase2_hive_speed = 140.0,
+		phase2_text = "The swarm grows!",
+		elite = {twist = "Starts with 5 drones; 7 when cornered", hive_drones = 5, phase2_hive_drones = 7},
 	},
 	"juggler": {
 		name = "The Juggler", boss = true, batch = 2, twist = "Plays with 2 balls from the first serve",
@@ -241,6 +262,11 @@ const LEECH_GROWTH_MAX := 0.5
 const PENDULUM_MIN_FRAC := 0.4
 const PENDULUM_REVERSE_TIME := 0.3
 
+const FORTRESS_BLOCKS := 8          # blocks per column, top to bottom
+const FORTRESS_X := [1116.0, 1130.0] # left edge of each column (the first one is met first)
+const FORTRESS_BLOCK_W := 10.0
+const HIVE_DRONE_H := 30.0
+const HIVE_BOX := Rect2(640, 40, 380, 568)   # where drones drift (its half, clear of the serve and its paddle)
 const PHANTOM_FADE := 0.2         # The Phantom fades out / in over this long
 const SQUEEZE_MAX := 162.0         # The Squeeze: each wall moves in at most this far (half the height in all)
 const SABOTAGE_SKIP := ["second_wind"]   # The Saboteur never switches these off
