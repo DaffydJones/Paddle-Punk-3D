@@ -53,6 +53,7 @@ const PICK_DELAY := 1.0            # pause after a won match before the upgrade 
 const SECOND_WIND_DELAY := 2.0     # pause before a Second Wind replay starts
 const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the field height
 const MESSAGE_MARGIN := 60.0       # side margin for the centre message
+const BARRIER_X := 28.0            # Barrier sits this far in front of the goal line (behind the paddle)
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
 
 const STICK_DEADZONE := 0.2
@@ -174,6 +175,10 @@ var ai_cooldowns := {}             # …seconds until each is ready again
 var ai_dash_timer := 0.0           # AI Dash in progress
 var usurped := ""                  # The Usurper holds your Active ("" = you have it)
 var vortices: Array = []           # The Vortex: each {pos, dir (+1/-1), drift}
+var rally_hits := 0                # paddle hits this point (Rally Pay)
+var barrier_timers := [0.0, 0.0]   # Barrier up in front of each goal while > 0
+var stasis_timer := 0.0            # Stasis: every ball slowed while > 0
+var interest_paid := false         # Interest already paid at this map stop
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -251,6 +256,9 @@ func _physics_process(delta: float) -> void:
 	dash_timer = maxf(dash_timer - delta, 0.0)
 	bruise_timer = maxf(bruise_timer - delta, 0.0)
 	ai_dash_timer = maxf(ai_dash_timer - delta, 0.0)
+	stasis_timer = maxf(stasis_timer - delta, 0.0)
+	for i in 2:
+		barrier_timers[i] = maxf(barrier_timers[i] - delta, 0.0)
 	for id in ai_cooldowns:
 		ai_cooldowns[id] = maxf(ai_cooldowns[id] - delta, 0.0)
 	_move_vortices(delta)
@@ -387,6 +395,9 @@ func side_stacks(side: int, id: String) -> int:
 ## base height comes from its definition (+ Gatekeeper growth).
 func _paddle_size(side: int) -> Vector2:
 	var h := PADDLE_SIZE.y * (1.0 + Upgrades.LONG_PADDLE_BONUS * side_stacks(side, "long_paddle"))
+	h *= 1.0 - Upgrades.JINX_BONUS * side_stacks(1 - side, "jinx")
+	if _comeback(side):
+		h *= 1.0 + Upgrades.COMEBACK_HEIGHT
 	if side == 0:
 		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
 	if side == 1:
@@ -399,6 +410,8 @@ func _paddle_size(side: int) -> Vector2:
 func _paddle_speed(side: int) -> float:
 	var base: float = PLAYER_SPEED * paddle_def.get("speed_mult", 1.0) if side == 0 else opponent.speed
 	var speed := base * (1.0 + Upgrades.QUICK_FEET_BONUS * side_stacks(side, "quick_feet"))
+	if _comeback(side):
+		speed *= 1.0 + Upgrades.COMEBACK_SPEED
 	if side == 0 and dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
 	elif side == 0 and bruise_timer > 0.0:
@@ -410,12 +423,19 @@ func _paddle_speed(side: int) -> float:
 	return speed
 
 
+## Comeback: `side` owns it and the other side is one point from winning.
+func _comeback(side: int) -> bool:
+	return side_stacks(side, "comeback") > 0 and state != State.MAP \
+			and scores[1 - side] == _win_target(1 - side) - 1
+
+
 ## Speed of a return by `side`. Every hit raises the shared rally speed by
 ## BALL_SPEEDUP; Heavy Hit makes that side's returns faster than that without
 ## compounding, so the bonus stays the same size all rally long.
 func _return_speed(side: int) -> float:
 	rally_speed = minf(rally_speed * BALL_SPEEDUP, BALL_MAX_SPEED)
-	return rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit"))
+	return rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit")) \
+			* (1.0 - Upgrades.DRAG_BONUS * side_stacks(1 - side, "drag"))
 
 
 func _coins_per_point() -> int:
@@ -519,6 +539,7 @@ func _grant_upgrade(id: String) -> void:
 # --- Shop ------------------------------------------------------------------
 
 func _open_shop() -> void:
+	_pay_interest()
 	var shop := Shop.new()
 	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls)
 	shop.buy_requested.connect(_on_shop_buy.bind(shop))
@@ -527,9 +548,24 @@ func _open_shop() -> void:
 	add_child(shop)
 
 
+## Interest: entering a shop pays +1 coin per 5 held, up to +2 per stack;
+## once per map stop.
+func _pay_interest() -> void:
+	var n: int = owned.get("interest", 0)
+	if n == 0 or interest_paid:
+		return
+	interest_paid = true
+	var paid := mini(floori(coins / float(Upgrades.INTEREST_PER)), Upgrades.INTEREST_MAX * n)
+	if paid > 0:
+		coins += paid
+		sfx.play("buy")
+	_update_labels()
+	_save_run()
+
+
 func _on_shop_buy(id: String, shop: Node) -> void:
 	var slot := shop_stock.find(id)
-	var cost := Upgrades.price(id)
+	var cost := Upgrades.price(id, owned.get("bargain", 0))
 	if slot < 0 or coins < cost:
 		sfx.play("denied")
 		return
@@ -544,8 +580,8 @@ func _on_shop_buy(id: String, shop: Node) -> void:
 func _on_shop_reroll(shop: Node) -> void:
 	if shop_free_rerolls > 0:
 		shop_free_rerolls -= 1     # free rerolls go first
-	elif coins >= Upgrades.SHOP_REROLL_COST:
-		coins -= Upgrades.SHOP_REROLL_COST
+	elif coins >= Upgrades.reroll_cost(owned.get("bargain", 0)):
+		coins -= Upgrades.reroll_cost(owned.get("bargain", 0))
 	else:
 		sfx.play("denied")
 		return
@@ -578,6 +614,12 @@ func _use_active() -> void:
 				_pulse(last_player_hit_ball)
 			else:
 				sfx.play("charge")
+		"barrier":
+			_raise_barrier(0)
+			active_cooldown = Upgrades.BARRIER_COOLDOWN
+		"stasis":
+			_cast_stasis()
+			active_cooldown = Upgrades.STASIS_COOLDOWN
 		"split_shot":
 			# Split every ball in play (as many as the ball cap allows).
 			var split_any := false
@@ -590,6 +632,22 @@ func _use_active() -> void:
 				sfx.play("denied")
 				return
 			active_cooldown = Upgrades.SPLIT_COOLDOWN
+
+
+## Barrier: a wall in front of `side`'s goal for a moment.
+func _raise_barrier(side: int) -> void:
+	barrier_timers[side] = Upgrades.BARRIER_TIME
+	sfx.play("shield", 1.3)
+	var x := BARRIER_X if side == 0 else FIELD.x - BARRIER_X
+	_spawn_sparks(Vector2(x, FIELD.y / 2.0), Vector2(1 if side == 0 else -1, 0), Upgrades.TYPE_COLORS["Active"], 12)
+
+
+## Stasis: every ball in play slows to 40% for a moment.
+func _cast_stasis() -> void:
+	stasis_timer = Upgrades.STASIS_TIME
+	sfx.play("ghost", 0.6)
+	for b in balls:
+		_spawn_sparks(b.pos, Vector2.UP, COLOR_GHOST, 8)
 
 
 ## Pulse Shot lands: this return flies at double speed. Only this shot —
@@ -683,6 +741,7 @@ func _prepare_step() -> void:
 				map_choices[-1] = {shop = true}
 	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
 	shop_free_rerolls = save.free_rerolls()   # per step, so leaving the shop doesn't refill them
+	interest_paid = false
 
 
 func _show_map() -> void:
@@ -813,7 +872,8 @@ func _move_ai(delta: float) -> void:
 	# for its own half.)
 	var incoming := _first_incoming_ball()
 	if state == State.PLAYING and incoming != null and incoming.ghost_timer <= 0.0:
-		ai_seen_y = incoming.pos.y   # a ghosted ball can't be seen: keep the old guess
+		# A ghosted ball can't be seen: keep the old guess. A Decoy fools it.
+		ai_seen_y = incoming.decoy_pos().y if incoming.decoy_timer > 0.0 else incoming.pos.y
 	if opponent.has("blink_px"):
 		_move_blinker(incoming, delta)
 		_move_twins(1, delta)
@@ -843,8 +903,15 @@ func _move_ai(delta: float) -> void:
 ## AI Dash (DESIGN.md "AI Actives"): when the next incoming ball is close and
 ## its paddle can't get there in time at normal speed, it Dashes.
 func _ai_try_dash(incoming: Ball) -> void:
-	if not ai_actives.has("dash") or ai_cooldowns.get("dash", 0.0) > 0.0 \
-			or state != State.PLAYING or incoming == null or incoming.vel.x <= 0.0:
+	if state != State.PLAYING or incoming == null or incoming.vel.x <= 0.0:
+		return
+	# Whichever rescue Active it has ready: Dash first, then Barrier / Stasis.
+	var rescue := ""
+	for id in ["dash", "barrier", "stasis"]:
+		if ai_actives.has(id) and ai_cooldowns.get(id, 0.0) <= 0.0:
+			rescue = id
+			break
+	if rescue == "":
 		return
 	var arrive := (ai_paddle.face_x() - incoming.pos.x) / incoming.vel.x
 	if arrive > Opponents.AI_DASH_LOOKAHEAD or arrive < 0.0:
@@ -852,10 +919,16 @@ func _ai_try_dash(incoming: Ball) -> void:
 	var gap := absf(ai_seen_y + ai_offset - ai_paddle.y) - ai_paddle.size.y * 0.4
 	if gap <= 0.0 or gap / _paddle_speed(1) <= arrive:
 		return
-	ai_dash_timer = Upgrades.DASH_TIME
-	_ai_cooldown("dash")
-	sfx.play("dash", 0.8)
-	_spawn_sparks(Vector2(ai_paddle.face_x(), ai_paddle.y), Vector2.RIGHT, Upgrades.TYPE_COLORS["Active"], 8)
+	_ai_cooldown(rescue)
+	match rescue:
+		"dash":
+			ai_dash_timer = Upgrades.DASH_TIME
+			sfx.play("dash", 0.8)
+			_spawn_sparks(Vector2(ai_paddle.face_x(), ai_paddle.y), Vector2.RIGHT, Upgrades.TYPE_COLORS["Active"], 8)
+		"barrier":
+			_raise_barrier(1)
+		"stasis":
+			_cast_stasis()
 
 
 func _ai_cooldown(id: String) -> void:
@@ -1035,7 +1108,8 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.vel.y += tide_dir * opponent.tide * delta
 
 	var prev: Vector2 = b.pos
-	b.pos += b.vel * delta * _tempo()
+	b.pos += b.vel * delta * _tempo() * (Upgrades.STASIS_MULT if stasis_timer > 0.0 else 1.0)
+	b.decoy_timer = maxf(b.decoy_timer - delta, 0.0)
 	_update_lob(b, prev, delta)
 
 	# Ghost Ball: invisible to the opponent for a moment after crossing mid-field.
@@ -1093,6 +1167,12 @@ func _move_ball(b: Ball, delta: float) -> void:
 	# The Architect's walls: the ball bounces off any side.
 	if not hit and not walls.is_empty():
 		_collide_walls(b, prev)
+
+	# Barrier (Active): a wall in front of the goal while it's up.
+	if b.vel.x < 0.0 and barrier_timers[0] > 0.0 and b.pos.x - r <= BARRIER_X:
+		_barrier_block(b, 0)
+	elif b.vel.x > 0.0 and barrier_timers[1] > 0.0 and b.pos.x + r >= FIELD.x - BARRIER_X:
+		_barrier_block(b, 1)
 
 	# Shield Wall: an invisible-until-needed barrier in front of the goal.
 	if b.vel.x < 0.0 and shields[0] > 0 and not sabotaged.has("shield_wall") and b.pos.x - r <= SHIELD_X:
@@ -1216,6 +1296,17 @@ func _apply_ricochet(b: Ball) -> void:
 	b.vel = b.vel.normalized() * speed
 
 
+func _barrier_block(b: Ball, side: int) -> void:
+	var r := BALL_SIZE / 2.0
+	b.pos.x = BARRIER_X + r if side == 0 else FIELD.x - BARRIER_X - r
+	b.vel.x = absf(b.vel.x) if side == 0 else -absf(b.vel.x)
+	b.spin = 0.0
+	b.last_hitter = side
+	sfx.play("shield", 1.3)
+	_squash(b, Vector2(1.0 - SQUASH_AMOUNT, 1.0 + SQUASH_AMOUNT))
+	_spawn_sparks(b.pos, Vector2(1 if side == 0 else -1, 0), Upgrades.TYPE_COLORS["Active"], 14)
+
+
 func _shield_block(b: Ball, side: int) -> void:
 	var r := BALL_SIZE / 2.0
 	shields[side] -= 1
@@ -1255,7 +1346,7 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 	var depth := absf((b.pos.x - r * d) - face_x)
 	var time_past := depth / maxf(absf(b.vel.x), 1.0)
 
-	if time_past <= SIDE_SAVE_WINDOW:
+	if time_past <= SIDE_SAVE_WINDOW + Upgrades.EDGE_MASTER_WINDOW * side_stacks(p.side, "edge_master"):
 		# Pop the ball back in front of the face so it's clear of the paddle.
 		b.pos.x = face_x + r * d
 		var angle := edge * SIDE_SAVE_ANGLE
@@ -1289,10 +1380,15 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 				max_angle = Paddles.MOUNTAIN_MAX_ANGLE
 			"bowl":
 				spot *= Paddles.BOWL_SPOT_MULT
+	var wide := side_stacks(p.side, "wide_angle")
+	spot *= 1.0 + Upgrades.WIDE_ANGLE_BONUS * wide
+	max_angle += Upgrades.WIDE_ANGLE_MAX * wide
 	var angle := clampf(offset * spot + motion * MOVE_ANGLE, -max_angle, max_angle)
 	if p.side == 1 and opponent.get("aim_corners", false):
 		angle = _corner_shot_angle(b)
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
+	if absf(b.pos.y - p.y) <= p.size.y / 6.0:
+		b.vel *= 1.0 + Upgrades.SWEET_SPOT_BONUS * side_stacks(p.side, "sweet_spot")   # middle third
 	if p.side == 1:
 		b.vel *= _changeup_mult()
 	_after_hit(b, p.side, motion, out_dir)
@@ -1417,6 +1513,9 @@ func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 ## direction `out_dir` (+1 right, -1 left).
 func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	b.last_hitter = side
+	rally_hits += 1
+	b.decoy_timer = Upgrades.DECOY_TIME if side == 0 and stacks("decoy") > 0 else 0.0
+	b.decoy_y0 = b.pos.y
 	b.lob_armed = false
 	b.lob_t = -1.0
 	if side == 0 and b.bruising:
@@ -1473,6 +1572,9 @@ func _reset_ball() -> void:
 	shrink = 0.0
 	bruise_timer = 0.0
 	squeeze = 0.0
+	rally_hits = 0
+	stasis_timer = 0.0
+	barrier_timers = [0.0, 0.0]
 	beat_clock = 0.0               # every point starts on a slow beat
 	tide_dir = -tide_dir           # The Tide flips every serve
 	_sabotage()
@@ -1730,9 +1832,12 @@ func _gamble() -> void:
 
 ## `side` scored with ball `b`. Any point ends the rally for every ball.
 func _score(side: int, b: Ball = null) -> void:
-	scores[side] += 1
+	# Match Point: the first point of the match counts double.
+	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
 	if side == 0:
 		coins += _coins_per_point()
+		if rally_hits >= Upgrades.RALLY_PAY_HITS:
+			coins += Upgrades.RALLY_PAY_COINS * stacks("rally_pay") * _coin_mult()
 		if opponent.get("grow_on_score", 0.0) > 0.0 and scores[0] < _win_target(0):
 			ai_growth += opponent.grow_on_score
 			for p in ai_mains:
@@ -1763,6 +1868,8 @@ func _score(side: int, b: Ball = null) -> void:
 			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
 			if opponent.get("fork", false):
 				last_win_bonus += Opponents.FORK_ELITE_COINS
+			if str(opponent.get("key", "")).begins_with("elite:"):
+				last_win_bonus += Upgrades.BOUNTY_HUNTER_COINS * stacks("bounty_hunter")
 			coins += last_win_bonus
 			beaten.append(opponent.name)
 			if not opponent.get("boss", false):
@@ -1928,7 +2035,7 @@ func _save_run(phase := "map") -> void:
 		used_bosses = used_bosses, floor_boss = floor_boss, matches_won = matches_won,
 		coins = coins, owned = owned, active_id = active_id, second_wind_used = second_wind_used,
 		map_choices = map_choices, shop_stock = shop_stock, shop_free_rerolls = shop_free_rerolls,
-		pending_pick = pending_pick, opponent = opponent,
+		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight,
 	}
@@ -1975,6 +2082,7 @@ func _continue_run() -> void:
 	shop_stock = run.shop_stock
 	shop_free_rerolls = run.shop_free_rerolls
 	pending_pick = run.pending_pick
+	interest_paid = run.get("interest_paid", false)
 	opponent = run.opponent
 	opponent_id = opponent.id
 	god_mode = run.god_mode
@@ -2320,6 +2428,13 @@ func _draw() -> void:
 			for i in w.hp:
 				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
+	# Barrier (Active): a bright wall in front of the goal while it's up.
+	for i in 2:
+		if barrier_timers[i] > 0.0:
+			var bx := BARRIER_X - 4.0 if i == 0 else FIELD.x - BARRIER_X
+			var fade: float = minf(barrier_timers[i] / 0.2, 1.0)
+			_draw_glow_rect(Rect2(bx, 0, 4.0, FIELD.y), Color(Upgrades.TYPE_COLORS["Active"], 0.9 * fade))
+
 	# The Fortress: its blocks, in its colour.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
 		for c in fortress.size():
@@ -2367,6 +2482,8 @@ func _draw() -> void:
 		var squash_k: float = b.squash_timer / SQUASH_TIME
 		var ball_scale: Vector2 = Vector2.ONE.lerp(b.squash_scale, squash_k)
 		draw_set_transform(b.pos, 0.0, ball_scale)
+		if stasis_timer > 0.0:
+			draw_arc(Vector2.ZERO, r + 7.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)   # Stasis
 		if b.ghost_timer > 0.0:
 			# Ghost Ball is hidden from the opponent only; you still see an outline.
 			draw_circle(Vector2.ZERO, r, Color(COLOR_GHOST, 0.15))
@@ -2380,6 +2497,9 @@ func _draw() -> void:
 				var stripe := Vector2.from_angle(b.spin_angle) * (r - 1.0)
 				draw_line(-stripe, stripe, Color(COLOR_BG, 0.7), 3.0)
 		draw_set_transform(Vector2.ZERO)
+		if b.decoy_timer > 0.0:
+			# Decoy: the fake the opponent is chasing, as a pale outline.
+			draw_arc(b.decoy_pos(), r + 1.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)
 
 
 ## Cheap neon glow: a few translucent, larger copies behind the solid shape.

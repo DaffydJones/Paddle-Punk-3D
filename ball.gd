@@ -13,6 +13,8 @@ var lob_base := 0.0                # The Lobber: speed its return would have had
 var lob_armed := false             # …slowed, waiting to cross mid-field
 var lob_t := -1.0                  # …seconds into the speed-up (-1 = not ramping)
 var bruising := false              # The Bruiser hit it last: returning it slows you
+var decoy_timer := 0.0             # Decoy: > 0 while the opponent chases a fake
+var decoy_y0 := 0.0                # …the height it was hit at (the fake mirrors its path)
 var trail: Array[Vector2] = []
 var squash_timer := 0.0
 var squash_scale := Vector2.ONE
@@ -20,6 +22,12 @@ var squash_scale := Vector2.ONE
 
 func _init(at := Vector2.ZERO) -> void:
 	pos = at
+
+
+## Where the opponent thinks the ball is while a Decoy is up: the path
+## mirrored across the height it was hit at.
+func decoy_pos() -> Vector2:
+	return Vector2(pos.x, clampf(2.0 * decoy_y0 - pos.y, 7.0, 641.0))
 
 
 ## A copy flying in the same state (for Split Shot). Trail starts fresh.
@@ -35,4 +43,6 @@ func clone() -> RefCounted:
 	b.lob_armed = lob_armed
 	b.lob_t = lob_t
 	b.bruising = bruising
+	b.decoy_timer = decoy_timer
+	b.decoy_y0 = decoy_y0
 	return b

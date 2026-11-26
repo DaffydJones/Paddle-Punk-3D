@@ -49,7 +49,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. Next: new upgrades (list in draft), then playtest round 1 |
+| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. 29 upgrades. Next: playtest round 1 |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
@@ -128,9 +128,9 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 
 **Shop:** a map step before every boss, one side of each floor's Shop-or-Elite fork, and rarely (2%) offered in place of a match (built: pre-boss shop and a 5% card). 3 upgrades per visit; prices Common 4, Uncommon 6, Rare 9, Legendary 14. Reroll costs 2 coins after any free rerolls.
 
-### New upgrades (draft, Nov 25 — for review)
+### New upgrades (built Nov 25)
 
-**An 8-floor run needs more upgrades.** It gives about 32–40 picks plus 2 shops per floor. The 15 current upgrades hold only about 30 stacks without Lucky Coin and the Actives, so picks would run dry around floor 5. These 14 drafts add about 25 stacks and 2 Actives, for 29 upgrades in all. Names and numbers are first guesses.
+**An 8-floor run needs more upgrades.** It gives about 32–40 picks plus 2 shops per floor. The 15 current upgrades hold only about 30 stacks without Lucky Coin and the Actives, so picks would run dry around floor 5. These 14 add about 25 stacks and 2 Actives, for 29 upgrades in all. Built Nov 25 as drafted; numbers are first guesses to tune in playtests.
 
 | Upgrade | Type | Rarity | Max | What it does |
 | --- | --- | --- | --- | --- |
@@ -149,8 +149,10 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 | Stasis | Active | Rare | — | Every ball in play slows to 40% for 0.6 s. Cooldown 10 s |
 | Match Point | Rule-bender | Legendary | 1 | Your first point each match counts double |
 
-- **AI pool:** Wide Angle, Sweet Spot, Drag and Jinx are AI-safe and could join The Gambler's pool and Elite upgrade lists. Decoy is like Ghost Ball: it only fools the AI.
-- **Possible boss locks:** Barrier (The Fortress), Stasis (The Conductor), Match Point (The Champion).
+- **AI pool:** Wide Angle, Sweet Spot, Drag and Jinx joined The Gambler's pool (and the random Elite picks). The Mirror doesn't copy the economy ones or Decoy. Decoy is like Ghost Ball: it only fools the AI.
+- **Boss locks:** Barrier (beat The Fortress), Stasis (beat The Conductor), Match Point (beat The Champion).
+- **AI use of the new Actives:** an AI holding Barrier or Stasis (The Usurper, Elite Mirror) uses it like Dash: when a ball is about to get past it.
+- **Details settled while building:** Interest pays once per map stop, when you enter the shop. Rally Pay counts every paddle hit in the point, both sides. Wide Angle also raises the steepest return by about 3° per stack. Bounty Hunter counts Elite bosses too.
 - **Synergies to aim for:** Wide Angle + Mountain paddle, Drag + Stasis, Interest + Bargain, Bounty Hunter + taking the Elite fork.
 
 **Type colours:** Paddle cyan, Ball yellow, Economy green, Active orange, Survival violet, Rule-bender red.
@@ -469,7 +471,7 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 - **Twist list for The Collector:** built Nov 25. Twists are the opponents' own data fields, borrowed each serve.
 - **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Approved Nov 25; this is the first thing to build.
 - **Bounty tiers:** Grandmaster and Legend AI tiers, used only by The Bounty and Elite Bounty.
-- **New upgrades:** once the draft list is approved; Barrier and Stasis are new Actives, and Drag, Jinx and Decoy act on the opponent.
+- **New upgrades:** built Nov 25 (Barrier and Stasis are new Actives; Drag, Jinx and Decoy act on the opponent).
 
 ## Boss pools (draft, Nov 25)
 
@@ -590,5 +592,5 @@ Notes:
 - Is first-to-3 with one-loss runs too hard? Needs a playtest.
 - 6 or 7 map stops per floor? Decide after playtest round 1.
 - Are the Grandmaster and Legend tiers (The Bounty only) too much? Needs a playtest.
-- Which of the 14 draft upgrades go in, and with which numbers? (See "New upgrades".)
+- Do the 14 new upgrades' numbers feel right? (See "New upgrades".)
 - Which stack counts and numbers, if any, stay visible in the finished game?

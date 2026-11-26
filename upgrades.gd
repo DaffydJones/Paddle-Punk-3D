@@ -36,6 +36,27 @@ const PULSE_WINDOW := 0.2          # press within this many seconds of your hit 
 const PULSE_COOLDOWN := 8.0
 const PULSE_SPEED_MULT := 2.0      # the boosted return flies at double speed
 const SPLIT_COOLDOWN := 12.0       # Split Shot: the longest cooldown of the Actives
+const BARRIER_TIME := 0.8          # Barrier: a wall covers your goal this long
+const BARRIER_COOLDOWN := 10.0
+const STASIS_TIME := 0.6           # Stasis: every ball slows for this long
+const STASIS_MULT := 0.4           # …to 40% speed
+const STASIS_COOLDOWN := 10.0
+
+# New upgrades (DESIGN.md "New upgrades", built Nov 25).
+const WIDE_ANGLE_BONUS := 0.15     # hit-spot tilt +15% per stack
+const WIDE_ANGLE_MAX := 0.05       # …and the steepest return +0.05 rad (~3°) per stack
+const RALLY_PAY_HITS := 8          # Rally Pay: a point won after a rally this long…
+const RALLY_PAY_COINS := 1         # …pays this many coins per stack
+const SWEET_SPOT_BONUS := 0.10     # middle-third hits +10% faster per stack
+const EDGE_MASTER_WINDOW := 0.03   # side-save window +0.03 s per stack
+const DRAG_BONUS := 0.06           # the other side's returns -6% per stack
+const INTEREST_PER := 5            # Interest: +1 coin per 5 held on entering a shop…
+const INTEREST_MAX := 2            # …up to +2 per stack
+const COMEBACK_HEIGHT := 0.25      # at the opponent's match point: paddle +25% taller…
+const COMEBACK_SPEED := 0.15       # …and +15% faster
+const JINX_BONUS := 0.10           # the other side's paddle -10% per stack
+const BOUNTY_HUNTER_COINS := 3     # +3 coins for beating an Elite
+const DECOY_TIME := 0.3            # Decoy: the opponent follows a fake ball this long
 
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const TYPE_COLORS := {
@@ -71,6 +92,20 @@ const ALL := {
 	"ghost_ball": {name = "Ghost Ball", type = "Ball", rarity = "Rare", desc = "Your shots turn invisible to the opponent for a moment mid-flight", max_stacks = 1},
 	"second_wind": {name = "Second Wind", type = "Survival", rarity = "Rare", desc = "Once per run, a lost match is replayed instead of ending the run", max_stacks = 1},
 	"overtime": {name = "Overtime", type = "Rule-bender", rarity = "Legendary", desc = "You win matches at 2 points instead of 3", max_stacks = 1},
+	"wide_angle": {name = "Wide Angle", type = "Paddle", rarity = "Common", desc = "Hits near your paddle's tips leave steeper", max_stacks = 3},
+	"rally_pay": {name = "Rally Pay", type = "Economy", rarity = "Common", desc = "+1 coin for each point you win after a rally of 8+ hits", max_stacks = 3},
+	"sweet_spot": {name = "Sweet Spot", type = "Ball", rarity = "Uncommon", desc = "Hits on the middle third of your paddle leave 10% faster", max_stacks = 3},
+	"edge_master": {name = "Edge Master", type = "Paddle", rarity = "Uncommon", desc = "Edge saves are easier to pull off", max_stacks = 2},
+	"drag": {name = "Drag", type = "Ball", rarity = "Uncommon", desc = "The opponent's returns are 6% slower", max_stacks = 3},
+	"interest": {name = "Interest", type = "Economy", rarity = "Uncommon", desc = "Entering a shop pays +1 coin per 5 you hold (up to +2)", max_stacks = 3},
+	"bargain": {name = "Bargain", type = "Economy", rarity = "Uncommon", desc = "Shop prices -1 (min 2); rerolls -1", max_stacks = 2},
+	"barrier": {name = "Barrier", type = "Active", rarity = "Uncommon", desc = "A wall covers your goal for 0.8 s. Cooldown 10 s"},
+	"comeback": {name = "Comeback", type = "Survival", rarity = "Uncommon", desc = "At the opponent's match point, your paddle is 25% taller and 15% faster", max_stacks = 1},
+	"jinx": {name = "Jinx", type = "Rule-bender", rarity = "Rare", desc = "The opponent's paddle is 10% shorter", max_stacks = 2},
+	"bounty_hunter": {name = "Bounty Hunter", type = "Economy", rarity = "Rare", desc = "Beating an Elite pays +3 coins", max_stacks = 1},
+	"decoy": {name = "Decoy", type = "Ball", rarity = "Rare", desc = "After your hit, the opponent chases a fake ball for a moment", max_stacks = 1},
+	"stasis": {name = "Stasis", type = "Active", rarity = "Rare", desc = "Every ball slows to 40% for 0.6 s. Cooldown 10 s"},
+	"match_point": {name = "Match Point", type = "Rule-bender", rarity = "Legendary", desc = "Your first point each match counts double", max_stacks = 1},
 }
 
 ## Upgrades that can be offered. Later: some start locked (meta-progression).
@@ -79,6 +114,9 @@ const POOL := [
 	"curveball", "dash", "pulse_shot", "shield_wall", "ricochet",
 	"split_shot", "twin_paddle", "magnet", "ghost_ball", "second_wind",
 	"overtime",
+	"wide_angle", "rally_pay", "sweet_spot", "edge_master", "drag", "interest",
+	"bargain", "barrier", "comeback", "jinx", "bounty_hunter", "decoy", "stasis",
+	"match_point",
 ]
 
 
@@ -89,6 +127,9 @@ const UNLOCKED_BY := {
 	"long_paddle": "gatekeeper",
 	"split_shot": "juggler",
 	"twin_paddle": "architect",
+	"barrier": "fortress",
+	"stasis": "conductor",
+	"match_point": "champion",
 }
 
 
@@ -132,8 +173,14 @@ static func is_maxed(id: String, stacks: int) -> bool:
 	return cap >= 0 and stacks >= cap
 
 
-static func price(id: String) -> int:
-	return PRICES[ALL[id].rarity]
+## Shop price; Bargain takes 1 coin off per stack (never below 2).
+static func price(id: String, bargain := 0) -> int:
+	return maxi(PRICES[ALL[id].rarity] - bargain, mini(2, PRICES[ALL[id].rarity]))
+
+
+## Paid reroll cost; Bargain takes 1 coin off per stack.
+static func reroll_cost(bargain := 0) -> int:
+	return maxi(SHOP_REROLL_COST - bargain, 0)
 
 
 static func is_active(id: String) -> bool:
@@ -142,4 +189,5 @@ static func is_active(id: String) -> bool:
 
 ## Full cooldown of an Active, in seconds.
 static func cooldown(id: String) -> float:
-	return {"dash": DASH_COOLDOWN, "pulse_shot": PULSE_COOLDOWN, "split_shot": SPLIT_COOLDOWN}[id]
+	return {"dash": DASH_COOLDOWN, "pulse_shot": PULSE_COOLDOWN, "split_shot": SPLIT_COOLDOWN,
+			"barrier": BARRIER_COOLDOWN, "stasis": STASIS_COOLDOWN}[id]

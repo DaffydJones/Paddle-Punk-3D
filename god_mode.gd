@@ -64,8 +64,8 @@ func _ready() -> void:
 	column.add_child(hint)
 
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 40)
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 24)
 	grid.add_theme_constant_override("v_separation", 4)
 	column.add_child(grid)
 	for id in Upgrades.POOL:
@@ -108,7 +108,7 @@ func _make_row(id: String) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 
 	var name_label := UI.label(def.name, 18, color)
-	name_label.custom_minimum_size = Vector2(170, 0)
+	name_label.custom_minimum_size = Vector2(150, 0)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(name_label)
 
@@ -117,7 +117,7 @@ func _make_row(id: String) -> HBoxContainer:
 	row.add_child(minus)
 
 	var count := UI.label("", 18, UI.COLOR_TEXT)
-	count.custom_minimum_size = Vector2(70, 0)
+	count.custom_minimum_size = Vector2(56, 0)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(count)

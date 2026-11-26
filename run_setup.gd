@@ -13,8 +13,9 @@ const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
-const HISTORY_SHOWN := 5
-const HISTORY_SHOWN_WITH_SAVE := 3
+const HISTORY_SHOWN := 3
+const LINE_WIDTH := 900.0          # long info lines wrap at this width
+const HISTORY_SHOWN_WITH_SAVE := 2
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
@@ -131,8 +132,9 @@ func _ready() -> void:
 	column.add_child(start_row)
 	if _saved_run != "":
 		var saved := UI.label("Saved run: %s  ·  starting a new run replaces it" % _saved_run, 15,
-				Color(COLOR_WON, 0.8))
+				Color(COLOR_WON, 0.8), true)
 		saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		saved.custom_minimum_size.x = LINE_WIDTH
 		column.add_child(saved)
 
 	column.add_child(_unlocks_line())
@@ -220,8 +222,9 @@ func _unlocks_line() -> Control:
 			parts.append("%s ✓" % name)
 		else:
 			parts.append("%s: beat %s" % [name, Opponents.ALL[Upgrades.UNLOCKED_BY[id]].name])
-	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 15, Color(0.7, 0.5, 1.0, 0.9))
+	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 15, Color(0.7, 0.5, 1.0, 0.9), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = LINE_WIDTH   # wraps instead of widening the screen
 	return l
 
 

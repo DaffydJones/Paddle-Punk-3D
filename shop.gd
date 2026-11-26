@@ -111,9 +111,9 @@ func _rebuild() -> void:
 	if _free_rerolls > 0:
 		_reroll_button.text = "Reroll stock (free, %d left)" % _free_rerolls
 	else:
-		_reroll_button.text = "Reroll stock (%d)" % Upgrades.SHOP_REROLL_COST
+		_reroll_button.text = "Reroll stock (%d)" % Upgrades.reroll_cost(_owned.get("bargain", 0))
 	_reroll_button.disabled = not _accepting_input \
-			or (_free_rerolls == 0 and _coins < Upgrades.SHOP_REROLL_COST)
+			or (_free_rerolls == 0 and _coins < Upgrades.reroll_cost(_owned.get("bargain", 0)))
 	_leave_button.disabled = not _accepting_input
 	if _accepting_input:
 		(first_focus if first_focus != null else _leave_button).grab_focus.call_deferred()
@@ -122,7 +122,7 @@ func _rebuild() -> void:
 func _make_card(id: String) -> Button:
 	var def: Dictionary = Upgrades.ALL[id]
 	var color: Color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE)
-	var price := Upgrades.price(id)
+	var price := Upgrades.price(id, _owned.get("bargain", 0))
 	var affordable := _coins >= price
 	var card := UI.card_button(CARD_SIZE, color)
 	card.disabled = not _accepting_input or not affordable
