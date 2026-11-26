@@ -9,7 +9,32 @@ const ATTACK := 0.004              # seconds of fade-in (avoids clicks)
 var _players := {}                 # sound name -> AudioStreamPlayer
 
 
+const BUS_SFX := "SFX"
+const BUS_MUSIC := "Music"
+
+
+## Makes the SFX and Music buses (both into Master) if the project has none,
+## so each has its own volume in Settings.
+static func ensure_buses() -> void:
+	for bus_name in [BUS_SFX, BUS_MUSIC]:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, bus_name)
+			AudioServer.set_bus_send(i, "Master")
+
+
+## Volume 0..1 for a bus ("Master", "SFX", "Music"); 0 mutes it.
+static func set_volume(bus_name: String, volume: float) -> void:
+	var i := AudioServer.get_bus_index(bus_name)
+	if i == -1:
+		return
+	AudioServer.set_bus_mute(i, volume <= 0.001)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(volume, 0.001)))
+
+
 func _ready() -> void:
+	ensure_buses()
 	# Each sound: list of [start_hz, end_hz, seconds] segments, a waveform, a volume.
 	# Pitch bends downward on most sounds to give a soft synth "bloop" rather
 	# than a flat arcade beep.
@@ -51,6 +76,7 @@ func _add(sound: String, stream: AudioStream) -> void:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.max_polyphony = 4       # overlapping hits don't cut each other off
+	player.bus = BUS_SFX
 	add_child(player)
 	_players[sound] = player
 

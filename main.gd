@@ -24,6 +24,11 @@ const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
 const Paddles := preload("res://paddles.gd")
 const Settings := preload("res://settings.gd")
+const TitleMenu := preload("res://title_menu.gd")
+const PauseMenu := preload("res://pause_menu.gd")
+const SettingsMenu := preload("res://settings_menu.gd")
+const Sfx := preload("res://sfx.gd")
+const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false}
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -187,6 +192,9 @@ var stasis_timer := 0.0            # Stasis: every ball slowed while > 0
 var interest_paid := false         # Interest already paid at this map stop
 var run_log: Array = []            # one line per match played this run, for the run summary
 var run_end_layer: CanvasLayer = null   # Copy run summary / Continue buttons after a run
+var settings := {}                 # player settings (save.data.settings), see DEFAULT_SETTINGS
+var pause_node: Node = null        # the pause menu while open
+var menu_node: Node = null         # the title screen while open
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -223,13 +231,27 @@ func _ready() -> void:
 		# (DESIGN.md playtest plan, information A/B test).
 		save.data.full_info = randf() < 0.5
 		save.save_file()
-	Settings.full_info = save.data.full_info
-	_show_run_setup()
+	settings = save.data.get("settings", {})
+	for k in DEFAULT_SETTINGS:
+		if not settings.has(k):
+			settings[k] = DEFAULT_SETTINGS[k]
+	settings.full_info = save.data.full_info
+	save.data.settings = settings
+	_apply_settings()
+	_show_title()
 
 
 ## The Active-upgrade button: Space, Shift, gamepad A or right shoulder.
 ## Added in code so the project needs no input-map setup.
 func _add_active_input() -> void:
+	if not InputMap.has_action("pause"):
+		InputMap.add_action("pause")
+		var esc := InputEventKey.new()
+		esc.physical_keycode = KEY_ESCAPE
+		InputMap.action_add_event("pause", esc)
+		var start := InputEventJoypadButton.new()
+		start.button_index = JOY_BUTTON_START
+		InputMap.action_add_event("pause", start)
 	if InputMap.has_action("active"):
 		return
 	InputMap.add_action("active")
@@ -335,13 +357,106 @@ func _update_phantom(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state == State.PLAYING and event.is_action_pressed("active"):
+	if event.is_action_pressed("pause") and _can_pause():
+		get_viewport().set_input_as_handled()
+		_open_pause()
+	elif state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
 	elif dev_build and state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_F1 \
 			and is_instance_valid(map_node) and not map_node.is_queued_for_deletion():
 		get_viewport().set_input_as_handled()
 		_open_god_mode()
+
+
+# --- Menus: title, pause, settings -----------------------------------------
+
+## Volumes, fullscreen and design info, from `settings`.
+func _apply_settings() -> void:
+	Sfx.set_volume("Master", settings.master)
+	Sfx.set_volume(Sfx.BUS_SFX, settings.sfx)
+	Sfx.set_volume(Sfx.BUS_MUSIC, settings.music)
+	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
+		DisplayServer.window_set_mode(want)
+	Settings.full_info = settings.full_info
+	save.data.full_info = settings.full_info
+
+
+func _show_title() -> void:
+	if is_instance_valid(run_end_layer):
+		run_end_layer.queue_free()
+	state = State.MAP              # nothing in play behind the screen
+	balls.clear()
+	var title := TitleMenu.new()
+	title.setup(not save.load_run().is_empty())
+	title.play.connect(func():
+		title.queue_free()
+		_show_run_setup())
+	title.settings_requested.connect(_open_settings.bind(title))
+	title.quit_game.connect(func(): get_tree().quit())
+	add_child(title)
+	menu_node = title
+	_update_labels()
+
+
+## `back_to`: the menu to give focus back to when Settings closes.
+func _open_settings(back_to: Node) -> void:
+	var menu := SettingsMenu.new()
+	menu.setup(settings)
+	menu.changed.connect(func(): _apply_settings())
+	menu.closed.connect(func():
+		save.save_file()
+		if is_instance_valid(back_to):
+			back_to.refocus())
+	add_child(menu)
+
+
+## Pausing works during a match and on the map (not on other screens,
+## which don't run on a clock).
+func _can_pause() -> bool:
+	if pause_node != null or get_tree().paused:
+		return false
+	if state == State.SERVING or state == State.PLAYING:
+		return true
+	return state == State.MAP and is_instance_valid(map_node) and not map_node.is_queued_for_deletion()
+
+
+func _open_pause() -> void:
+	get_tree().paused = true
+	var menu := PauseMenu.new()
+	menu.resumed.connect(_close_pause)
+	menu.settings_requested.connect(_open_settings.bind(menu))
+	menu.quit_to_title.connect(_quit_to_title)
+	menu.quit_game.connect(func(): get_tree().quit())
+	add_child(menu)
+	pause_node = menu
+
+
+func _close_pause() -> void:
+	if is_instance_valid(pause_node):
+		pause_node.queue_free()
+	pause_node = null
+	get_tree().paused = false
+
+
+## The run is already saved (at the map, or after the last point), so this
+## just leaves it; Play on the title picks it up again.
+func _quit_to_title() -> void:
+	_close_pause()
+	if is_instance_valid(map_node):
+		map_node.queue_free()
+	walls.clear()
+	drones.clear()
+	vortices.clear()
+	scores = [0, 0]
+	_show_title()
+
+
+## Losing focus (another window, another browser tab) pauses the game.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _can_pause():
+		_open_pause()
 
 
 # --- God Mode (testing) ----------------------------------------------------
@@ -2012,9 +2127,10 @@ func _show_run_setup() -> void:
 			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary())
 	setup.start.connect(_new_run)
 	setup.continue_run.connect(_continue_run)
+	setup.back.connect(_show_title)
 	setup.info_changed.connect(func(full: bool):
-		Settings.full_info = full
-		save.data.full_info = full
+		settings.full_info = full
+		_apply_settings()
 		save.save_file())
 	add_child(setup)
 	_update_labels()
@@ -2406,7 +2522,7 @@ func _on_goal(side: int, b: Ball) -> void:
 
 
 func _add_shake(amount: float) -> void:
-	shake = minf(shake + amount, 1.0)
+	shake = minf(shake + amount * settings.get("shake", 1.0), 1.0)
 
 
 func _squash(b: Ball, full_scale: Vector2) -> void:

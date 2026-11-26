@@ -1,0 +1,63 @@
+extends CanvasLayer
+## Title screen, shown when the game starts and after quitting a run: Play
+## (to the pre-run screen), Settings, Quit (not in the web build, where
+## closing the tab does that). Emits play, settings_requested or quit_game.
+
+signal play
+signal settings_requested
+signal quit_game
+
+const UI := preload("res://ui_style.gd")
+const COLOR_TITLE := Color(0.2, 0.95, 1.0)
+const COLOR_SUB := Color(1.0, 0.25, 0.75)
+const INPUT_DELAY := 0.3
+
+var _buttons: Array[Button] = []
+var _has_saved_run := false
+
+
+## `has_saved_run`: Play says "Play (continue your run)".
+func setup(has_saved_run: bool) -> void:
+	_has_saved_run = has_saved_run
+
+
+func _ready() -> void:
+	layer = 10
+	var column := UI.menu_column(self, 0.9, 16)
+	var title := UI.label("PADDLE PUNK", 72, COLOR_TITLE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+	var sub := UI.label("every point counts  ·  one loss ends the run", 18, COLOR_SUB)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(sub)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 18)
+	column.add_child(gap)
+	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
+	_add(column, "Settings", UI.COLOR_DIM, settings_requested)
+	if not OS.has_feature("web"):
+		_add(column, "Quit", UI.COLOR_BOSS, quit_game)
+	var version := UI.label(str(ProjectSettings.get_setting("application/config/version", "")), 14, UI.COLOR_DIM)
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(version)
+	for b in _buttons:
+		b.disabled = true
+	await get_tree().create_timer(INPUT_DELAY).timeout
+	for b in _buttons:
+		b.disabled = false
+	_buttons[0].grab_focus()
+
+
+func _add(column: VBoxContainer, text: String, color: Color, sig: Signal) -> void:
+	var b := UI.menu_button(text, color, Vector2(320, 54), 24)
+	b.pressed.connect(func(): sig.emit())
+	var row := CenterContainer.new()
+	row.add_child(b)
+	column.add_child(row)
+	_buttons.append(b)
+
+
+## Give focus back after the settings screen closes.
+func refocus() -> void:
+	if not _buttons.is_empty():
+		_buttons[0].grab_focus()

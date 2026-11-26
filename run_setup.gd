@@ -8,6 +8,7 @@ extends CanvasLayer
 signal start(heat: int, paddle_id: String)
 signal continue_run
 signal info_changed(full: bool)
+signal back                        # Esc: back to the title
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
@@ -166,7 +167,11 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if _buttons[0].disabled:       # still in the input delay
 		return
-	if event.is_action_pressed("ui_left"):
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		back.emit()
+		queue_free()
+	elif event.is_action_pressed("ui_left"):
 		get_viewport().set_input_as_handled()
 		_step_heat(-1)
 	elif event.is_action_pressed("ui_right"):

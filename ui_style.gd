@@ -79,3 +79,33 @@ static func card_panel(size: Vector2, color: Color, fill := 0.0) -> PanelContain
 	p.add_child(content)
 	p.set_meta("content", content)
 	return p
+
+
+## A focusable menu button in the neon style (title, pause, settings).
+static func menu_button(text: String, color: Color, size := Vector2(260, 50), font_size := 22) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = size
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_size_override("font_size", font_size)
+	for st in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, color)
+	style_button(b, color)
+	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
+	return b
+
+
+## A full-screen dimmed backdrop with a centred column, for menu screens.
+## Returns the column (a VBoxContainer) to fill.
+static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14) -> VBoxContainer:
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.02, dim_alpha)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", separation)
+	center.add_child(column)
+	return column

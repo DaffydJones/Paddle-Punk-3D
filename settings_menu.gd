@@ -1,0 +1,129 @@
+extends CanvasLayer
+## Settings screen, opened from the title or the pause menu: volumes,
+## fullscreen, screen shake, design info (FULL / HIDDEN) and the controls.
+## Edits the `settings` dictionary it's given in place and emits `changed`
+## after every edit (main.gd applies and saves); emits `closed` on Back / Esc.
+## Keeps working while the game is paused.
+
+signal changed
+signal closed
+
+const UI := preload("res://ui_style.gd")
+const COLOR_HEAD := Color(0.2, 0.95, 1.0)
+const CONTROLS := [
+	["Move", "W / S, ↑ / ↓, left stick or d-pad"],
+	["Active upgrade", "Space or Shift, gamepad A or RB"],
+	["Pause", "Esc, gamepad Start"],
+	["Menus", "arrow keys + Enter, gamepad, or mouse"],
+]
+
+var _settings: Dictionary
+var _back: Button
+
+
+## `settings`: {master, sfx, music, shake (0..1), fullscreen, full_info (bools)}.
+func setup(settings: Dictionary) -> void:
+	_settings = settings
+
+
+func _ready() -> void:
+	layer = 20                     # above the pause menu
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	var column := UI.menu_column(self, 0.94, 10)
+	var title := UI.label("SETTINGS", 40, COLOR_HEAD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 12)
+	column.add_child(grid)
+	var first := _slider_row(grid, "Master volume", "master")
+	_slider_row(grid, "Sound effects", "sfx")
+	_slider_row(grid, "Music (none yet)", "music")
+	_slider_row(grid, "Screen shake", "shake")
+	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
+	_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
+
+	var controls := UI.label("CONTROLS", 18, COLOR_HEAD)
+	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(controls)
+	var cgrid := GridContainer.new()
+	cgrid.columns = 2
+	cgrid.add_theme_constant_override("h_separation", 28)
+	cgrid.add_theme_constant_override("v_separation", 2)
+	column.add_child(cgrid)
+	for row in CONTROLS:
+		cgrid.add_child(UI.label(row[0], 16, UI.COLOR_TEXT))
+		cgrid.add_child(UI.label(row[1], 16, UI.COLOR_DIM))
+
+	_back = UI.menu_button("Back", UI.COLOR_TEXT, Vector2(200, 46))
+	_back.pressed.connect(_close)
+	var back_row := CenterContainer.new()
+	back_row.add_child(_back)
+	column.add_child(back_row)
+	first.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+## Name, then a 0-100% slider; left / right change it 5% at a time.
+func _slider_row(grid: GridContainer, text: String, key: String) -> HSlider:
+	var name_label := _name_label(text)
+	grid.add_child(name_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = _settings.get(key, 1.0)
+	slider.custom_minimum_size = Vector2(300, 28)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.focus_mode = Control.FOCUS_ALL
+	# The selected slider's name lights up (sliders draw no focus frame).
+	slider.focus_entered.connect(func(): name_label.add_theme_color_override("font_color", COLOR_HEAD))
+	slider.focus_exited.connect(func(): name_label.add_theme_color_override("font_color", UI.COLOR_TEXT))
+	var value := UI.label("", 18, UI.COLOR_TEXT)
+	value.custom_minimum_size = Vector2(60, 0)
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var show_value := func(v: float): value.text = "%d%%" % roundi(v * 100.0)
+	show_value.call(slider.value)
+	slider.value_changed.connect(func(v: float):
+		_settings[key] = v
+		show_value.call(v)
+		changed.emit())
+	row.add_child(slider)
+	row.add_child(value)
+	grid.add_child(row)
+	return slider
+
+
+## Name, then a button that flips between two labels.
+func _toggle_row(grid: GridContainer, text: String, key: String, on_text: String, off_text: String) -> void:
+	grid.add_child(_name_label(text))
+	var b := UI.menu_button("", UI.COLOR_TEXT, Vector2(372, 38), 17)
+	var show := func(): b.text = on_text if _settings.get(key, false) else off_text
+	show.call()
+	b.pressed.connect(func():
+		_settings[key] = not _settings.get(key, false)
+		show.call()
+		changed.emit())
+	grid.add_child(b)
+
+
+func _name_label(text: String) -> Label:
+	var l := UI.label(text, 19, UI.COLOR_TEXT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+
+func _close() -> void:
+	closed.emit()
+	queue_free()

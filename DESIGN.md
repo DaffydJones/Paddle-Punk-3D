@@ -50,9 +50,11 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
 | **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. 29 upgrades. Next: playtest round 1 |
-| 8. Polish and Steam | Not started |
+| 8. Polish and Steam | Started Nov 25: title, pause and settings menus built |
 
-Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
+Not built yet: local 2-player versus mode, music, the release-build information pass above.
+
+**Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, design info (FULL/HIDDEN) and a controls list, all saved. Esc on the pre-run screen goes back to the title.
 
 **Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
 
