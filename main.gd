@@ -298,12 +298,17 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## The Phantom's paddle fades out unless a ball is far enough toward it.
+## The Phantom's (and The Eclipse's) paddle fades out unless a ball is close enough.
 func _update_phantom(delta: float) -> void:
 	var shown := true
 	if opponent.has("phantom_reveal") and state == State.PLAYING:
 		var line: float = FIELD.x * opponent.phantom_reveal
 		shown = balls.any(func(b): return b.pos.x >= line)
+	elif opponent.has("eclipse_light") and (state == State.PLAYING or state == State.SERVING):
+		# The Eclipse: lit only by a ball near its paddle; never in phase 2.
+		var lit := ai_paddle.rect()
+		shown = not phase2 and balls.any(func(b):
+				return b.pos.distance_to(b.pos.clamp(lit.position, lit.end)) <= opponent.eclipse_light)
 	phantom_alpha = move_toward(phantom_alpha, 1.0 if shown else 0.0, delta / Opponents.PHANTOM_FADE)
 
 
@@ -1464,6 +1469,7 @@ func _reset_ball() -> void:
 		balls.append(Ball.new(FIELD / 2.0 + Vector2(0, (i - (n - 1) / 2.0) * 70.0)))
 	serve_timer = SERVE_DELAY
 	state = State.SERVING
+	_collector_serve()
 	shrink = 0.0
 	bruise_timer = 0.0
 	squeeze = 0.0
@@ -1500,8 +1506,46 @@ func _launch_ball() -> void:
 	message_label.text = ""        # the hint is done once the ball is in play
 
 
+## Adds a line to the message shown before the next serve.
+func _add_banner(text: String) -> void:
+	phase_banner = text if phase_banner == "" else phase_banner + "\n" + text
+
+
+## The Collector: drop last serve's borrowed twists and borrow new ones
+## (DESIGN.md "The Collector's own pool").
+func _collector_serve() -> void:
+	if not opponent.has("collector"):
+		return
+	for id in Opponents.COLLECTOR_TWISTS:
+		for k in Opponents.COLLECTOR_TWISTS[id].keys:
+			if k == "height":
+				opponent.height = Opponents.ALL[opponent.id].height
+			else:
+				opponent.erase(k)
+	var count: int = opponent.phase2_collector if phase2 else opponent.collector
+	var picks := Opponents.collector_pick(used, count)
+	for id in picks:
+		for k in Opponents.COLLECTOR_TWISTS[id].keys:
+			opponent[k] = Opponents.ALL[id][k]
+	blink_timer = opponent.get("blink_interval", 0.0)
+	pendulum_vel = 0.0
+	_add_banner("%s borrows: %s" % [opponent.name.to_upper(), ", ".join(picks.map(func(id):
+			return "%s (%s)" % [Opponents.ALL[id].name, Opponents.COLLECTOR_TWISTS[id].label]))])
+
+
+## The Champion learns Pulse Shot once you've scored enough.
+func _champion_check() -> void:
+	if opponent.has("champion_pulse_after") and scores[0] >= opponent.champion_pulse_after \
+			and not ai_actives.has("pulse_shot"):
+		ai_actives.append("pulse_shot")
+		_add_banner("%s adds Pulse Shot!" % opponent.name.to_upper())
+		_update_labels()
+
+
 ## Boss phase 2 effects that happen once, when it starts.
 func _start_phase2() -> void:
+	if opponent.has("phase2_shield"):
+		shields[1] += opponent.phase2_shield     # The Champion
 	if opponent.get("phase2_fortress_regrow", false):
 		for col in fortress:       # The Fortress: broken blocks grow back (once)
 			col.fill(true)
@@ -1638,8 +1682,8 @@ func _sabotage() -> void:
 		pool.shuffle()
 		sabotaged = pool.slice(0, n)
 		if not sabotaged.is_empty():
-			phase_banner = "%s switched off %s" % [opponent.name.to_upper(),
-					", ".join(sabotaged.map(func(id): return Upgrades.ALL[id].name))]
+			_add_banner("%s switched off %s" % [opponent.name.to_upper(),
+					", ".join(sabotaged.map(func(id): return Upgrades.ALL[id].name))])
 			sfx.play("denied")
 	if had_twin != (stacks("twin_paddle") > 0):
 		_build_paddles()           # Twin Paddle switched off or back on
@@ -1699,6 +1743,7 @@ func _score(side: int, b: Ball = null) -> void:
 			phase_banner = "%s — PHASE 2\n%s" % [opponent.name.to_upper(), opponent.phase2_text]
 			sfx.play("phase")
 			_start_phase2()
+		_champion_check()
 	elif opponent.get("steal", 0) > 0:
 		_leech_steal()
 	if side == 0 and opponent.has("hydra_start") and scores[0] < _win_target(0):
@@ -1818,6 +1863,7 @@ func _start_match(resume := {}) -> void:
 			if opponent.get("phase2_usurp", false):
 				_usurp()
 		_build_paddles()           # The Hydra's pieces follow the score
+		_champion_check()
 	_reset_ball()
 	_update_labels()
 	if resume.is_empty():
@@ -2196,6 +2242,8 @@ func _draw() -> void:
 		line_color = Color(_paddle_color(1), 0.25 + 0.5 * pulse) if _beat_fast() else Color(COLOR_FG, 0.12 + 0.15 * pulse)
 		for y in [1.0, FIELD.y - 1.0]:
 			draw_line(Vector2(0, y), Vector2(FIELD.x, y), line_color, 2.0)
+	if opponent.has("eclipse_light") and state != State.MAP:
+		line_color = Color(COLOR_FG, 0.0 if opponent.get("eclipse_lines", false) else 0.04)   # The Eclipse: dark field
 	draw_line(Vector2(FIELD.x / 2.0, 0), Vector2(FIELD.x / 2.0, FIELD.y), line_color, 2.0)
 
 	# Goal edges flash in the scorer's colour.
@@ -2303,6 +2351,11 @@ func _draw() -> void:
 		return
 
 	var r := BALL_SIZE / 2.0
+	if opponent.has("eclipse_light"):
+		# The Eclipse: in the dark, each ball casts a soft pool of light.
+		for b in balls:
+			for i in 4:
+				draw_circle(b.pos, 40.0 + i * 30.0, Color(COLOR_BALL, 0.025))
 	for b in balls:
 		# Trail: fading, shrinking copies of the ball, oldest first.
 		var n: int = b.trail.size()

@@ -49,7 +49,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | 5. Floor 1 run loop, map, The Gatekeeper | Done |
 | 6. All 15 upgrades, shop, floors 2–3, opponents and bosses | Done (Nov 19) |
 | 7. Meta-progression | Parts 1–3 done (Nov 23): save file, pre-run screen, heat unlocks, run history, boss-locked upgrades, starting paddles |
-| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents with Elite versions, boss pools (3 of 12 bosses), 8-floor ramp, Pro tier, mid-run save. Next: the 9 new bosses and new upgrades. New upgrade list in draft |
+| **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. Next: new upgrades (list in draft), then playtest round 1 |
 | 8. Polish and Steam | Not started |
 
 Not built yet: local 2-player versus mode, music, menus/settings, the release-build information pass above.
@@ -97,7 +97,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 - **Fork:** the Elite is a harder fight that pays a Rare-or-better pick plus 3 bonus coins; the Shop is a second shop on that floor. On floors 1–4 the fork's Elite has its Elite twist and 1 upgrade (2 at heat 4+). On floors 5–8, where everyone is already Elite, it gets one more upgrade ("Elite+"). If fewer than 3 Rare or Legendary upgrades are left, the pick is topped up from the normal pool.
 - **Random shop card:** any match stop has a 2% chance that one card is a shop instead; picking it skips that match and its upgrade pick.
 - **Opponents:** floors 1–4 draw base opponents by band, floors 5–8 their Elite versions (see "Opponent bank"). No opponent repeats in a run; an Elite version counts as a different opponent from its base version. Cards shown but not picked can come back later.
-- **While the bank is incomplete (3 of 12 bosses built):** when a floor's bands run out, cards come from other bands; when every opponent (or boss) has been used, the one met longest ago comes back. With all 20 opponents built, the regular fallbacks are rare; bosses still repeat until the 9 new ones exist.
+- **Fallbacks:** when a floor's bands run out, cards come from other bands; when every opponent (or boss) has been used, the one met longest ago comes back. With the whole bank built (Nov 25) these are rare edge cases.
 - **Bosses:** each floor draws one boss from its 2-floor batch's pool; no boss repeats in a run (see "Boss pools").
 - **After a won match:** pick 1 of 3 upgrades (free rerolls: one per heat you've won at).
 - **Lost match:** run over, or Second Wind replays it once.
@@ -167,7 +167,7 @@ Not built yet: local 2-player versus mode, music, menus/settings, the release-bu
 - **Bands:** floor 1 draws from Band A, floor 2 from A+B, floor 3 from B+C, floor 4 from C. Floors 5–8 repeat this with Elite versions.
 - **Elite versions:** same opponent with an extra twist, upgrades, a name prefix and a new colour. 1 upgrade on floors 5–6, 2 on floors 7–8, +1 at heat 4+. Elite fights on the floor 1–4 fork are scaled to that floor and heat.
 - **No repeats:** a run never shows the same opponent twice. Base and Elite versions count separately, so The Wall on floor 1 and Elite Wall on floor 5 can both appear.
-- **Bosses:** 12 bosses in 4 batches of 2 floors (3 per batch); each floor draws one from its batch, and the map shows it from the start of the floor. Phase 2 starts when you're one point from winning. Built: The Gatekeeper, The Juggler, The Architect, and their Elite versions.
+- **Bosses:** 12 bosses in 4 batches of 2 floors (3 per batch); each floor draws one from its batch, and the map shows it from the start of the floor. Phase 2 starts when you're one point from winning. All 12 are built (Nov 25), with their Elite versions.
 - **Elite bosses:** at heat 4, bosses on floors 5–8 are Elite; at heat 5, every boss is.
 - **Replaced rule:** the old "extra twist from floor 3" rule (corners, 40% taller or 20% faster) is replaced by Elite versions.
 
@@ -461,12 +461,12 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 
 ## Build requirements found during design (do not build yet)
 
-- **AI Actives:** built Nov 25. The AI Dashes when a ball is under 0.5 s away and it can't reach it at normal speed; it fires Pulse Shot or Split Shot right after its own hit; cooldowns are the same as yours. Used by The Usurper and Elite Mirror (which now copies your Active); The Champion will use it too.
+- **AI Actives:** built Nov 25. The AI Dashes when a ball is under 0.5 s away and it can't reach it at normal speed; it fires Pulse Shot or Split Shot right after its own hit; cooldowns are the same as yours. Used by The Usurper, The Champion and Elite Mirror (which now copies your Active).
 - **Upgrade switch-off:** built Nov 25 for The Saboteur (switched-off upgrades show "(OFF)"; Second Wind is never switched off).
-- **Field effects:** The Vortex (spin zones) still needs building. Built Nov 25: The Tide (gravity), The Repeller (push near your paddle), The Squeeze (moving walls).
-- **New paddle behaviours:** The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks). Built Nov 25: The Pendulum (always moving), The Blinker (teleport hops).
-- **Visibility:** The Eclipse needs a darkness/light layer that never hides the ball or your paddle. Built Nov 25: The Phantom's paddle fade.
-- **Twist list for The Collector:** twists need to be data that can be switched on per serve.
+- **Field effects:** built Nov 25: The Tide (gravity), The Vortex (spin zones), The Repeller (push near your paddle), The Squeeze (moving walls).
+- **New paddle behaviours:** built Nov 25: The Pendulum (always moving), The Blinker (teleport hops), The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks).
+- **Visibility:** built Nov 25. The Phantom and The Eclipse fade the opponent's paddle; The Eclipse dims the field lines (Elite: hides them) and each ball casts a soft light. The ball and your paddle are never hidden.
+- **Twist list for The Collector:** built Nov 25. Twists are the opponents' own data fields, borrowed each serve.
 - **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Approved Nov 25; this is the first thing to build.
 - **Bounty tiers:** Grandmaster and Legend AI tiers, used only by The Bounty and Elite Bounty.
 - **New upgrades:** once the draft list is approved; Barrier and Stasis are new Actives, and Drag, Jinx and Decoy act on the opponent.
@@ -491,9 +491,9 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 | **The Vortex** | Built | III (5–6) | A spinning vortex in mid-field bends any ball that passes near it | Second vortex, spinning the other way |
 | **The Usurper** | Built | III (5–6) | Plays normally, with a strong Active of its own (Dash) | Steals your Active for the rest of the match and uses it |
 | **The Hydra** | Built | III (5–6) | Every point you score splits its paddle into one more piece (1 → 2 → 3) | Pieces move independently |
-| **The Champion** | New draft | IV (7–8) | A "player-like" AI with a full build: Dash, Pulse Shot, Shield Wall | Three phases: adds Pulse Shot, then Shield Wall refills |
-| **The Collector** | New draft | IV (7–8) | Uses one twist from each opponent you beat this run, rotating each serve | Uses two at once |
-| **The Eclipse** | New draft | IV (7–8) | The field goes dark except a glow around the ball and paddles; its paddle only lights up when the ball is close | Its paddle never lights up (the ball and your paddle always stay lit) |
+| **The Champion** | Built | IV (7–8) | A "player-like" AI with a full build: Dash, Pulse Shot, Shield Wall | Three phases: adds Pulse Shot, then Shield Wall refills |
+| **The Collector** | Built | IV (7–8) | Uses one twist from each opponent you beat this run, rotating each serve | Uses two at once |
+| **The Eclipse** | Built | IV (7–8) | The field goes dark except a glow around the ball and paddles; its paddle only lights up when the ball is close | Its paddle never lights up (the ball and your paddle always stay lit) |
 
 Notes:
 - Boss-locked upgrades stay tied to their boss, not the floor: Long Paddle (Gatekeeper), Split Shot (Juggler), Twin Paddle (Architect). New bosses can lock future upgrades.

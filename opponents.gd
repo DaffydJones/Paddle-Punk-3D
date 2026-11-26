@@ -70,6 +70,12 @@ extends RefCounted
 ##   hydra_*      boss: its paddle is hydra_start + your points pieces, each
 ##                hydra_height tall; they move as one until phase 2 (The Hydra)
 ##   tier_min     plays at least this tier (Elite Champion: Master)
+##   champion_pulse_after / phase2_shield  boss: adds Pulse Shot after this
+##                many of your points; gets Shield Walls in phase 2 (The Champion)
+##   collector    boss: twists borrowed each serve from opponents you beat
+##                this run (COLLECTOR_TWISTS) (The Collector)
+##   eclipse_*    boss: dark field; its paddle only shows with a ball within
+##                eclipse_light px; never in phase 2 (The Eclipse)
 ##   tempo_*, beat  boss: balls move at tempo_slow / tempo_fast x speed,
 ##                switching every `beat` s; beat_sync = its returns start a
 ##                fast beat (The Conductor)
@@ -193,6 +199,30 @@ const ALL := {
 		elite = {twist = "closes in faster", squeeze_px = 18.0, picks = ["ricochet", "quick_feet"]},
 	},
 	# --- Bosses ---
+	"champion": {
+		name = "The Champion", boss = true, batch = 4,
+		twist = "Plays like you: Heavy Hit x2 and Dash; learns more as you score",
+		speed = 420.0, height = 1.0, aim_error = 30.0, misread = 0.0, upgrades = {heavy_hit = 2},
+		ai_actives = ["dash"], champion_pulse_after = 1, phase2_shield = 1,
+		phase2_text = "It raises a Shield Wall!",
+		elite = {twist = "Plays at Master level, with a Shield Wall from the start", tier_min = 5,
+				upgrades = {shield_wall = 1}},
+	},
+	"collector": {
+		name = "The Collector", boss = true, batch = 4,
+		twist = "Borrows a twist from an opponent you've beaten, a new one each serve",
+		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		collector = 1, phase2_collector = 2, phase2_text = "Two twists at once!",
+		elite = {twist = "Borrows two twists each serve; three when cornered", collector = 2,
+				phase2_collector = 3, phase2_text = "Three twists at once!"},
+	},
+	"eclipse": {
+		name = "The Eclipse", boss = true, batch = 4,
+		twist = "The field goes dark; its paddle only shows when the ball is near it",
+		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		eclipse_light = 300.0, phase2_eclipse_dark = true, phase2_text = "Total darkness!",
+		elite = {twist = "Even the field lines go dark", eclipse_lines = true},
+	},
 	"vortex": {
 		name = "The Vortex", boss = true, batch = 3,
 		twist = "A spinning vortex in mid-field bends any ball passing through",
@@ -315,6 +345,26 @@ const VORTEX_TURN := 2.4           # rad/s a ball's path turns at a vortex's cen
 const VORTEX_BOX := Rect2(420, 150, 312, 348)   # where drifting vortex centres wander
 const AI_DASH_LOOKAHEAD := 0.5
 const HYDRA_SPACING := 1.6         # The Hydra's pieces sit this many piece-heights apart (gaps between)     # the AI only Dashes for a ball this close (seconds away)
+## The Collector's pool (DESIGN.md "The Collector's own pool"): the fields it
+## borrows from each opponent's definition, and how the banner names them.
+## Never Twins, Mirror, Gambler, Bounty or Leech.
+const COLLECTOR_TWISTS := {
+	"wall": {keys = ["height"], label = "tall paddle"},
+	"sniper": {keys = ["aim_corners"], label = "corner shots"},
+	"spinner": {keys = ["spin_returns"], label = "curving returns"},
+	"changeup": {keys = ["changeup_slow", "changeup_fast"], label = "slow-fast returns"},
+	"pendulum": {keys = ["pendulum"], label = "never stops", movement = true},
+	"blinker": {keys = ["blink_interval", "blink_px"], label = "teleport hops", movement = true},
+	"tide": {keys = ["tide"], label = "gravity"},
+	"shrinker": {keys = ["shrink_per_hit", "shrink_min"], label = "shrinking you"},
+	"lobber": {keys = ["lob_start", "lob_end", "lob_ramp"], label = "lobs"},
+	"bruiser": {keys = ["bruise_slow", "bruise_time"], label = "bruising hits"},
+	"phantom": {keys = ["phantom_reveal"], label = "fading paddle"},
+	"saboteur": {keys = ["sabotage"], label = "switching off an upgrade"},
+	"jammer": {keys = ["jam_rate", "jam_add"], label = "jamming your Active"},
+	"repeller": {keys = ["repel", "repel_range"], label = "pushing off your paddle"},
+	"squeeze": {keys = ["squeeze_px"], label = "closing walls"},
+}
 const PHANTOM_FADE := 0.2         # The Phantom fades out / in over this long
 const SQUEEZE_MAX := 162.0         # The Squeeze: each wall moves in at most this far (half the height in all)
 const SABOTAGE_SKIP := ["second_wind"]   # The Saboteur never switches these off
@@ -476,6 +526,31 @@ static func boss_is_elite(floor_number: int, heat: int) -> bool:
 
 static func make_boss(id: String, floor_number: int, heat: int) -> Dictionary:
 	return make(id, "elite" if boss_is_elite(floor_number, heat) else "", floor_number, heat)
+
+
+## The Collector's twists for this serve: `count` of them, from opponents
+## you've beaten this run (`used` keys, Elite or not) where it can, filled
+## in at random from its pool; at most one movement twist.
+static func collector_pick(used: Array, count: int) -> Array:
+	var beaten := []
+	for key in used:
+		var id: String = key.trim_prefix("elite:")
+		if COLLECTOR_TWISTS.has(id) and not beaten.has(id):
+			beaten.append(id)
+	beaten.shuffle()
+	var rest := COLLECTOR_TWISTS.keys().filter(func(id): return not beaten.has(id))
+	rest.shuffle()
+	var picks := []
+	var moving := false
+	for id in beaten + rest:
+		if picks.size() >= count:
+			break
+		if COLLECTOR_TWISTS[id].get("movement", false):
+			if moving:
+				continue
+			moving = true
+		picks.append(id)
+	return picks
 
 
 static func is_boss(id: String) -> bool:
