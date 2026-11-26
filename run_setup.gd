@@ -210,12 +210,13 @@ func _refresh() -> void:
 	var open := _paddle_unlocked(_paddle)
 	_paddle_label.text = def.name
 	_paddle_label.modulate.a = 1.0 if open else 0.45
+	var desc: String = def.desc if Settings.full_info else ""   # hidden info: just the name
 	if open:
-		_paddle_info.text = def.desc
+		_paddle_info.text = desc
 		if _any_heat and not Paddles.is_unlocked(_paddle, _unlocks, _heat_unlocked):
 			_paddle_info.text += "\n(God Mode: not unlocked yet)"
 	else:
-		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock if Settings.full_info else "???", def.desc]
+		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock, desc] if Settings.full_info else "LOCKED — ???"
 	_start_button.disabled = not open or _buttons[0].disabled
 	_start_button.text = "Start run" if open else "Locked"
 

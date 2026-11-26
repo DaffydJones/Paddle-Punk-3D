@@ -2422,8 +2422,9 @@ func _update_labels() -> void:
 				message_label.text = phase_banner
 			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
-				var hint := "VS %s — %s" % [opponent.name.to_upper(),
-						opponent.twist if Settings.full_info else opponent.get("hint", "")]
+				var hint := "VS %s" % opponent.name.to_upper()
+				if Settings.full_info:
+					hint += " — " + opponent.twist      # hidden info: just the name
 				if floor_number == 1 and step == 0:
 					hint += "\nW/S, arrows or stick to move — first to %d" % _win_target(0)
 				elif _win_target(0) != WIN_SCORE:

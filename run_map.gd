@@ -128,7 +128,8 @@ func _make_step(i: int) -> Control:
 		var p := UI.card_panel(CARD_SIZE, UI.COLOR_BOSS)
 		var content: VBoxContainer = p.get_meta("content")
 		content.add_child(UI.label(_boss.name, 20, UI.COLOR_BOSS, true))
-		content.add_child(UI.label(_boss.twist if Settings.full_info else _boss.hint, 15, UI.COLOR_DIM, true))
+		if Settings.full_info:     # hidden info: just the name
+			content.add_child(UI.label(_boss.twist, 15, UI.COLOR_DIM, true))
 		col.add_child(p)
 	else:
 		var p := UI.card_panel(CARD_SIZE, Color(1, 1, 1, 0.2))
@@ -154,10 +155,11 @@ func _make_choice(def: Dictionary, index: int) -> Button:
 		content.add_child(UI.label(note, 15, UI.COLOR_TEXT, true))
 	else:
 		content.add_child(UI.label(def.name, 20, color, true))
-		if def.get("fork", false):
-			var reward := "Rare+ pick · +%d coins" % Opponents.FORK_ELITE_COINS if Settings.full_info else "A rare reward"
-			content.add_child(UI.label(reward, 13, COLOR_COINS, true))
-		content.add_child(UI.label(def.twist if Settings.full_info else def.hint, 14, UI.COLOR_TEXT, true))
+		if Settings.full_info:     # hidden info: just the name
+			if def.get("fork", false):
+				var reward := "Rare+ pick · +%d coins" % Opponents.FORK_ELITE_COINS
+				content.add_child(UI.label(reward, 13, COLOR_COINS, true))
+			content.add_child(UI.label(def.twist, 14, UI.COLOR_TEXT, true))
 	# Buttons don't grow with their text: Elite cards (longer twists) grow here.
 	content.minimum_size_changed.connect(func():
 		card.custom_minimum_size.y = maxf(CARD_SIZE.y, content.get_combined_minimum_size().y + CARD_PADDING))

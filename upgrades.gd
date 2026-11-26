@@ -79,34 +79,34 @@ const SHOP_REROLL_COST := 2
 const RARITY_WEIGHTS := {"Common": 60, "Uncommon": 28, "Rare": 10, "Legendary": 2}
 
 const ALL := {
-	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", plain = "A taller paddle", max_stacks = 5},
-	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster", plain = "A faster paddle", max_stacks = 5},
-	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster", plain = "Your returns fly faster", max_stacks = 5},
-	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored", plain = "More coins for every point"},
+	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", max_stacks = 5},
+	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster", max_stacks = 5},
+	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster", max_stacks = 5},
+	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
 	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting puts side spin on the ball: it bends back against your movement", max_stacks = 3},
-	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s", plain = "A short burst of paddle speed"},
-	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s", plain = "Press just as you hit the ball: it flies much faster"},
+	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
+	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
 	"shield_wall": {name = "Shield Wall", type = "Survival", rarity = "Uncommon", desc = "Blocks the first goal against you each match", max_stacks = 2},
 	"ricochet": {name = "Ricochet", type = "Ball", rarity = "Uncommon", desc = "Your shots gain speed off the top and bottom walls", max_stacks = 3},
-	"split_shot": {name = "Split Shot", type = "Active", rarity = "Rare", desc = "Splits every ball in play in two, flying off at right angles. Cooldown 12 s", plain = "Splits every ball in play in two"},
+	"split_shot": {name = "Split Shot", type = "Active", rarity = "Rare", desc = "Splits every ball in play in two, flying off at right angles. Cooldown 12 s"},
 	"twin_paddle": {name = "Twin Paddle", type = "Paddle", rarity = "Rare", desc = "A second small paddle guards mid-field", max_stacks = 1},
 	"magnet": {name = "Magnet", type = "Paddle", rarity = "Rare", desc = "Paddle pulls the ball slightly toward its centre", max_stacks = 3},
 	"ghost_ball": {name = "Ghost Ball", type = "Ball", rarity = "Rare", desc = "Your shots turn invisible to the opponent for a moment mid-flight", max_stacks = 1},
 	"second_wind": {name = "Second Wind", type = "Survival", rarity = "Rare", desc = "Once per run, a lost match is replayed instead of ending the run", max_stacks = 1},
-	"overtime": {name = "Overtime", type = "Rule-bender", rarity = "Legendary", desc = "You win matches at 2 points instead of 3", plain = "You need fewer points to win a match", max_stacks = 1},
+	"overtime": {name = "Overtime", type = "Rule-bender", rarity = "Legendary", desc = "You win matches at 2 points instead of 3", max_stacks = 1},
 	"wide_angle": {name = "Wide Angle", type = "Paddle", rarity = "Common", desc = "Hits near your paddle's tips leave steeper", max_stacks = 3},
-	"rally_pay": {name = "Rally Pay", type = "Economy", rarity = "Common", desc = "+1 coin for each point you win after a rally of 8+ hits", plain = "Long rallies pay coins", max_stacks = 3},
-	"sweet_spot": {name = "Sweet Spot", type = "Ball", rarity = "Uncommon", desc = "Hits on the middle third of your paddle leave 10% faster", plain = "Centre hits fly faster", max_stacks = 3},
+	"rally_pay": {name = "Rally Pay", type = "Economy", rarity = "Common", desc = "+1 coin for each point you win after a rally of 8+ hits", max_stacks = 3},
+	"sweet_spot": {name = "Sweet Spot", type = "Ball", rarity = "Uncommon", desc = "Hits on the middle third of your paddle leave 10% faster", max_stacks = 3},
 	"edge_master": {name = "Edge Master", type = "Paddle", rarity = "Uncommon", desc = "Edge saves are easier to pull off", max_stacks = 2},
-	"drag": {name = "Drag", type = "Ball", rarity = "Uncommon", desc = "The opponent's returns are 6% slower", plain = "The opponent's returns are slower", max_stacks = 3},
-	"interest": {name = "Interest", type = "Economy", rarity = "Uncommon", desc = "Entering a shop pays +1 coin per 5 you hold (up to +2)", plain = "Shops pay you for the coins you carry", max_stacks = 3},
-	"bargain": {name = "Bargain", type = "Economy", rarity = "Uncommon", desc = "Shop prices -1 (min 2); rerolls -1", plain = "Cheaper shops", max_stacks = 2},
-	"barrier": {name = "Barrier", type = "Active", rarity = "Uncommon", desc = "A wall covers your goal for 0.8 s. Cooldown 10 s", plain = "A wall briefly covers your goal"},
-	"comeback": {name = "Comeback", type = "Survival", rarity = "Uncommon", desc = "At the opponent's match point, your paddle is 25% taller and 15% faster", plain = "Bigger and faster when you're about to lose", max_stacks = 1},
-	"jinx": {name = "Jinx", type = "Rule-bender", rarity = "Rare", desc = "The opponent's paddle is 10% shorter", plain = "The opponent's paddle is shorter", max_stacks = 2},
-	"bounty_hunter": {name = "Bounty Hunter", type = "Economy", rarity = "Rare", desc = "Beating an Elite pays +3 coins", plain = "Beating an Elite pays extra", max_stacks = 1},
+	"drag": {name = "Drag", type = "Ball", rarity = "Uncommon", desc = "The opponent's returns are 6% slower", max_stacks = 3},
+	"interest": {name = "Interest", type = "Economy", rarity = "Uncommon", desc = "Entering a shop pays +1 coin per 5 you hold (up to +2)", max_stacks = 3},
+	"bargain": {name = "Bargain", type = "Economy", rarity = "Uncommon", desc = "Shop prices -1 (min 2); rerolls -1", max_stacks = 2},
+	"barrier": {name = "Barrier", type = "Active", rarity = "Uncommon", desc = "A wall covers your goal for 0.8 s. Cooldown 10 s"},
+	"comeback": {name = "Comeback", type = "Survival", rarity = "Uncommon", desc = "At the opponent's match point, your paddle is 25% taller and 15% faster", max_stacks = 1},
+	"jinx": {name = "Jinx", type = "Rule-bender", rarity = "Rare", desc = "The opponent's paddle is 10% shorter", max_stacks = 2},
+	"bounty_hunter": {name = "Bounty Hunter", type = "Economy", rarity = "Rare", desc = "Beating an Elite pays +3 coins", max_stacks = 1},
 	"decoy": {name = "Decoy", type = "Ball", rarity = "Rare", desc = "After your hit, the opponent chases a fake ball for a moment", max_stacks = 1},
-	"stasis": {name = "Stasis", type = "Active", rarity = "Rare", desc = "Every ball slows to 40% for 0.6 s. Cooldown 10 s", plain = "Slows every ball for a moment"},
+	"stasis": {name = "Stasis", type = "Active", rarity = "Rare", desc = "Every ball slows to 40% for 0.6 s. Cooldown 10 s"},
 	"match_point": {name = "Match Point", type = "Rule-bender", rarity = "Legendary", desc = "Your first point each match counts double", max_stacks = 1},
 }
 
@@ -185,11 +185,10 @@ static func reroll_cost(bargain := 0) -> int:
 	return maxi(SHOP_REROLL_COST - bargain, 0)
 
 
-## What an upgrade does, in exact numbers (design build) or plain words.
+## What an upgrade does (design info). With info HIDDEN there's no text:
+## players find out by using it.
 static func describe(id: String) -> String:
-	if Settings.full_info:
-		return ALL[id].desc
-	return ALL[id].get("plain", ALL[id].desc)
+	return ALL[id].desc if Settings.full_info else ""
 
 
 static func is_active(id: String) -> bool:

@@ -10,8 +10,6 @@ extends RefCounted
 ## built opponents; until it does, picks widen to other bands, then repeat.
 ##
 ## Fields (optional ones default to off):
-##   hint         short flavour line shown instead of the twist when design
-##                info is hidden (DESIGN.md map hints)
 ##   band         A / B / C: which floors it's drawn on (regular opponents)
 ##   batch        1-4: which pair of floors draws it (bosses)
 ##   speed        paddle speed, px/s (player is 520)
@@ -89,120 +87,120 @@ extends RefCounted
 
 const ALL := {
 	"wall": {
-		name = "The Wall", hint = "Big. Slow. Stubborn.", band = "A", twist = "Tall paddle, slow movement",
+		name = "The Wall", band = "A", twist = "Tall paddle, slow movement",
 		speed = 250.0, height = 1.6, aim_error = 30.0, misread = 0.0,
 		elite = {twist = "Shield Wall blocks your first goal", upgrades = {shield_wall = 1},
 				picks = ["heavy_hit"]},
 	},
 	"sniper": {
-		name = "The Sniper", hint = "Never misses the corner.", band = "A", twist = "Aims returns at the corners, hits hard",
+		name = "The Sniper", band = "A", twist = "Aims returns at the corners, hits hard",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, aim_corners = true,
 		upgrades = {heavy_hit = 3},
 		elite = {twist = "its corner shots curve", upgrades = {curveball = 2}, picks = ["heavy_hit"]},
 	},
 	"spinner": {
-		name = "The Spinner", hint = "Nothing it hits flies straight.", band = "A", twist = "Every return it hits curves away from you",
+		name = "The Spinner", band = "A", twist = "Every return it hits curves away from you",
 		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0, spin_returns = 2.0,
 		elite = {twist = "spins harder", spin_returns = 3.0, picks = ["ricochet"]},
 	},
 	"changeup": {
-		name = "The Changeup", hint = "Fast, slow, fast…", band = "A", twist = "Alternates slow and fast returns",
+		name = "The Changeup", band = "A", twist = "Alternates slow and fast returns",
 		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		changeup_slow = 0.7, changeup_fast = 1.35,
 		elite = {twist = "fast and slow at random", changeup_random = 0.33, picks = ["heavy_hit"]},
 	},
 	"leech": {
-		name = "The Leech", hint = "Sticky fingers.", band = "A", twist = "Steals a coin each time it scores, and grows",
+		name = "The Leech", band = "A", twist = "Steals a coin each time it scores, and grows",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, steal = 1,
 		elite = {twist = "steals 2 coins", steal = 2, picks = ["shield_wall"]},
 	},
 	"pendulum": {
-		name = "The Pendulum", hint = "Never stands still.", band = "A", twist = "Never stops moving; slow to turn around",
+		name = "The Pendulum", band = "A", twist = "Never stops moving; slow to turn around",
 		speed = 420.0, height = 1.0, aim_error = 30.0, misread = 0.0, pendulum = true,
 		elite = {twist = "a second paddle sweeps the other way", shadow = 0.5, picks = ["quick_feet"]},
 	},
 	"bounty": {
-		name = "The Bounty", hint = "Worth a fortune. Hits like it.", band = "A", twist = "Plays a tier above the run; pays double coins",
+		name = "The Bounty", band = "A", twist = "Plays a tier above the run; pays double coins",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, tier_bonus = 1, coin_mult = 2,
 		elite = {twist = "two tiers above, triple coins", tier_bonus = 2, coin_mult = 3},
 	},
 	"twins": {
-		name = "The Twins", hint = "Two of them. Half the size.", band = "B", twist = "Two small paddles",
+		name = "The Twins", band = "B", twist = "Two small paddles",
 		speed = 330.0, height = 0.6, aim_error = 30.0, misread = 0.0, twins = true,
 		elite = {twist = "three paddles", twin_count = 3, picks = ["long_paddle"]},
 	},
 	"blinker": {
-		name = "The Blinker", hint = "Never where you left it.", band = "B", twist = "Teleports in short hops instead of sliding",
+		name = "The Blinker", band = "B", twist = "Teleports in short hops instead of sliding",
 		speed = 330.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		blink_interval = 0.35, blink_px = 120.0,
 		elite = {twist = "hops more often, and farther", blink_interval = 0.25, blink_px = 160.0,
 				picks = ["heavy_hit"]},
 	},
 	"tide": {
-		name = "The Tide", hint = "Everything falls.", band = "B", twist = "Gravity pulls the ball to one wall, flipping each serve",
+		name = "The Tide", band = "B", twist = "Gravity pulls the ball to one wall, flipping each serve",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, tide = 250.0,
 		elite = {twist = "stronger, flips on every hit", tide = 320.0, tide_flip_on_hit = true,
 				picks = ["ricochet"]},
 	},
 	"shrinker": {
-		name = "The Shrinker", hint = "The longer it lasts, the less of you there is.", band = "B", twist = "Each of its hits shrinks your paddle until the point ends",
+		name = "The Shrinker", band = "B", twist = "Each of its hits shrinks your paddle until the point ends",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		shrink_per_hit = 0.12, shrink_min = 0.5,
 		elite = {twist = "shrinks you faster", shrink_per_hit = 0.18, shrink_min = 0.4, picks = ["magnet"]},
 	},
 	"lobber": {
-		name = "The Lobber", hint = "Slow… then not.", band = "B", twist = "Its returns start slow, then speed up past mid-field",
+		name = "The Lobber", band = "B", twist = "Its returns start slow, then speed up past mid-field",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		lob_start = 0.6, lob_end = 1.5, lob_ramp = 0.3,
 		elite = {twist = "its lobs curve too", spin_returns = 1.0, picks = ["curveball"]},
 	},
 	"bruiser": {
-		name = "The Bruiser", hint = "Every hit hurts.", band = "B", twist = "Hits hard; returning its shots slows your paddle",
+		name = "The Bruiser", band = "B", twist = "Hits hard; returning its shots slows your paddle",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, upgrades = {heavy_hit = 2},
 		bruise_slow = 0.3, bruise_time = 0.5,
 		elite = {twist = "slows you more, for longer", bruise_slow = 0.45, bruise_time = 0.7,
 				picks = ["heavy_hit"]},
 	},
 	"gambler": {
-		name = "The Gambler", hint = "Feeling lucky?", band = "C", twist = "Random upgrade swapped in each point",
+		name = "The Gambler", band = "C", twist = "Random upgrade swapped in each point",
 		speed = 360.0, height = 1.0, aim_error = 35.0, misread = 0.0, gambler = true,
 		elite = {twist = "two random upgrades at once", gamble_count = 2,
 				picks = ["quick_feet", "heavy_hit"]},
 	},
 	"mirror": {
-		name = "The Mirror", hint = "Looks familiar.", band = "C", twist = "Copies your current upgrades",
+		name = "The Mirror", band = "C", twist = "Copies your current upgrades",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0, mirror = true,
 		elite = {twist = "also copies your Active", copy_active = true, picks = ["shield_wall", "heavy_hit"]},
 	},
 	"phantom": {
-		name = "The Phantom", hint = "Where did it go?", band = "C", twist = "Its paddle fades out while the ball is on your half",
+		name = "The Phantom", band = "C", twist = "Its paddle fades out while the ball is on your half",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, phantom_reveal = 0.5,
 		elite = {twist = "only shows when the ball nears its goal", phantom_reveal = 0.75,
 				picks = ["heavy_hit", "magnet"]},
 	},
 	"saboteur": {
-		name = "The Saboteur", hint = "Something's broken.", band = "C", twist = "Switches off one of your upgrades each point",
+		name = "The Saboteur", band = "C", twist = "Switches off one of your upgrades each point",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, sabotage = 1,
 		elite = {twist = "two at a time", sabotage = 2, picks = ["quick_feet", "heavy_hit"]},
 	},
 	"jammer": {
-		name = "The Jammer", hint = "Static on the line.", band = "C", twist = "Your Active recharges at half speed; its hits add to the wait",
+		name = "The Jammer", band = "C", twist = "Your Active recharges at half speed; its hits add to the wait",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, jam_rate = 0.5, jam_add = 0.5,
 		elite = {twist = "jams harder", jam_rate = 0.25, jam_add = 1.0, picks = ["heavy_hit", "curveball"]},
 	},
 	"repeller": {
-		name = "The Repeller", hint = "Your paddle doesn't want it.", band = "C", twist = "Near your paddle, the ball is pushed from its centre to its tips",
+		name = "The Repeller", band = "C", twist = "Near your paddle, the ball is pushed from its centre to its tips",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, repel = 400.0, repel_range = 200.0,
 		elite = {twist = "pushes harder", repel = 600.0, picks = ["ricochet", "heavy_hit"]},
 	},
 	"squeeze": {
-		name = "The Squeeze", hint = "Running out of room.", band = "C", twist = "Top and bottom walls close in on every hit",
+		name = "The Squeeze", band = "C", twist = "Top and bottom walls close in on every hit",
 		speed = 350.0, height = 1.0, aim_error = 30.0, misread = 0.0, squeeze_px = 12.0,
 		elite = {twist = "closes in faster", squeeze_px = 18.0, picks = ["ricochet", "quick_feet"]},
 	},
 	# --- Bosses ---
 	"champion": {
-		name = "The Champion", hint = "Everything you can do.", boss = true, batch = 4,
+		name = "The Champion", boss = true, batch = 4,
 		twist = "Plays like you: Heavy Hit x2 and Dash; learns more as you score",
 		speed = 420.0, height = 1.0, aim_error = 30.0, misread = 0.0, upgrades = {heavy_hit = 2},
 		ai_actives = ["dash"], champion_pulse_after = 1, phase2_shield = 1,
@@ -211,7 +209,7 @@ const ALL := {
 				upgrades = {shield_wall = 1}},
 	},
 	"collector": {
-		name = "The Collector", hint = "It remembers everyone you beat.", boss = true, batch = 4,
+		name = "The Collector", boss = true, batch = 4,
 		twist = "Borrows a twist from an opponent you've beaten, a new one each serve",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		collector = 1, phase2_collector = 2, phase2_text = "Two twists at once!",
@@ -219,14 +217,14 @@ const ALL := {
 				phase2_collector = 3, phase2_text = "Three twists at once!"},
 	},
 	"eclipse": {
-		name = "The Eclipse", hint = "Lights out.", boss = true, batch = 4,
+		name = "The Eclipse", boss = true, batch = 4,
 		twist = "The field goes dark; its paddle only shows when the ball is near it",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		eclipse_light = 300.0, phase2_eclipse_dark = true, phase2_text = "Total darkness!",
 		elite = {twist = "Even the field lines go dark", eclipse_lines = true},
 	},
 	"vortex": {
-		name = "The Vortex", hint = "Mind the drain.", boss = true, batch = 3,
+		name = "The Vortex", boss = true, batch = 3,
 		twist = "A spinning vortex in mid-field bends any ball passing through",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		vortex_count = 1, phase2_vortex_count = 2, phase2_text = "A second vortex, spinning the other way!",
@@ -234,7 +232,7 @@ const ALL := {
 				phase2_text = "Three vortices!"},
 	},
 	"usurper": {
-		name = "The Usurper", hint = "What's yours is mine.", boss = true, batch = 3,
+		name = "The Usurper", boss = true, batch = 3,
 		twist = "Dashes to reach balls it would otherwise miss",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		ai_actives = ["dash"], phase2_usurp = true, phase2_text = "It steals your Active!",
@@ -242,14 +240,14 @@ const ALL := {
 				phase2_ai_cooldown_mult = 0.5, phase2_text = "It uses your Active twice as often!"},
 	},
 	"hydra": {
-		name = "The Hydra", hint = "Cut it, and it grows.", boss = true, batch = 3,
+		name = "The Hydra", boss = true, batch = 3,
 		twist = "Every point you score splits its paddle into one more piece",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		hydra_start = 1, hydra_height = 0.7, phase2_text = "The pieces break formation!",
 		elite = {twist = "Starts split in two; bigger pieces", hydra_start = 2, hydra_height = 0.8},
 	},
 	"conductor": {
-		name = "The Conductor", hint = "Keep the beat.", boss = true, batch = 2,
+		name = "The Conductor", boss = true, batch = 2,
 		twist = "The ball's speed pulses on a beat: slow, fast, slow…",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		tempo_slow = 0.75, tempo_fast = 1.3, beat = 2.0, phase2_beat = 1.0,
@@ -258,20 +256,20 @@ const ALL := {
 				beat_sync = true},
 	},
 	"gatekeeper": {
-		name = "The Gatekeeper", hint = "Every goal makes it bigger.", boss = true, batch = 1, twist = "Grows each time you score",
+		name = "The Gatekeeper", boss = true, batch = 1, twist = "Grows each time you score",
 		speed = 360.0, height = 1.0, aim_error = 40.0, misread = 0.0, grow_on_score = 0.5,
 		phase2_speed_mult = 1.2, phase2_text = "It stops growing — and speeds up!",
 		elite = {twist = "Grows faster each time you score; has Shield Wall", grow_on_score = 0.7, upgrades = {shield_wall = 1}},
 	},
 	"fortress": {
-		name = "The Fortress", hint = "Break in.", boss = true, batch = 1,
+		name = "The Fortress", boss = true, batch = 1,
 		twist = "Blocks guard its goal: break through them to score",
 		speed = 300.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		fortress_columns = 1, phase2_fortress_regrow = true, phase2_text = "The blocks grow back!",
 		elite = {twist = "Two layers of blocks guard its goal", fortress_columns = 2},
 	},
 	"hive": {
-		name = "The Hive", hint = "Never alone.", boss = true, batch = 1,
+		name = "The Hive", boss = true, batch = 1,
 		twist = "Drone paddles drift around its half; their backs knock the ball away",
 		speed = 320.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		hive_drones = 3, hive_speed = 80.0, phase2_hive_drones = 5, phase2_hive_speed = 140.0,
@@ -279,13 +277,13 @@ const ALL := {
 		elite = {twist = "Starts with 5 drones; 7 when cornered", hive_drones = 5, phase2_hive_drones = 7},
 	},
 	"juggler": {
-		name = "The Juggler", hint = "Watch both.", boss = true, batch = 2, twist = "Plays with 2 balls from the first serve",
+		name = "The Juggler", boss = true, batch = 2, twist = "Plays with 2 balls from the first serve",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		serve_balls = 2, phase2_serve_balls = 3, phase2_text = "Three balls!",
 		elite = {twist = "Plays with 3 balls from the first serve", serve_balls = 3, phase2_serve_balls = 4, phase2_text = "Four balls!"},
 	},
 	"architect": {
-		name = "The Architect", hint = "It builds while you play.", boss = true, batch = 2, twist = "Builds walls in mid-field; they break after 3 hits",
+		name = "The Architect", boss = true, batch = 2, twist = "Builds walls in mid-field; they break after 3 hits",
 		speed = 380.0, height = 1.0, aim_error = 30.0, misread = 0.0,
 		walls_start = 1, walls_max = 2, phase2_walls_max = 3, phase2_text = "More walls!",
 		elite = {twist = "Builds up to 3 walls in mid-field; they break after 5 hits", wall_hp = 5, walls_max = 3, phase2_walls_max = 4},

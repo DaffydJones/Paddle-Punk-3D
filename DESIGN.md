@@ -18,7 +18,7 @@ Nov 19, 2026 · @Dave · updated Nov 25, 2026: milestone 7 status, information-v
 Working rules for the finished game (to refine during milestone 8 polish):
 
 - **Readability still wins.** Hiding information never means hiding the ball or making a loss feel unfair. The player always sees the ball, their paddle, the score and their cooldown.
-- **Show names and a hint, not stats.** Opponents show a name and a short flavour line instead of exact speeds and twists. Upgrades describe what they do in plain words, without percentages.
+- **Show names, not descriptions.** Opponents, bosses, upgrades and starting paddles show only their names; players learn what they do by playing (decided Nov 25, replacing name + hint and plain-word upgrade text). The map hints in the group tables are kept here in case they come back.
 - **Let surprises happen in play.** Boss phase 2, synergies, The Gambler's swaps and The Mirror's copies are things the player notices, not things a tooltip announces in advance.
 - **Unlocks stay mysterious.** Locked paddles and upgrades show as "???" or a vague hint until earned.
 - **Remember what was learned.** A compendium (or run history) can fill in details once the player has seen them, so discovered knowledge isn't lost.
@@ -26,10 +26,10 @@ Working rules for the finished game (to refine during milestone 8 polish):
 
 | Information | Design build (now) | Finished game (plan) |
 | --- | --- | --- |
-| Opponent twist on the map | Full twist text, extra twist listed | Name + flavour hint |
+| Opponent twist on the map | Full twist text, extra twist listed | Name only |
 | Opponent numbers (speed, aim, tier) | In code and doc | Hidden |
 | Boss phase 2 | Banner names the change | Happens in play; banner optional |
-| Upgrade text | Exact values (20%, 0.2 s, cooldowns) | Plain-language effect |
+| Upgrade text | Exact values (20%, 0.2 s, cooldowns) | Name only (type, rarity and stacks stay) |
 | Stack counts / caps | Shown (e.g. 2/5) | To decide |
 | Synergies | Listed in doc | Discovered |
 | Unlock conditions | Shown while locked | Hint or "???" |
@@ -546,7 +546,7 @@ Notes:
 ### Build needs for playtesting (do not build yet)
 
 - Godot export presets: Web (single-threaded) and Windows. **Built Nov 25** (`export_presets.cfg`; Web uses the Compatibility renderer). Exporting needs Godot's export templates installed (4.7.2 installed Nov 25). First export Nov 25: Web build 39 MB (mostly the engine's .wasm), Windows .exe 109 MB; the Web build boots and plays in Firefox (WebGL 2, single-threaded). Audio checked by ear in a browser Nov 25: no crackle, so the single-threaded Web export stays.
-- A setting to show or hide design-build information (for the A/B test). **Built Nov 25:** each new player is assigned FULL or HIDDEN at random on first launch; the pre-run screen shows it and can switch it. HIDDEN shows map hints instead of twists, plain upgrade descriptions, no AI tiers, no opponent upgrade list, phase 2 banners without the change, no Collector announcements, "???" for unlock conditions and heat without tiers.
+- A setting to show or hide design-build information (for the A/B test). **Built Nov 25:** each new player is assigned FULL or HIDDEN at random on first launch; the pre-run screen shows it and can switch it. HIDDEN shows names only for opponents, bosses, upgrades and starting paddles (no twists, hints or descriptions), no AI tiers, no opponent upgrade list, phase 2 banners without the change, no Collector announcements, "???" for unlock conditions and heat without tiers.
 - "Copy run summary" button. **Built Nov 25:** on the run-over and run-won screens. It copies the version, date, heat, paddle, info mode, result, floor reached, upgrades and every match played (floor, opponent, score). The build's version is set in project.godot (`0.9.0-playtest1`).
 - God Mode hidden behind a developer flag in playtest builds. **Built Nov 25:** F1 works only in debug builds (the editor and debug exports); release exports have no God Mode.
 - A butler upload script. **Built Nov 25:** `scripts/playtest_build.sh` exports both builds to `build/`; with `--push` it uploads them with butler to the itch.io project named in `ITCH_TARGET` or a local, git-ignored `.itch_target` file (channels `html5` and `windows`), tagged with the version from project.godot. butler 15.32.0 installed Nov 25. **First upload Nov 25:** 0.9.0-playtest1 to the restricted itch.io page, channels html5 and windows. The Windows build ships as PaddlePunk.exe + PaddlePunk.pck (not one embedded .exe), so later updates only re-send the small .pck.
