@@ -53,6 +53,8 @@ const SERVE_DELAY := 1.0
 const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
 const SECOND_WIND_DELAY := 2.0     # pause before a Second Wind replay starts
 const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the field height
+const UIStyle := preload("res://ui_style.gd")
+const RUN_END_INPUT_DELAY := 0.6
 const MESSAGE_MARGIN := 60.0       # side margin for the centre message
 const BARRIER_X := 28.0            # Barrier sits this far in front of the goal line (behind the paddle)
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
@@ -183,6 +185,8 @@ var rally_hits := 0                # paddle hits this point (Rally Pay)
 var barrier_timers := [0.0, 0.0]   # Barrier up in front of each goal while > 0
 var stasis_timer := 0.0            # Stasis: every ball slowed while > 0
 var interest_paid := false         # Interest already paid at this map stop
+var run_log: Array = []            # one line per match played this run, for the run summary
+var run_end_layer: CanvasLayer = null   # Copy run summary / Continue buttons after a run
 
 var player_score_label: Label
 var ai_score_label: Label
@@ -331,10 +335,7 @@ func _update_phantom(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if (state == State.RUN_OVER or state == State.RUN_WON) and event.is_action_pressed("ui_accept"):
-		get_viewport().set_input_as_handled()
-		_show_run_setup()
-	elif state == State.PLAYING and event.is_action_pressed("active"):
+	if state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
 	elif dev_build and state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_F1 \
@@ -1873,6 +1874,9 @@ func _score(side: int, b: Ball = null) -> void:
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
 	if scores[side] >= _win_target(side):
+		run_log.append("F%d %s%s %d–%d %s" % [floor_number, opponent.name,
+				" (fork)" if opponent.get("fork", false) else "", scores[0], scores[1],
+				"won" if side == 0 else "lost"])
 		sabotaged = []             # the match is over: everything works again
 		squeeze = 0.0
 		usurped = ""               # The Usurper gives your Active back
@@ -1995,6 +1999,9 @@ func _start_match(resume := {}) -> void:
 
 ## The screen before every run: pick the heat, see the run history.
 func _show_run_setup() -> void:
+	if is_instance_valid(run_end_layer):
+		run_end_layer.queue_free()
+	run_end_layer = null
 	state = State.MAP              # nothing in play behind the screen
 	balls.clear()
 	run_end_note = ""
@@ -2017,6 +2024,7 @@ func _show_run_setup() -> void:
 ## Mode), and save.
 func _finish_run(won: bool) -> void:
 	save.clear_run()
+	_show_run_end_buttons(won)
 	run_end_note = ""
 	if not won and _check_coin_unlock().size() > 0:
 		run_end_note = "UNLOCKED: Gold Paddle"
@@ -2053,7 +2061,7 @@ func _save_run(phase := "map") -> void:
 		used_bosses = used_bosses, floor_boss = floor_boss, matches_won = matches_won,
 		coins = coins, owned = owned, active_id = active_id, second_wind_used = second_wind_used,
 		map_choices = map_choices, shop_stock = shop_stock, shop_free_rerolls = shop_free_rerolls,
-		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid,
+		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid, run_log = run_log,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight,
 	}
@@ -2101,6 +2109,7 @@ func _continue_run() -> void:
 	shop_free_rerolls = run.shop_free_rerolls
 	pending_pick = run.pending_pick
 	interest_paid = run.get("interest_paid", false)
+	run_log = run.get("run_log", [])
 	opponent = run.opponent
 	opponent_id = opponent.id
 	god_mode = run.god_mode
@@ -2121,6 +2130,68 @@ func _continue_run() -> void:
 			_show_picker()
 		_:
 			_show_map()
+
+
+## The run summary testers paste into feedback (DESIGN.md playtest plan).
+func _run_summary(won: bool) -> String:
+	var lines := [
+		"Paddle Punk run summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
+		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
+				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN", " · GOD MODE" if god_mode else ""],
+		"Result: %s" % ("WON the run" if won else "lost to %s on floor %d, %d–%d" % [opponent.name,
+				floor_number, scores[0], scores[1]]),
+		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, Opponents.FINAL_FLOOR,
+				matches_won, coins],
+		"Upgrades: %s" % (_upgrade_summary() if _upgrade_summary() != "" else "none"),
+		"Matches:",
+	]
+	for line in run_log:
+		lines.append("  " + line)
+	return "\n".join(lines)
+
+
+## After a run: Copy run summary and Continue buttons at the bottom.
+func _show_run_end_buttons(won: bool) -> void:
+	var summary := _run_summary(won)
+	run_end_layer = CanvasLayer.new()
+	run_end_layer.layer = 10
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	row.position = Vector2(0, FIELD.y - 90)
+	row.size = Vector2(FIELD.x, 50)
+	run_end_layer.add_child(row)
+	var copy := _end_button("Copy run summary", UIStyle.COLOR_DIM)
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(summary)
+		copy.text = "Copied!"
+		sfx.play("buy"))
+	row.add_child(copy)
+	var go := _end_button("Continue", UIStyle.COLOR_TEXT)
+	go.pressed.connect(_show_run_setup)
+	row.add_child(go)
+	add_child(run_end_layer)
+	# A short delay, so Space / Enter held for the last rally can't skip the screen.
+	copy.disabled = true
+	go.disabled = true
+	await get_tree().create_timer(RUN_END_INPUT_DELAY).timeout
+	if is_instance_valid(go):
+		copy.disabled = false
+		go.disabled = false
+		go.grab_focus()
+
+
+func _end_button(text: String, color: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(240, 46)
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_size_override("font_size", 20)
+	for st in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, color)
+	UIStyle.style_button(b, color)
+	b.mouse_entered.connect(func(): b.grab_focus())
+	return b
 
 
 ## "Heavy Hit x2, Curveball, Dash" — for the run history.
@@ -2162,6 +2233,7 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 	beaten.clear()
 	used.clear()
 	used_bosses.clear()
+	run_log.clear()
 	_start_floor()
 	matches_won = 0
 	walls.clear()
