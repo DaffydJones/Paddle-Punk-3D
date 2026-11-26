@@ -28,6 +28,7 @@ const TitleMenu := preload("res://title_menu.gd")
 const PauseMenu := preload("res://pause_menu.gd")
 const SettingsMenu := preload("res://settings_menu.gd")
 const Sfx := preload("res://sfx.gd")
+const Music := preload("res://music.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false}
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
@@ -95,6 +96,7 @@ const WALL_ZONE := Rect2(430, 60, 290, 528)     # where wall centres may go (mid
 const SERVE_CLEARANCE := Rect2(516, 184, 120, 280)  # keep the serve spot clear
 
 var sfx := preload("res://sfx.gd").new()
+var music := Music.new()
 var shake := 0.0                   # 0..1, offset grows with shake²
 var freeze_timer := 0.0
 var reset_pending := false         # serve the next point once the goal freeze ends
@@ -180,7 +182,9 @@ var sabotaged: Array = []          # The Saboteur: your upgrade ids switched off
 var squeeze := 0.0                 # The Squeeze: how far each wall has moved in this point, px
 var fortress: Array = []           # The Fortress: per column, per block: true = still standing
 var drones: Array = []             # The Hive: drone Paddles (kept across points)
-var beat_clock := 0.0              # The Conductor: seconds into this point's beat
+var beat_clock := 0.0              # The Conductor: seconds into this point's beat (when no music plays)
+var beat_base := 0                 # …beat index at the serve, so every point starts slow
+var beat_flip := 0                 # …1 = Elite flipped which beats are fast
 var ai_actives: Array = []         # Actives the AI uses this match (Usurper, Champion, Elite Mirror)
 var ai_cooldowns := {}             # …seconds until each is ready again
 var ai_dash_timer := 0.0           # AI Dash in progress
@@ -209,6 +213,9 @@ var ai_upgrades_label: Label
 func _ready() -> void:
 	randomize()
 	add_child(sfx)
+	# Music is off in headless runs (tests, exports) unless asked for.
+	music.enabled = DisplayServer.get_name() != "headless" or OS.get_environment("PADDLE_PUNK_MUSIC") == "1"
+	add_child(music)
 	_add_active_input()
 	# The background is the clear colour, so labels can sit behind the ball
 	# (z_index -1) without the field covering them.
@@ -288,6 +295,7 @@ func _physics_process(delta: float) -> void:
 		_reset_ball()
 
 	clock += delta
+	music.in_play = state == State.SERVING or state == State.PLAYING
 	active_cooldown = maxf(active_cooldown - delta * opponent.get("jam_rate", 1.0), 0.0)   # The Jammer slows it
 	dash_timer = maxf(dash_timer - delta, 0.0)
 	bruise_timer = maxf(bruise_timer - delta, 0.0)
@@ -388,6 +396,8 @@ func _show_title() -> void:
 		run_end_layer.queue_free()
 	state = State.MAP              # nothing in play behind the screen
 	balls.clear()
+	music.want("title")
+	music.prefetch("floor1")
 	var title := TitleMenu.new()
 	title.setup(not save.load_run().is_empty())
 	title.play.connect(func():
@@ -839,6 +849,14 @@ func _stop_title() -> String:
 func _start_floor() -> void:
 	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
 	used_bosses.append(floor_boss)
+	_floor_music()
+
+
+## This floor's music, with the next floor's rendering in the background.
+func _floor_music() -> void:
+	music.want("floor%d" % floor_number)
+	if floor_number < Opponents.FINAL_FLOOR:
+		music.prefetch("floor%d" % (floor_number + 1))
 
 
 ## New step on the map: roll its opponent choices and shop stock once, so
@@ -1702,6 +1720,8 @@ func _reset_ball() -> void:
 	stasis_timer = 0.0
 	barrier_timers = [0.0, 0.0]
 	beat_clock = 0.0               # every point starts on a slow beat
+	beat_flip = 0
+	beat_base = _beat_index()
 	tide_dir = -tide_dir           # The Tide flips every serve
 	_sabotage()
 	if opponent.get("gambler", false):
@@ -1836,9 +1856,25 @@ func _beat_period() -> float:
 	return opponent.phase2_beat if phase2 and opponent.has("phase2_beat") else opponent.get("beat", 0.0)
 
 
-func _beat_fast() -> bool:
+## The Conductor's beat counts bars of the music (half-bars in phase 2), so
+## the tempo switches land on its bar lines; with no music playing it counts
+## `beat` seconds instead. Floors 3-4 (its own) play at 120 BPM: a bar is 2 s.
+func _beat_count() -> float:
+	var bars := music.bar_position()
+	if bars >= 0.0:
+		return bars / (0.5 if phase2 and opponent.has("phase2_beat") else 1.0)
 	var period := _beat_period()
-	return period > 0.0 and int(beat_clock / period) % 2 == 1
+	return beat_clock / period if period > 0.0 else 0.0
+
+
+func _beat_index() -> int:
+	return floori(_beat_count())
+
+
+func _beat_fast() -> bool:
+	if not opponent.has("tempo_slow"):
+		return false
+	return posmod(_beat_index() - beat_base + beat_flip, 2) == 1
 
 
 ## Ball speed multiplier from The Conductor's beat (1 for everyone else).
@@ -1861,8 +1897,11 @@ func _tick_beat(delta: float) -> void:
 func _sync_beat() -> void:
 	if _beat_fast():
 		return
-	var period := _beat_period()
-	beat_clock = (floorf(beat_clock / period) + 1.0) * period
+	if music.bar_position() >= 0.0:
+		beat_flip = 1 - beat_flip  # this bar becomes a fast one
+	else:
+		var period := _beat_period()
+		beat_clock = (floorf(beat_clock / period) + 1.0) * period
 	sfx.play("beat", 1.5)
 
 
@@ -2114,6 +2153,7 @@ func _start_match(resume := {}) -> void:
 
 ## The screen before every run: pick the heat, see the run history.
 func _show_run_setup() -> void:
+	music.want("title")
 	if is_instance_valid(run_end_layer):
 		run_end_layer.queue_free()
 	run_end_layer = null
@@ -2140,6 +2180,8 @@ func _show_run_setup() -> void:
 ## Mode), and save.
 func _finish_run(won: bool) -> void:
 	save.clear_run()
+	if not won:
+		music.want("")             # a lost run fades to silence
 	_show_run_end_buttons(won)
 	run_end_note = ""
 	if not won and _check_coin_unlock().size() > 0:
@@ -2237,6 +2279,7 @@ func _continue_run() -> void:
 	walls.clear()
 	scores = [0, 0]
 	_build_paddles()
+	_floor_music()
 	match run.phase:
 		"match":
 			_start_match(run.match)
@@ -2554,8 +2597,7 @@ func _draw() -> void:
 	# with the beat, bright and in its colour on the fast beat.
 	var line_color := Color(COLOR_FG, 0.12)
 	if opponent.has("tempo_slow") and state == State.PLAYING:
-		var period := _beat_period()
-		var into := fmod(beat_clock, period) / period            # 0 -> 1 through this half-beat
+		var into := _beat_count() - floorf(_beat_count())        # 0 -> 1 through this beat
 		var pulse := 1.0 - into
 		line_color = Color(_paddle_color(1), 0.25 + 0.5 * pulse) if _beat_fast() else Color(COLOR_FG, 0.12 + 0.15 * pulse)
 		for y in [1.0, FIELD.y - 1.0]:

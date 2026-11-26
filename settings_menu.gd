@@ -42,7 +42,7 @@ func _ready() -> void:
 	column.add_child(grid)
 	var first := _slider_row(grid, "Master volume", "master")
 	_slider_row(grid, "Sound effects", "sfx")
-	_slider_row(grid, "Music (none yet)", "music")
+	_slider_row(grid, "Music", "music")
 	_slider_row(grid, "Screen shake", "shake")
 	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
 	_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
