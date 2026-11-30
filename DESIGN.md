@@ -1,6 +1,6 @@
 # Paddle Punk — Game Design Doc
 
-Nov 19, 2026 · @Dave · updated Nov 25, 2026 (status refreshed Nov 30): milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
+Nov 19, 2026 · @Dave · updated Nov 25, 2026 (status refreshed Nov 30; economy rework, third batch of upgrades and meta shop added Nov 30): milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
 
 ## Pitch and pillars
 
@@ -8,7 +8,7 @@ Nov 19, 2026 · @Dave · updated Nov 25, 2026 (status refreshed Nov 30): milesto
 
 - **Readable chaos.** Upgrades can stack into wild effects, but the player always sees where the ball is going.
 - **Every point is a choice.** Points and matches feed decisions: which upgrade, which path, which risk.
-- **One more run.** Runs are short, deaths feel fair, and each run shows the player something new.
+- **One more run.** Deaths feel fair, each run shows the player something new, and every run (win or lose) moves meta progress forward.
 - **Learn by playing.** The finished game explains little; players discover how things work through play (see "Information shown: design build vs. finished game").
 
 ## Information shown: design build vs. finished game
@@ -85,7 +85,7 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 - **Aiming:** where the ball hits the paddle (up to ~40°) plus paddle movement at the hit (up to ~34°), capped at ~57°.
 - **Side hits:** catching the ball on the paddle's edge within 0.04 s of it passing the face gives a steep save (~65°); later edge contact only deflects.
 - **One loss ends the run**, unless Second Wind is unused. Matches are first to 3 (was 5; changed Nov 19 after playtesting).
-- **Coins:** 1 per point you score (+1 per Lucky Coin), plus a win bonus of 1 per point of margin (3–0 = +3, 3–2 = +1).
+- **Coins (changed Nov 30, not built yet):** winning a match pays 1 coin per point of margin (3–0 = 3, 3–2 = 1). Points no longer pay coins by themselves; that's what Lucky Coin is for. (Before: 1 per point scored plus the margin bonus.)
 
 ## Run structure
 
@@ -115,7 +115,7 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 | Long Paddle 🔒 | Paddle | Common | 5 | Paddle 20% taller. Unlocked by beating The Gatekeeper |
 | Quick Feet | Paddle | Common | 5 | Paddle moves 20% faster |
 | Heavy Hit | Ball | Common | 5 | Your returns are 15% faster (added on top of rally speed, not compounding) |
-| Lucky Coin | Economy | Common | — | +1 coin per point scored |
+| Lucky Coin | Economy | Common | 3 | +1 coin per point you score (capped at 3 stacks Nov 30; was uncapped). With the base payout now margin-only, it's the only per-point income |
 | Curveball | Ball | Uncommon | 3 | Side spin: the ball's path arcs back against your movement; spin fades over ~3 s (stronger setting since Nov 23) |
 | Dash | Active | Uncommon | — | ×2.5 paddle speed for 0.25 s. Cooldown 4 s |
 | Pulse Shot | Active | Uncommon | — | Press within 0.2 s of your hit (before or after): that return flies at double speed. Cooldown 8 s |
@@ -163,6 +163,42 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 
 **Later ideas:** Pulse Shot variants (shorter cooldown, curving version, charges only when you score).
 
+## Economy rework (Nov 30, approved, not built)
+
+**Problem found in playtesting:** players could buy every upgrade before the end of a run. Each won match paid about 5 coins (1 per point + margin bonus); about 36 wins plus Elite bonuses gave ~200 coins a run, ~30 purchases on top of ~36 free picks, against a pool of only ~55 stacks.
+
+**Changes:**
+- **Base payout is the win margin only:** 1 coin per point of margin (3–0 = 3, 3–2 = 1). Roughly 75–95 coins a run with the Elite bonuses, or 12–14 purchases. The Bounty's ×2 / ×3 still applies to it.
+- **Lucky Coin is the per-point upgrade:** +1 coin per point you score per stack, **capped at 3 stacks**. Stays Common. The Gold Paddle still starts with it.
+- **More upgrades** (below) so a run sees about half to two-thirds of the pool.
+- **Watch in playtests:** Interest (pays on coins held, so weaker now), Bargain (flat discount, relatively stronger), and the Gold Paddle unlock (hold 20 coins at once, harder now).
+
+### Third batch of upgrades (Nov 30, approved, not built)
+
+15 new upgrades: about 28 more stacks plus 2 Actives, for **44 upgrades and ~85 stacks** in all. Several are weaker player versions of opponent twists, so what an opponent teaches becomes a tool. Numbers are first guesses, open to change after playtests.
+
+| Upgrade | Type | Rarity | Max | What it does |
+| --- | --- | --- | --- | --- |
+| Recoil | Paddle | Common | 3 | After your hit, your paddle is 15% faster for 0.6 s |
+| Hot Streak | Ball | Common | 3 | Each point you win in a row makes your returns 4% faster; resets when you concede |
+| Insurance | Economy | Common | 3 | +1 coin for each point you concede |
+| Allowance | Economy | Common | 3 | +2 coins at the start of each floor |
+| Tracer | Survival | Common | 1 | After each opponent hit, a short line shows the ball's path up to its first bounce |
+| Stretch | Paddle | Uncommon | 2 | Your paddle grows 6% per hit in the current rally (max +30%), resets each point |
+| Off-Speed | Ball | Uncommon | 2 | Your returns alternate slow (×0.9) and fast (×1.15) |
+| Late Break | Ball | Uncommon | 3 | Your returns speed up 10% after crossing mid-field |
+| Aftershock | Survival | Uncommon | 2 | When Shield Wall or Barrier blocks a goal, the ball flies back 30% faster |
+| Flawless | Economy | Uncommon | 2 | Winning a match without conceding pays +2 coins |
+| Serve Control | Rule-bender | Uncommon | 1 | You serve every point and aim the serve with your movement |
+| Blink | Active | Uncommon | — | Teleport up to 150 px toward the incoming ball. Cooldown 6 s |
+| Afterimage | Paddle | Rare | 1 | After your hit, a faint copy of your paddle stays for 0.8 s and can return one ball |
+| Shrink Ray | Rule-bender | Rare | 2 | Each of your hits shrinks the opponent's paddle 4% until the point ends (max −20%) |
+| Rewind | Active | Rare | — | Every ball jumps back to where it was 0.5 s ago. Cooldown 14 s |
+
+**Pairs with opponents:** Off-Speed (The Changeup), Late Break (The Lobber), Shrink Ray (The Shrinker), Blink (The Blinker).
+**Synergies:** Aftershock + Shield Wall / Barrier, Stretch + Long Paddle, Hot Streak + Flawless, Insurance + Comeback.
+**To decide when building:** which go in The Gambler's pool and The Mirror's copy list, and whether any are boss-locked.
+
 ## Opponents and bosses
 
 **Each opponent is an AI paddle with one twist, shown on the map before the match.** The full design is in "Opponent bank", the group A–C details and "Boss pools"; this section is the summary.
@@ -179,7 +215,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
 ## Meta-progression (built)
 
-**Progress between runs unlocks variety, not raw power, so skill stays the main way to win.**
+**Up to heat 2, progress between runs unlocks variety, not raw power, so skill stays the main way to win. Past heat 2, a small, capped meta shop lets players buy permanent stat boosts so high heat stays winnable (Nov 30, see "Meta shop").**
 
 - **Save file:** heat unlocked, heats won, unlocked upgrades and paddles, run history (last 30 runs).
 - **Pre-run screen:** choose heat and starting paddle, see unlocks and the last 5 runs.
@@ -211,6 +247,25 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   Heat 0 plays the whole run at Rookie, heat 1 at Intermediate. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one. Floor scaling applies on top. The "Elite" tier was renamed "Pro" (Nov 25) so it isn't confused with Elite opponents.
 
   **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
+
+### Meta shop (Nov 30, approved for playtest, not built)
+
+**A permanent stat shop, unlocked by winning a run at heat 2** (the same win that unlocks heat 3), just before the expected difficulty wall at heat 3–4. Open to change after playtests.
+
+- **Meta currency (working name: Sparks):** earned on every run, win or lose: 1 per floor cleared, 2 per boss beaten, 5 for winning, all × (1 + heat ÷ 2). A heat-2 win pays about 58. Sparks are earned from the first run but stay hidden until the shop unlocks, so the first visit already has some to spend.
+- **Stat boosts, 5 levels each, costing 20 / 40 / 70 / 110 / 160 Sparks:**
+
+  | Boost | Per level | At level 5 |
+  | --- | --- | --- |
+  | Paddle size | +3% | +15% |
+  | Paddle speed | +3% | +15% |
+  | Return speed | +2% | +10% |
+  | Edge-save window | +0.01 s | +0.05 s |
+  | Starting coins | +2 | +10 |
+
+- **One-off boosts:** +1 free reroll per run (3 levels); start each run with a random Common upgrade (1 level).
+- **Can be switched off** on the pre-run screen, for players who want pure runs.
+- **The AI is not changed for now** (Nov 30). If high heat still can't be won, revisit the AI (e.g. a reaction delay or reach limit) later.
 
 ## Pre-polish design (built Nov 25)
 
@@ -465,6 +520,10 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 
 ## Build requirements found during design (do not build yet)
 
+- **Economy rework (Nov 30):** margin-only base payout; Lucky Coin capped at 3 stacks.
+- **Third batch of upgrades (Nov 30):** 15 upgrades, including 2 new Actives (Blink, Rewind; the AI would need rules for them if The Usurper or Elite Mirror can use them).
+- **Meta shop (Nov 30):** Sparks earned per run and saved, the shop screen (unlocked by a heat-2 win), stat boosts applied at run start, an on/off switch on the pre-run screen.
+
 - **AI Actives:** built Nov 25. The AI Dashes when a ball is under 0.5 s away and it can't reach it at normal speed; it fires Pulse Shot or Split Shot right after its own hit; cooldowns are the same as yours. Used by The Usurper, The Champion and Elite Mirror (which now copies your Active).
 - **Upgrade switch-off:** built Nov 25 for The Saboteur (switched-off upgrades show "(OFF)"; Second Wind is never switched off).
 - **Field effects:** built Nov 25: The Tide (gravity), The Vortex (spin zones), The Repeller (push near your paddle), The Squeeze (moving walls).
@@ -590,6 +649,7 @@ Notes:
 - **Nov 25: playtest plan: friends test through a restricted, password-protected itch.io page with a browser build; round 1 after the pre-polish build, round 2 after milestone 8; feedback via Discord or a form; information A/B test.**
 - **Nov 25: the design build shows as much information as possible; the finished game will hide much of it so players discover and learn through play.**
 - **Nov 25 (second pass): mid-run save, 8-floor ramp, Elite scaling, 2% shop card and the "Pro" tier rename approved to build. 6 stops per floor kept until playtested. Elite versions count separately for no-repeat. The Bounty gets made-up tiers above Master (Grandmaster, Legend), to playtest. The Eclipse never affects your paddle. Boss-locked upgrades depend on the boss draw. More upgrades needed for 8 floors.**
+- **Nov 30 (after playtesting): economy rework: base payout is the win margin only; Lucky Coin is the per-point upgrade, capped at 3 stacks. 15 more upgrades approved (44 in all). Meta shop with permanent stat boosts, bought with Sparks and unlocked by a heat-2 win, approved for playtest. The progression pillar is amended: variety up to heat 2, small capped stat boosts after. The AI is not changed for now.**
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
 ## Open questions
@@ -599,3 +659,7 @@ Notes:
 - Are the Grandmaster and Legend tiers (The Bounty only) too much? Needs a playtest.
 - Do the 14 new upgrades' numbers feel right? (See "New upgrades".)
 - Which stack counts and numbers, if any, stay visible in the finished game?
+- Is the margin-only payout too stingy or about right? (Target: 12–14 purchases a run.)
+- Do Interest, Bargain and the Gold Paddle unlock need retuning after the economy change?
+- Meta shop: are the Sparks payout, boost sizes and prices right? Is "Sparks" the final name?
+- If heat 4–5 is still unwinnable with meta boosts, does the AI need a hard limit?
