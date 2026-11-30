@@ -1,6 +1,6 @@
 # Paddle Punk — Game Design Doc
 
-Nov 19, 2026 · @Dave · updated Nov 25, 2026: milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
+Nov 19, 2026 · @Dave · updated Nov 25, 2026 (status refreshed Nov 30): milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
 
 ## Pitch and pillars
 
@@ -212,7 +212,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
   **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
 
-## Pre-polish design (in progress, Nov 25)
+## Pre-polish design (built Nov 25)
 
 **Goal: more enemy diversity and a longer, better-paced run before milestone 8.**
 
@@ -471,7 +471,7 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 - **New paddle behaviours:** built Nov 25: The Pendulum (always moving), The Blinker (teleport hops), The Hydra (splitting pieces), The Hive (drones), The Fortress (breakable goal blocks).
 - **Visibility:** built Nov 25. The Phantom and The Eclipse fade the opponent's paddle; The Eclipse dims the field lines (Elite: hides them) and each ball casts a soft light. The ball and your paddle are never hidden.
 - **Twist list for The Collector:** built Nov 25. Twists are the opponents' own data fields, borrowed each serve.
-- **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Approved Nov 25; this is the first thing to build.
+- **Run length:** 8 floors, the new map shape and fork, Elite versions, boss pools, the new difficulty ramp and mid-run saves (see Pre-polish design). Built Nov 25.
 - **Bounty tiers:** Grandmaster and Legend AI tiers, used only by The Bounty and Elite Bounty.
 - **New upgrades:** built Nov 25 (Barrier and Stasis are new Actives; Drag, Jinx and Decoy act on the opponent).
 
@@ -550,6 +550,7 @@ Notes:
 - "Copy run summary" button. **Built Nov 25:** on the run-over and run-won screens. It copies the version, date, heat, paddle, info mode, result, floor reached, upgrades and every match played (floor, opponent, score). The build's version is set in project.godot (`0.9.0-playtest1`).
 - God Mode hidden behind a developer flag in playtest builds. **Built Nov 25:** F1 works only in debug builds (the editor and debug exports); release exports have no God Mode.
 - A butler upload script. **Built Nov 25:** `scripts/playtest_build.sh` exports both builds to `build/`; with `--push` it uploads them with butler to the itch.io project named in `ITCH_TARGET` or a local, git-ignored `.itch_target` file (channels `html5` and `windows`), tagged with the version from project.godot. butler 15.32.0 installed Nov 25. **First upload Nov 25:** 0.9.0-playtest1 to the restricted itch.io page, channels html5 and windows. The Windows build ships as PaddlePunk.exe + PaddlePunk.pck (not one embedded .exe), so later updates only re-send the small .pck.
+- **Version:** the game is at 0.9.3-playtest1 (0.9.1 menus and names-only info, 0.9.2 music and art round 1, 0.9.3 art round 2). Only the 0.9.0 upload is recorded here; log later uploads in this section.
 
 ## Art, audio and feel
 
@@ -564,10 +565,10 @@ Notes:
 
 ## Roadmap ahead
 
-1. **Pre-polish design:** enemy diversity, run length, floor length (now), then build it.
-2. **Milestone 8 — Polish and Steam:** menus, settings, art pass, music, information pass (hide design-build info), Steamworks account ($100 fee), store page, GodotSteam achievements.
+1. **Pre-polish design:** done. Designed and built Nov 25 (8 floors, fork, 20 opponents, 12 bosses, Elite versions, 29 upgrades).
+2. **Milestone 8 — Polish and Steam (in progress):** done so far: title, pause and settings menus; music; art pass rounds 1–2; names-only hidden info (0.9.3-playtest1). Still to do: information pass (hide design-build info), Steamworks account ($100 fee), store page, GodotSteam achievements.
 3. **Bonus mode:** local 2-player versus with no upgrades.
-4. **Playtests on itch.io:** round 1 after the pre-polish build, round 2 after milestone 8 (see Playtest plan).
+4. **Playtests on itch.io:** round 1 next, on the current playtest build; round 2 after milestone 8 (see Playtest plan).
 
 ## Decisions log
 
