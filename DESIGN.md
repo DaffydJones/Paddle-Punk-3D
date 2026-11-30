@@ -566,7 +566,7 @@ Notes:
 ## Roadmap ahead
 
 1. **Pre-polish design:** done. Designed and built Nov 25 (8 floors, fork, 20 opponents, 12 bosses, Elite versions, 29 upgrades).
-2. **Milestone 8 — Polish and Steam (in progress):** done so far: title, pause and settings menus; music; art pass rounds 1–2; names-only hidden info (0.9.3-playtest1). Still to do: information pass (hide design-build info), Steamworks account ($100 fee), store page, GodotSteam achievements.
+2. **Milestone 8 — Polish and Steam (in progress):** done so far: title, pause and settings menus; music; art pass rounds 1–2; names-only hidden info (0.9.3-playtest1). Still to do: final information pass for release (hidden info by default, design info off), Steamworks account ($100 fee), store page, GodotSteam achievements.
 3. **Bonus mode:** local 2-player versus with no upgrades.
 4. **Playtests on itch.io:** round 1 next, on the current playtest build; round 2 after milestone 8 (see Playtest plan).
 
