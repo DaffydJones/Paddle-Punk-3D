@@ -9,6 +9,8 @@ signal start(heat: int, paddle_id: String)
 signal continue_run
 signal info_changed(full: bool)
 signal back                        # Esc: back to the title
+signal meta_shop_requested         # open the meta shop (this screen closes; main.gd reopens it after)
+signal meta_toggled(on: bool)      # meta boosts on / off for new runs
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
@@ -18,6 +20,7 @@ const Settings := preload("res://settings.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
 const HISTORY_SHOWN := 3
 const LINE_WIDTH := 900.0          # long info lines wrap at this width
+const UNLOCKS_WIDTH := 1060.0      # the unlocks line (8 boss-locked upgrades) gets a little more
 const HISTORY_SHOWN_WITH_SAVE := 2
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
@@ -36,6 +39,8 @@ var _saved_run := ""               # summary of the saved run in progress, "" if
 var _continue_button: Button
 var _info_button: Button
 var _unlocks_label: Control
+var _meta := {}                    # {unlocked, sparks, on}: the meta shop, once a heat-2 win opens it
+var _meta_toggle: Button
 
 var _heat_label: Label
 var _tier_label: Label
@@ -45,8 +50,9 @@ var _buttons: Array[Button] = []
 
 ## `heat` = the heat to start on; `any_heat` lets locked heats be picked (God Mode).
 func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any_heat := false,
-		unlocks: Array = [], paddle := "standard", saved_run := "") -> void:
+		unlocks: Array = [], paddle := "standard", saved_run := "", meta := {}) -> void:
 	_saved_run = saved_run
+	_meta = meta
 	_unlocks = unlocks
 	_paddle = paddle if Paddles.ALL.has(paddle) else "standard"
 	_heat_unlocked = heat_unlocked
@@ -69,7 +75,7 @@ func _ready() -> void:
 	add_child(center)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
+	column.add_theme_constant_override("separation", 12)
 	center.add_child(column)
 
 	var title := UI.label("PADDLE PUNK", 52, Color(0.2, 0.95, 1.0))
@@ -142,12 +148,27 @@ func _ready() -> void:
 		saved.custom_minimum_size.x = LINE_WIDTH
 		column.add_child(saved)
 
-	_info_button = _button("", UI.COLOR_DIM, Vector2(0, 32))
+	# One row: design info, then (once unlocked) the meta shop and its switch.
+	var info_row := HBoxContainer.new()
+	info_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_row.add_theme_constant_override("separation", 16)
+	_info_button = _button("", UI.COLOR_DIM, Vector2(0, 36))
 	_info_button.add_theme_font_size_override("font_size", 15)
 	_info_button.pressed.connect(_toggle_info)
-	var info_row := CenterContainer.new()
 	info_row.add_child(_info_button)
+	_info_button.visible = not Settings.release   # release builds always hide design info
 	column.add_child(info_row)
+	if _meta.get("unlocked", false):
+		var meta_row := info_row
+		var spark_color := Color(1.0, 0.85, 0.3)
+		var shop := _button("Meta shop  ·  %d Sparks" % _meta.get("sparks", 0), spark_color, Vector2(0, 36))
+		shop.add_theme_font_size_override("font_size", 17)
+		shop.pressed.connect(_on_meta_shop)
+		meta_row.add_child(shop)
+		_meta_toggle = _button("", spark_color, Vector2(0, 36))
+		_meta_toggle.add_theme_font_size_override("font_size", 17)
+		_meta_toggle.pressed.connect(_toggle_meta)
+		meta_row.add_child(_meta_toggle)
 
 	_unlocks_label = _unlocks_line()
 	column.add_child(_unlocks_label)
@@ -221,8 +242,9 @@ func _refresh() -> void:
 	_start_button.text = "Start run" if open else "Locked"
 
 	_heat_label.text = str(_heat)
-	_info_button.text = "Info: %s  (design numbers %s)" % ["FULL" if Settings.full_info else "HIDDEN",
-			"shown" if Settings.full_info else "hidden — learn by playing"]
+	if _meta_toggle != null:
+		_meta_toggle.text = "Boosts: %s" % ("ON" if _meta.get("on", true) else "OFF (pure run)")
+	_info_button.text = "Info: %s" % ("FULL (design numbers)" if Settings.full_info else "HIDDEN")
 	var low: String = Opponents.TIERS[Opponents.tier_for(_heat, 1)].name
 	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, Opponents.ELITE_FROM_FLOOR)].name
 	var tiers := "AI: %s" % low if low == high else "AI: %s on floors 1–4, %s on floors 5–8" % [low, high]
@@ -246,9 +268,9 @@ func _unlocks_line() -> Control:
 			parts.append("%s: beat %s" % [name, Opponents.ALL[Upgrades.UNLOCKED_BY[id]].name])
 		else:
 			parts.append("???")
-	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 15, Color(0.7, 0.5, 1.0, 0.9), true)
+	var l := UI.label("UNLOCKS   " + "   ·   ".join(parts), 14, Color(0.7, 0.5, 1.0, 0.9), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.custom_minimum_size.x = LINE_WIDTH   # wraps instead of widening the screen
+	l.custom_minimum_size.x = UNLOCKS_WIDTH   # wraps instead of widening the screen
 	return l
 
 
@@ -261,9 +283,11 @@ func _history_panel() -> Control:
 		content.add_child(UI.label("No runs yet.", 15, UI.COLOR_DIM))
 	# Fewer lines when the saved-run line and Continue button take room.
 	var shown := HISTORY_SHOWN if _saved_run == "" else HISTORY_SHOWN_WITH_SAVE
+	if _meta.get("unlocked", false):
+		shown -= 1                 # the meta shop's Sparks line in the info row
 	for entry in _history.slice(0, shown):
 		content.add_child(_history_line(entry))
-	if _history.size() > shown:
+	if _history.size() > shown and shown >= HISTORY_SHOWN:
 		content.add_child(UI.label("…and %d older" % (_history.size() - shown), 14, UI.COLOR_DIM))
 	return panel
 
@@ -316,6 +340,19 @@ func _toggle_info() -> void:
 	_unlocks_label = _unlocks_line()
 	old.add_sibling(_unlocks_label)
 	old.queue_free()
+
+
+func _toggle_meta() -> void:
+	_meta.on = not _meta.get("on", true)
+	meta_toggled.emit(_meta.on)
+	_refresh()
+
+
+func _on_meta_shop() -> void:
+	for b in _buttons:
+		b.disabled = true
+	meta_shop_requested.emit()
+	queue_free()
 
 
 func _on_continue() -> void:

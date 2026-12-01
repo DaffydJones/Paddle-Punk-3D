@@ -64,9 +64,9 @@ func _ready() -> void:
 	column.add_child(hint)
 
 	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.columns = 4                   # 44 upgrades: 11 rows
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 2)
 	column.add_child(grid)
 	for id in Upgrades.POOL:
 		grid.add_child(_make_row(id))
@@ -107,23 +107,23 @@ func _make_row(id: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
-	var name_label := UI.label(def.name, 18, color)
-	name_label.custom_minimum_size = Vector2(150, 0)
+	var name_label := UI.label(def.name, 16, color)
+	name_label.custom_minimum_size = Vector2(124, 0)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(name_label)
 
-	var minus := _small_button("-", color, Vector2(40, 30))
+	var minus := _small_button("-", color, Vector2(32, 27))
 	minus.pressed.connect(_change.bind(id, -1))
 	row.add_child(minus)
 
-	var count := UI.label("", 18, UI.COLOR_TEXT)
-	count.custom_minimum_size = Vector2(56, 0)
+	var count := UI.label("", 16, UI.COLOR_TEXT)
+	count.custom_minimum_size = Vector2(44, 0)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(count)
 	_count_labels[id] = count
 
-	var plus := _small_button("+", color, Vector2(40, 30))
+	var plus := _small_button("+", color, Vector2(32, 27))
 	plus.pressed.connect(_change.bind(id, 1))
 	row.add_child(plus)
 	return row

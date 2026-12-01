@@ -9,11 +9,13 @@ signal changed
 signal closed
 
 const UI := preload("res://ui_style.gd")
+const Settings := preload("res://settings.gd")
 const COLOR_HEAD := Color(0.2, 0.95, 1.0)
 const CONTROLS := [
 	["Move", "W / S, ↑ / ↓, left stick or d-pad"],
 	["Active upgrade", "Space or Shift, gamepad A or RB"],
 	["Pause", "Esc, gamepad Start"],
+	["Versus", "player 1: W / S or 1st gamepad · player 2: ↑ / ↓ or 2nd gamepad"],
 	["Menus", "arrow keys + Enter, gamepad, or mouse"],
 ]
 
@@ -45,7 +47,8 @@ func _ready() -> void:
 	_slider_row(grid, "Music", "music")
 	_slider_row(grid, "Screen shake", "shake")
 	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
-	_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
+	if not Settings.release:       # release builds always hide design info
+		_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
 
 	var controls := UI.label("CONTROLS", 18, COLOR_HEAD)
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

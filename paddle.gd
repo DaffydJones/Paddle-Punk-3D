@@ -13,6 +13,8 @@ var min_y := 0.0                   # the paddle stays between these (The Twins
 var max_y := 648.0                 # each guard one half of the goal)
 var drone := false                 # The Hive: a drifting mini-paddle; its back knocks the ball away
 var drift := Vector2.ZERO          # …its drift velocity, px/s
+var afterimage := false            # Afterimage: a fading copy of a main paddle; returns one ball
+var life := 0.0                    # …seconds left before it fades
 
 
 func _init(p_side: int, p_x: float, p_is_main := true) -> void:

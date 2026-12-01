@@ -16,6 +16,7 @@ const INPUT_DELAY := 0.15          # the Esc that opened it can't also close it
 var _buttons: Array[Button] = []
 var _column: VBoxContainer
 var _ready_for_input := false
+var versus := false                # a versus match: nothing to save
 
 
 func _ready() -> void:
@@ -27,10 +28,11 @@ func _ready() -> void:
 	_column.add_child(title)
 	_add("Resume", UI.COLOR_TEXT, resumed)
 	_add("Settings", UI.COLOR_DIM, settings_requested)
-	_add("Save and quit to title", UI.COLOR_DIM, quit_to_title)
+	_add("Quit to title" if versus else "Save and quit to title", UI.COLOR_DIM, quit_to_title)
 	if not OS.has_feature("web"):
 		_add("Quit game", UI.COLOR_BOSS, quit_game)
-	var note := UI.label("Your run is saved: you'll continue from the last point.", 15, UI.COLOR_DIM)
+	var note := UI.label("Versus matches aren't saved." if versus
+			else "Your run is saved: you'll continue from the last point.", 15, UI.COLOR_DIM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_column.add_child(note)
 	_buttons[0].grab_focus()

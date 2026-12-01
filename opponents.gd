@@ -378,11 +378,13 @@ const MISREAD_MAX := 150.0
 # Elite picks are padded from here too.
 const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
 		"ricochet", "magnet", "shield_wall", "twin_paddle",
-		"wide_angle", "sweet_spot", "drag", "jinx"]
+		"wide_angle", "sweet_spot", "drag", "jinx",
+		"recoil", "stretch", "off_speed", "late_break", "shrink_ray"]
 # The Mirror copies everything you own except these (they do nothing for it,
 # or would hide the ball from you).
 const MIRROR_SKIP := ["lucky_coin", "second_wind", "ghost_ball",
-		"rally_pay", "interest", "bargain", "bounty_hunter", "decoy"]
+		"rally_pay", "interest", "bargain", "bounty_hunter", "decoy",
+		"insurance", "allowance", "flawless", "tracer", "serve_control"]
 
 
 ## Difficulty tier (index into TIERS) for a run at `heat` on `floor_number`.

@@ -12,3 +12,6 @@ Thumbs.db
 
 # itch.io upload target (yourname/paddle-punk), local only
 .itch_target
+
+# Steam: local App ID file for testing outside the Steam client
+steam_appid.txt

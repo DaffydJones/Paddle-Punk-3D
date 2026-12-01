@@ -23,6 +23,11 @@ const GodMode := preload("res://god_mode.gd")
 const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
 const Paddles := preload("res://paddles.gd")
+const Meta := preload("res://meta.gd")
+const MetaShop := preload("res://meta_shop.gd")
+const VersusSetup := preload("res://versus_setup.gd")
+const SteamScript := preload("res://steam.gd")
+const Achievements := preload("res://achievements.gd")
 const Settings := preload("res://settings.gd")
 const TitleMenu := preload("res://title_menu.gd")
 const PauseMenu := preload("res://pause_menu.gd")
@@ -106,6 +111,7 @@ const SERVE_CLEARANCE := Rect2(516, 184, 120, 280)  # keep the serve spot clear
 
 var sfx := preload("res://sfx.gd").new()
 var music := Music.new()
+var steam := SteamScript.new()     # achievements; does nothing without GodotSteam / Steam
 var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted when drawn)
 var vignette_tex: GradientTexture2D  # darkens the field's edges
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
@@ -120,7 +126,7 @@ var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
 var sparks := []                   # each: {pos, vel, life, color}
 var rings := []                    # expanding outlines, each: {pos, life, max_life, radius, color}
 
-enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON }
+enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON, VERSUS_OVER }
 
 var state := State.MAP
 var scores := [0, 0]               # [player, ai]
@@ -210,6 +216,16 @@ var rally_hits := 0                # paddle hits this point (Rally Pay)
 var barrier_timers := [0.0, 0.0]   # Barrier up in front of each goal while > 0
 var stasis_timer := 0.0            # Stasis: every ball slowed while > 0
 var interest_paid := false         # Interest already paid at this map stop
+var recoil_timers := [0.0, 0.0]    # Recoil: each side's paddle is faster while > 0
+var hot_streak := [0, 0]           # Hot Streak: points each side has won in a row (yours carries across matches)
+var stretch_hits := [0, 0]         # Stretch: each side's hits this rally
+var off_speed_count := [0, 0]      # Off-Speed: each side's returns this match (odd = slow)
+var ray := [0.0, 0.0]              # Shrink Ray: fraction taken off each side's paddle this point
+var afterimages: Array = []        # Afterimage: fading paddle copies (also in `paddles`)
+var run_meta := {}                 # meta shop boost id -> level, fixed for this run when it starts
+var meta_rerolls := 0              # the meta shop's free rerolls left this run (after the per-step ones)
+var versus := false                # local 2-player versus (bonus mode): the right paddle is player 2
+var versus_target := 5             # …first to this many points
 var run_log: Array = []            # one line per match played this run, for the run summary
 var run_end_layer: CanvasLayer = null   # Copy run summary / Continue buttons after a run
 var settings := {}                 # player settings (save.data.settings), see DEFAULT_SETTINGS
@@ -261,7 +277,13 @@ func _ready() -> void:
 	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	_build_paddles()
 	save.load_file()
-	if not save.data.has("full_info"):
+	add_child(steam)
+	steam.sync(save.data, Upgrades.UNLOCKED_BY, _all_paddles_unlocked())
+	Settings.release = (not OS.is_debug_build() and not OS.has_feature("playtest")) \
+			or OS.get_cmdline_user_args().has("--release")
+	if Settings.release:
+		save.data.full_info = false        # finished game: learn by playing
+	elif not save.data.has("full_info"):
 		# First launch: half the testers get full design info, half hidden
 		# (DESIGN.md playtest plan, information A/B test).
 		save.data.full_info = randf() < 0.5
@@ -331,6 +353,8 @@ func _physics_process(delta: float) -> void:
 	stasis_timer = maxf(stasis_timer - delta, 0.0)
 	for i in 2:
 		barrier_timers[i] = maxf(barrier_timers[i] - delta, 0.0)
+		recoil_timers[i] = maxf(recoil_timers[i] - delta, 0.0)
+	_fade_afterimages(delta)
 	for id in ai_cooldowns:
 		ai_cooldowns[id] = maxf(ai_cooldowns[id] - delta, 0.0)
 	_move_vortices(delta)
@@ -398,7 +422,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and _can_pause():
 		get_viewport().set_input_as_handled()
 		_open_pause()
-	elif state == State.PLAYING and event.is_action_pressed("active"):
+	elif state == State.PLAYING and not versus and event.is_action_pressed("active"):
 		_use_active()
 	elif dev_build and state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_F1 \
@@ -417,11 +441,14 @@ func _apply_settings() -> void:
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
+	if Settings.release:
+		settings.full_info = false
 	Settings.full_info = settings.full_info
 	save.data.full_info = settings.full_info
 
 
 func _show_title() -> void:
+	versus = false
 	if is_instance_valid(run_end_layer):
 		run_end_layer.queue_free()
 	state = State.MAP              # nothing in play behind the screen
@@ -434,6 +461,9 @@ func _show_title() -> void:
 	title.play.connect(func():
 		title.queue_free()
 		_show_run_setup())
+	title.versus.connect(func():
+		title.queue_free()
+		_show_versus_setup())
 	title.settings_requested.connect(_open_settings.bind(title))
 	title.quit_game.connect(func(): get_tree().quit())
 	add_child(title)
@@ -508,6 +538,7 @@ func _can_pause() -> bool:
 func _open_pause() -> void:
 	get_tree().paused = true
 	var menu := PauseMenu.new()
+	menu.versus = versus
 	menu.resumed.connect(_close_pause)
 	menu.settings_requested.connect(_open_settings.bind(menu))
 	menu.quit_to_title.connect(_quit_to_title)
@@ -607,8 +638,11 @@ func _paddle_size(side: int) -> Vector2:
 	h *= 1.0 - Upgrades.JINX_BONUS * side_stacks(1 - side, "jinx")
 	if _comeback(side):
 		h *= 1.0 + Upgrades.COMEBACK_HEIGHT
+	h *= 1.0 + minf(Upgrades.STRETCH_BONUS * side_stacks(side, "stretch") * stretch_hits[side], Upgrades.STRETCH_MAX)
+	h *= 1.0 - ray[side]               # Shrink Ray (the other side's)
 	if side == 0:
 		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
+		h *= 1.0 + Meta.value("paddle_size", run_meta.get("paddle_size", 0))
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
 		if opponent.has("hydra_start") and ai_mains.size() > 1:
@@ -619,8 +653,12 @@ func _paddle_size(side: int) -> Vector2:
 func _paddle_speed(side: int) -> float:
 	var base: float = PLAYER_SPEED * paddle_def.get("speed_mult", 1.0) if side == 0 else opponent.speed
 	var speed := base * (1.0 + Upgrades.QUICK_FEET_BONUS * side_stacks(side, "quick_feet"))
+	if side == 0:
+		speed *= 1.0 + Meta.value("paddle_speed", run_meta.get("paddle_speed", 0))
 	if _comeback(side):
 		speed *= 1.0 + Upgrades.COMEBACK_SPEED
+	if recoil_timers[side] > 0.0:
+		speed *= 1.0 + Upgrades.RECOIL_BONUS * side_stacks(side, "recoil")
 	if side == 0 and dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
 	elif side == 0 and bruise_timer > 0.0:
@@ -641,14 +679,27 @@ func _comeback(side: int) -> bool:
 ## Speed of a return by `side`. Every hit raises the shared rally speed by
 ## BALL_SPEEDUP; Heavy Hit makes that side's returns faster than that without
 ## compounding, so the bonus stays the same size all rally long.
+## Hot Streak and Off-Speed scale it too (Off-Speed counts every return).
 func _return_speed(side: int) -> float:
 	rally_speed = minf(rally_speed * BALL_SPEEDUP, BALL_MAX_SPEED)
-	return rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit")) \
+	var speed := rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit")) \
 			* (1.0 - Upgrades.DRAG_BONUS * side_stacks(1 - side, "drag"))
+	if side == 0:
+		speed *= 1.0 + Meta.value("return_speed", run_meta.get("return_speed", 0))
+	speed *= 1.0 + Upgrades.HOT_STREAK_BONUS * side_stacks(side, "hot_streak") \
+			* mini(hot_streak[side], Upgrades.HOT_STREAK_MAX)
+	var off := side_stacks(side, "off_speed")
+	if off > 0:
+		off_speed_count[side] += 1
+		speed *= 1.0 - Upgrades.OFF_SPEED_SLOW * off if off_speed_count[side] % 2 == 1 \
+				else 1.0 + Upgrades.OFF_SPEED_FAST * off
+	return speed
 
 
+## Coins for a point you score. Since the economy rework (DESIGN.md, Nov 30)
+## points pay nothing by themselves: only Lucky Coin pays per point.
 func _coins_per_point() -> int:
-	return (1 + Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin")) * _coin_mult()
+	return Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin") * _coin_mult()
 
 
 ## The Bounty pays double (Elite: triple) coins.
@@ -658,6 +709,8 @@ func _coin_mult() -> int:
 
 ## Points a side needs to win the match (Overtime lowers yours).
 func _win_target(side: int) -> int:
+	if versus:
+		return versus_target
 	return maxi(1, WIN_SCORE - side_stacks(side, "overtime"))
 
 
@@ -679,6 +732,11 @@ func _check_unlocks() -> void:
 	unlock_note = ""
 	if god_mode:
 		return
+	if opponent.get("boss", false):
+		steam.unlock(Achievements.for_boss(opponent_id))
+		if not save.data.bosses_beaten.has(opponent_id):
+			save.data.bosses_beaten.append(opponent_id)
+			save.save_file()
 	var names := []
 	for id in Upgrades.UNLOCKED_BY:
 		if Upgrades.UNLOCKED_BY[id] == opponent_id and save.unlock(id):
@@ -699,6 +757,16 @@ func _check_unlocks() -> void:
 	if unlock_note != "":
 		save.save_file()
 		sfx.play("phase")
+	_check_paddle_achievement()
+
+
+func _all_paddles_unlocked() -> bool:
+	return Paddles.ORDER.all(func(id): return Paddles.is_unlocked(id, save.data.unlocks, save.heat_unlocked()))
+
+
+func _check_paddle_achievement() -> void:
+	if _all_paddles_unlocked():
+		steam.unlock("ALL_PADDLES")
 
 
 ## Gold Paddle: unlocked by holding 20 coins at once. Returns ["gold"] if it
@@ -714,11 +782,20 @@ func _show_picker() -> void:
 	var picker := UpgradePicker.new()
 	# The fork's Elite pays a Rare-or-better pick.
 	var rare: bool = opponent.get("fork", false)
-	var roll := func(): return Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
 	if pending_pick.is_empty():
-		pending_pick = roll.call()
+		pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+	# Free rerolls: this pick's own first, then the meta shop's run-wide ones.
+	var free := save.free_rerolls()
+	var used := [0]
+	var roll := func():
+		used[0] += 1
+		if used[0] > free:
+			meta_rerolls -= 1
+		pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+		_save_run("pick")
+		return pending_pick
 	picker.setup(pending_pick, owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
-			save.free_rerolls(), roll)
+			free + meta_rerolls, roll)
 	picker.picked.connect(_on_upgrade_picked)
 	add_child(picker)
 
@@ -750,7 +827,7 @@ func _grant_upgrade(id: String) -> void:
 func _open_shop() -> void:
 	_pay_interest()
 	var shop := Shop.new()
-	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls)
+	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
 	shop.buy_requested.connect(_on_shop_buy.bind(shop))
 	shop.reroll_requested.connect(_on_shop_reroll.bind(shop))
 	shop.closed.connect(_on_shop_left)
@@ -783,12 +860,14 @@ func _on_shop_buy(id: String, shop: Node) -> void:
 	_grant_upgrade(id)
 	sfx.play("buy")
 	_save_run()
-	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
+	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
 
 
 func _on_shop_reroll(shop: Node) -> void:
 	if shop_free_rerolls > 0:
 		shop_free_rerolls -= 1     # free rerolls go first
+	elif meta_rerolls > 0:
+		meta_rerolls -= 1          # then the meta shop's run-wide ones
 	elif coins >= Upgrades.reroll_cost(owned.get("bargain", 0)):
 		coins -= Upgrades.reroll_cost(owned.get("bargain", 0))
 	else:
@@ -798,7 +877,7 @@ func _on_shop_reroll(shop: Node) -> void:
 	sfx.play("reroll")
 	_save_run()
 	_update_labels()
-	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls)
+	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
 
 
 ## Active button pressed during play.
@@ -829,6 +908,16 @@ func _use_active() -> void:
 		"stasis":
 			_cast_stasis()
 			active_cooldown = Upgrades.STASIS_COOLDOWN
+		"blink":
+			var target := _blink_target()
+			if target == null:
+				sfx.play("denied")
+				return
+			_blink(player_paddle, target.pos.y)
+			active_cooldown = Upgrades.BLINK_COOLDOWN
+		"rewind":
+			_rewind()
+			active_cooldown = Upgrades.REWIND_COOLDOWN
 		"split_shot":
 			# Split every ball in play (as many as the ball cap allows).
 			var split_any := false
@@ -857,6 +946,57 @@ func _cast_stasis() -> void:
 	sfx.play("ghost", 0.6)
 	for b in balls:
 		_spawn_sparks(b.pos, Vector2.UP, COLOR_GHOST, 8)
+
+
+## Blink: the ball to blink toward. The next one coming at you, else the
+## nearest one (null if no ball is in play).
+func _blink_target() -> Ball:
+	var best: Ball = null
+	var best_time := INF
+	for b in balls:
+		if b.vel.x < 0.0:
+			var t: float = (b.pos.x - player_paddle.face_x()) / -b.vel.x
+			if t > -0.1 and t < best_time:
+				best_time = t
+				best = b
+	if best == null:
+		for b in balls:
+			if best == null or absf(b.pos.x - player_paddle.face_x()) < absf(best.pos.x - player_paddle.face_x()):
+				best = b
+	return best
+
+
+## Blink: paddle `p` teleports up to BLINK_PX toward height `y`. A teleport
+## isn't a swing, so it doesn't aim the next return.
+func _blink(p: Paddle, y: float) -> void:
+	var from := Vector2(p.face_x(), p.y)
+	_move_paddle(p, p.y + clampf(y - p.y, -Upgrades.BLINK_PX, Upgrades.BLINK_PX), 1.0)
+	p.vel = 0.0
+	p.flash = FLASH_TIME
+	sfx.play("dash", 1.4)
+	var color: Color = Upgrades.TYPE_COLORS["Active"]
+	_spawn_sparks(from, Vector2.UP if p.y < from.y else Vector2.DOWN, color, 8)
+	rings.append({pos = Vector2(p.face_x(), p.y), life = 0.2, max_life = 0.2, radius = 40.0, color = color})
+
+
+## Rewind: every ball jumps back to where (and how) it was REWIND_TIME ago,
+## or as far back as it goes if it's younger than that.
+func _rewind() -> void:
+	sfx.play("ghost", 0.5)
+	for b in balls:
+		if b.history.is_empty():
+			continue
+		var past: Dictionary = b.history[0]
+		for entry in b.history:        # the newest one at least REWIND_TIME old
+			if entry.t <= clock - Upgrades.REWIND_TIME + 0.001:
+				past = entry
+		_spawn_sparks(b.pos, -b.vel.normalized(), COLOR_GHOST, 8)
+		b.pos = past.pos
+		b.vel = past.vel
+		b.spin = past.spin
+		b.trail.clear()
+		b.history = [past]
+		rings.append({pos = b.pos, life = 0.3, max_life = 0.3, radius = 36.0, color = COLOR_GHOST})
 
 
 ## Pulse Shot lands: this return flies at double speed. Only this shot —
@@ -919,9 +1059,11 @@ func _stop_title() -> String:
 
 
 ## A new floor: draw its boss now, so the map can show it from the start.
+## Allowance pays here.
 func _start_floor() -> void:
 	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
 	used_bosses.append(floor_boss)
+	coins += Upgrades.ALLOWANCE_COINS * owned.get("allowance", 0)
 	_floor_music()
 
 
@@ -1050,6 +1192,7 @@ func _build_paddles() -> void:
 			twin.size = Vector2(PADDLE_SIZE.x, Upgrades.TWIN_HEIGHT)
 			twin.y = FIELD.y / 2.0
 			paddles.append(twin)
+	paddles.append_array(afterimages)
 	_update_paddle_sizes()
 
 
@@ -1065,13 +1208,28 @@ func _move_player(delta: float) -> void:
 	if attract:
 		_move_attract_player(delta)
 		return
+	var dir := _input_dir(0)
+	_move_paddle(player_paddle, player_paddle.y + dir * _paddle_speed(0) * delta, delta)
+	_move_twins(0, delta)
+
+
+## Up / down input for a human paddle, -1..1. Alone you can use W/S or the
+## arrows and any gamepad; in versus, player 1 (side 0) has W/S and the first
+## gamepad, player 2 (side 1) the arrows and the second.
+func _input_dir(side: int) -> float:
+	var keys := [[KEY_W, KEY_UP], [KEY_S, KEY_DOWN]]
+	if versus:
+		keys = [[KEY_W], [KEY_S]] if side == 0 else [[KEY_UP], [KEY_DOWN]]
 	var dir := 0.0
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if keys[0].any(func(k): return Input.is_physical_key_pressed(k)):
 		dir -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if keys[1].any(func(k): return Input.is_physical_key_pressed(k)):
 		dir += 1.0
-	# Gamepad: left stick or d-pad on any connected controller.
-	for pad in Input.get_connected_joypads():
+	# Gamepad: left stick or d-pad.
+	var pads := Input.get_connected_joypads()
+	if versus:
+		pads = pads.slice(side, side + 1)
+	for pad in pads:
 		var stick := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
 		if absf(stick) > STICK_DEADZONE:
 			dir += stick
@@ -1079,12 +1237,13 @@ func _move_player(delta: float) -> void:
 			dir -= 1.0
 		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN):
 			dir += 1.0
-	dir = clampf(dir, -1.0, 1.0)
-	_move_paddle(player_paddle, player_paddle.y + dir * _paddle_speed(0) * delta, delta)
-	_move_twins(0, delta)
+	return clampf(dir, -1.0, 1.0)
 
 
 func _move_ai(delta: float) -> void:
+	if versus:                     # player 2
+		_move_paddle(ai_paddle, ai_paddle.y + _input_dir(1) * _paddle_speed(1) * delta, delta)
+		return
 	if not drones.is_empty() and (state == State.PLAYING or state == State.SERVING):
 		_move_drones(delta)
 	# Chase the incoming ball that will arrive first; otherwise drift back to
@@ -1121,13 +1280,14 @@ func _move_ai(delta: float) -> void:
 
 
 ## AI Dash (DESIGN.md "AI Actives"): when the next incoming ball is close and
-## its paddle can't get there in time at normal speed, it Dashes.
+## its paddle can't get there in time at normal speed, it Dashes. Barrier,
+## Stasis, Blink and Rewind are used the same way.
 func _ai_try_dash(incoming: Ball) -> void:
 	if state != State.PLAYING or incoming == null or incoming.vel.x <= 0.0:
 		return
 	# Whichever rescue Active it has ready: Dash first, then Barrier / Stasis.
 	var rescue := ""
-	for id in ["dash", "barrier", "stasis"]:
+	for id in ["dash", "blink", "barrier", "stasis", "rewind"]:
 		if ai_actives.has(id) and ai_cooldowns.get(id, 0.0) <= 0.0:
 			rescue = id
 			break
@@ -1149,6 +1309,10 @@ func _ai_try_dash(incoming: Ball) -> void:
 			_raise_barrier(1)
 		"stasis":
 			_cast_stasis()
+		"blink":
+			_blink(ai_paddle, ai_seen_y + ai_offset)
+		"rewind":
+			_rewind()
 
 
 func _ai_cooldown(id: String) -> void:
@@ -1268,7 +1432,7 @@ func _move_blinker(incoming: Ball, delta: float) -> void:
 func _move_twins(side: int, delta: float) -> void:
 	var main := player_paddle if side == 0 else ai_paddle
 	for p in paddles:
-		if p.side == side and not p.is_main and not p.drone:
+		if p.side == side and not p.is_main and not p.drone and not p.afterimage:
 			_move_paddle(p, FIELD.y - main.y, delta)
 
 
@@ -1327,10 +1491,17 @@ func _move_ball(b: Ball, delta: float) -> void:
 	if opponent.has("tide"):
 		b.vel.y += tide_dir * opponent.tide * delta
 
+	# Rewind keeps a short history; [0] stays the newest entry at least
+	# REWIND_TIME old.
+	b.history.append({t = clock, pos = b.pos, vel = b.vel, spin = b.spin})
+	while b.history.size() > 1 and b.history[1].t <= clock - Upgrades.REWIND_TIME:
+		b.history.pop_front()
+
 	var prev: Vector2 = b.pos
 	b.pos += b.vel * delta * _tempo() * (Upgrades.STASIS_MULT if stasis_timer > 0.0 else 1.0)
 	b.decoy_timer = maxf(b.decoy_timer - delta, 0.0)
 	_update_lob(b, prev, delta)
+	_update_late_break(b, prev)
 
 	# Ghost Ball: invisible to the opponent for a moment after crossing mid-field.
 	b.ghost_timer = maxf(b.ghost_timer - delta, 0.0)
@@ -1345,6 +1516,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.pos.y = squeeze + r if top else FIELD.y - squeeze - r
 		b.vel.y = absf(b.vel.y) if top else -absf(b.vel.y)
 		b.spin = -b.spin
+		b.traced = false           # Tracer: shown up to the first bounce
 		_apply_ricochet(b)
 		_on_wall_hit(b)
 
@@ -1381,7 +1553,7 @@ func _move_ball(b: Ball, delta: float) -> void:
 		# Mid-field paddles' top/bottom edges: knocked away up or down
 		# (unless the ball is passing through from behind).
 		for p in paddles:
-			if not p.is_main:
+			if not p.is_main and not p.afterimage:
 				_edge_knock(b, p, prev)
 
 	# The Architect's walls: the ball bounces off any side.
@@ -1443,6 +1615,20 @@ func _move_vortices(delta: float) -> void:
 		if v.pos.y < box.position.y or v.pos.y > box.end.y:
 			v.drift.y = -v.drift.y
 		v.pos = v.pos.clamp(box.position, box.end)
+
+
+## Late Break: a return by a side that owns it speeds up as it crosses
+## mid-field, heading for the other side.
+func _update_late_break(b: Ball, prev: Vector2) -> void:
+	if b.late_side < 0:
+		return
+	var mid := FIELD.x / 2.0
+	var crossed := prev.x < mid and b.pos.x >= mid if b.late_side == 0 else prev.x >= mid and b.pos.x < mid
+	if not crossed:
+		return
+	b.vel *= 1.0 + Upgrades.LATE_BREAK_BONUS * side_stacks(b.late_side, "late_break")
+	b.late_side = -1
+	_spawn_sparks(b.pos, b.vel.normalized(), Upgrades.TYPE_COLORS["Ball"], 6)
 
 
 ## The Lobber's return: slow until it crosses mid-field, then it ramps up
@@ -1520,6 +1706,7 @@ func _barrier_block(b: Ball, side: int) -> void:
 	var r := BALL_SIZE / 2.0
 	b.pos.x = BARRIER_X + r if side == 0 else FIELD.x - BARRIER_X - r
 	b.vel.x = absf(b.vel.x) if side == 0 else -absf(b.vel.x)
+	b.vel *= 1.0 + Upgrades.AFTERSHOCK_BONUS * side_stacks(side, "aftershock")
 	b.spin = 0.0
 	b.last_hitter = side
 	sfx.play("shield", 1.3)
@@ -1536,6 +1723,7 @@ func _shield_block(b: Ball, side: int) -> void:
 	else:
 		b.pos.x = FIELD.x - SHIELD_X - r
 		b.vel.x = -absf(b.vel.x)
+	b.vel *= 1.0 + Upgrades.AFTERSHOCK_BONUS * side_stacks(side, "aftershock")
 	b.spin = 0.0
 	b.lob_armed = false
 	b.lob_t = -1.0
@@ -1566,13 +1754,17 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 	var depth := absf((b.pos.x - r * d) - face_x)
 	var time_past := depth / maxf(absf(b.vel.x), 1.0)
 
-	if time_past <= SIDE_SAVE_WINDOW + Upgrades.EDGE_MASTER_WINDOW * side_stacks(p.side, "edge_master"):
+	var window := SIDE_SAVE_WINDOW + Upgrades.EDGE_MASTER_WINDOW * side_stacks(p.side, "edge_master")
+	if p.side == 0:
+		window += Meta.value("edge_window", run_meta.get("edge_window", 0))
+	if time_past <= window:
 		# Pop the ball back in front of the face so it's clear of the paddle.
 		b.pos.x = face_x + r * d
 		var angle := edge * SIDE_SAVE_ANGLE
 		b.vel = Vector2(cos(angle) * d, sin(angle)) * _return_speed(p.side)
 		_after_hit(b, p.side, 0.0, d)
 		_on_side_save(b, p)
+		_spawn_afterimage(p)
 		return true
 
 	b.vel.y = edge * maxf(absf(b.vel.y), absf(p.vel) + SIDE_ESCAPE_MARGIN)
@@ -1613,6 +1805,10 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 		b.vel *= _changeup_mult()
 	_after_hit(b, p.side, motion, out_dir)
 	_on_paddle_hit(b, p, out_dir)
+	if p.afterimage:
+		_remove_afterimage(p)      # an afterimage returns one ball
+	elif p.is_main:
+		_spawn_afterimage(p)
 
 
 ## The Changeup: this return's speed multiplier (1 for everyone else).
@@ -1729,11 +1925,46 @@ func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 	return true
 
 
+## Afterimage: after a main paddle's hit, a fading copy stays where it was
+## (one per side at a time) and can return one ball.
+func _spawn_afterimage(p: Paddle) -> void:
+	if side_stacks(p.side, "afterimage") == 0:
+		return
+	for old in afterimages.filter(func(a): return a.side == p.side):
+		_remove_afterimage(old)
+	var copy := Paddle.new(p.side, p.x, false)
+	copy.afterimage = true
+	copy.y = p.y
+	copy.size = p.size
+	copy.life = Upgrades.AFTERIMAGE_TIME
+	afterimages.append(copy)
+	paddles.append(copy)
+
+
+func _remove_afterimage(p: Paddle) -> void:
+	afterimages.erase(p)
+	paddles.erase(p)
+
+
+func _fade_afterimages(delta: float) -> void:
+	for p in afterimages.duplicate():
+		p.life -= delta
+		if p.life <= 0.0:
+			_remove_afterimage(p)
+
+
 ## Everything that follows any successful return by `side`, sent off in
 ## direction `out_dir` (+1 right, -1 left).
 func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	b.last_hitter = side
 	rally_hits += 1
+	stretch_hits[side] += 1
+	if side_stacks(side, "recoil") > 0:
+		recoil_timers[side] = Upgrades.RECOIL_TIME
+	ray[1 - side] = minf(ray[1 - side] + Upgrades.SHRINK_RAY_BONUS * side_stacks(side, "shrink_ray"),
+			Upgrades.SHRINK_RAY_MAX)
+	b.late_side = side if side_stacks(side, "late_break") > 0 else -1
+	b.traced = side == 1 and stacks("tracer") > 0
 	b.decoy_timer = Upgrades.DECOY_TIME if side == 0 and stacks("decoy") > 0 else 0.0
 	b.decoy_y0 = b.pos.y
 	b.lob_armed = false
@@ -1793,6 +2024,11 @@ func _reset_ball() -> void:
 	bruise_timer = 0.0
 	squeeze = 0.0
 	rally_hits = 0
+	stretch_hits = [0, 0]
+	ray = [0.0, 0.0]
+	recoil_timers = [0.0, 0.0]
+	for p in afterimages.duplicate():
+		_remove_afterimage(p)
 	stasis_timer = 0.0
 	barrier_timers = [0.0, 0.0]
 	beat_clock = 0.0               # every point starts on a slow beat
@@ -1816,12 +2052,18 @@ func _serve_ball_count() -> int:
 
 ## Serve every waiting ball: the first towards whoever lost the last point,
 ## extra ones (The Juggler) alternate directions so both sides are busy.
+## Serve Control: you serve every point, aimed by how you're moving.
 func _launch_ball() -> void:
 	rally_speed = BALL_START_SPEED
 	if balls.is_empty():
 		balls = [Ball.new(FIELD / 2.0)]
+	var controlled := stacks("serve_control") > 0
+	if controlled:
+		serve_dir = 1
 	for i in balls.size():
 		var angle := randf_range(-0.45, 0.45)
+		if controlled and i == 0:
+			angle = clampf(player_paddle.vel / PLAYER_SPEED, -1.0, 1.0) * Upgrades.SERVE_AIM
 		var dir := serve_dir if i % 2 == 0 else -serve_dir
 		balls[i].vel = Vector2(cos(angle) * dir, sin(angle)) * BALL_START_SPEED
 	_roll_ai_offset()
@@ -2082,8 +2324,15 @@ func _score(side: int, b: Ball = null) -> void:
 		serve_timer = INF
 		reset_pending = true
 		return
+	if versus:
+		_versus_score(side, b)
+		return
 	# Match Point: the first point of the match counts double.
 	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
+	hot_streak[side] += 1
+	hot_streak[1 - side] = 0
+	if side == 1:
+		coins += Upgrades.INSURANCE_COINS * stacks("insurance")
 	if side == 0:
 		coins += _coins_per_point()
 		if rally_hits >= Upgrades.RALLY_PAY_HITS:
@@ -2119,12 +2368,15 @@ func _score(side: int, b: Ball = null) -> void:
 		usurped = ""               # The Usurper gives your Active back
 		vortices = []
 		if side == 0:
-			# Win bonus: +1 coin per point of winning margin (3-0 -> +3, 3-2 -> +1).
+			# Win payout: 1 coin per point of winning margin (3-0 -> 3, 3-2 -> 1).
+			# Since the economy rework it's the only base income.
 			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
 			if opponent.get("fork", false):
 				last_win_bonus += Opponents.FORK_ELITE_COINS
 			if str(opponent.get("key", "")).begins_with("elite:"):
 				last_win_bonus += Upgrades.BOUNTY_HUNTER_COINS * stacks("bounty_hunter")
+			if scores[1] == 0:
+				last_win_bonus += Upgrades.FLAWLESS_COINS * stacks("flawless")
 			coins += last_win_bonus
 			beaten.append(opponent.name)
 			if not opponent.get("boss", false):
@@ -2164,6 +2416,8 @@ func _score(side: int, b: Ball = null) -> void:
 ## the score, shields, boss growth, phase and walls back as they were.
 func _start_match(resume := {}) -> void:
 	scores = [0, 0]
+	off_speed_count = [0, 0]
+	hot_streak[1] = 0              # a new opponent starts cold (yours carries over)
 	ai_growth = 0.0
 	changeup_count = 0
 	pendulum_vel = 0.0
@@ -2232,6 +2486,97 @@ func _start_match(resume := {}) -> void:
 		_save_run("match")
 
 
+# --- Versus (bonus mode) ------------------------------------------------------
+
+## Local 2-player versus (DESIGN.md "Roadmap": bonus mode): no upgrades, no
+## coins, nothing saved. Player 2 takes the right paddle.
+func _show_versus_setup() -> void:
+	versus = false
+	if is_instance_valid(run_end_layer):
+		run_end_layer.queue_free()
+	run_end_layer = null
+	music.want("title")
+	_start_attract()
+	var setup := VersusSetup.new()
+	setup.setup(int(save.data.get("versus_target", VersusSetup.DEFAULT_TARGET)))
+	setup.start.connect(func(target: int):
+		save.data.versus_target = target
+		save.save_file()
+		_start_versus(target))
+	setup.back.connect(_show_title)
+	add_child(setup)
+	menu_node = setup
+	_update_labels()
+
+
+func _start_versus(target: int) -> void:
+	_stop_attract()
+	if is_instance_valid(run_end_layer):
+		run_end_layer.queue_free()
+	run_end_layer = null
+	versus = true
+	versus_target = target
+	# Run state is only in memory here: a saved run reloads from its file.
+	owned = {}
+	ai_owned = {}
+	active_id = ""
+	run_meta = {}
+	hot_streak = [0, 0]
+	coins = 0
+	opponent = {id = "versus", key = "versus", name = "Player 2", twist = "", tier = "",
+			speed = PLAYER_SPEED, height = 1.0, aim_error = 0.0, misread = 0.0, color = COLOR_AI}
+	opponent_id = "versus"
+	floor_number = randi_range(1, Opponents.FINAL_FLOOR)   # a random floor's look and music
+	_floor_music()
+	_start_match()
+
+
+## A versus point. First to `versus_target` wins; then Rematch or Title.
+func _versus_score(side: int, b: Ball) -> void:
+	scores[side] += 1
+	serve_dir = -1 if side == 1 else 1
+	_on_goal(side, b)
+	if scores[side] >= versus_target:
+		state = State.VERSUS_OVER
+		sfx.play("win")
+		steam.unlock("VERSUS")
+		_show_versus_end_buttons()
+	else:
+		sfx.play("goal")
+		state = State.SERVING
+		serve_timer = INF
+		reset_pending = true
+	_update_labels()
+
+
+func _show_versus_end_buttons() -> void:
+	run_end_layer = CanvasLayer.new()
+	run_end_layer.layer = 10
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	row.position = Vector2(0, FIELD.y - 90)
+	row.size = Vector2(FIELD.x, 50)
+	run_end_layer.add_child(row)
+	var again := _end_button("Rematch", UIStyle.COLOR_TEXT)
+	again.pressed.connect(func(): _start_versus(versus_target))
+	row.add_child(again)
+	var title := _end_button("Back to title", UIStyle.COLOR_DIM)
+	title.pressed.connect(func():
+		balls.clear()
+		scores = [0, 0]
+		_show_title())
+	row.add_child(title)
+	add_child(run_end_layer)
+	again.disabled = true
+	title.disabled = true
+	await get_tree().create_timer(RUN_END_INPUT_DELAY).timeout
+	if is_instance_valid(again):
+		again.disabled = false
+		title.disabled = false
+		again.grab_focus()
+
+
 # --- Between runs (meta-progression) ---------------------------------------
 
 ## The screen before every run: pick the heat, see the run history.
@@ -2248,8 +2593,13 @@ func _show_run_setup() -> void:
 	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
 	var setup := RunSetup.new()
 	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode,
-			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary())
+			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary(),
+			{unlocked = save.meta_unlocked(Meta.UNLOCK_HEAT), sparks = save.data.sparks, on = save.data.meta_on})
 	setup.start.connect(_new_run)
+	setup.meta_shop_requested.connect(_open_meta_shop)
+	setup.meta_toggled.connect(func(on: bool):
+		save.data.meta_on = on
+		save.save_file())
 	setup.continue_run.connect(_continue_run)
 	setup.back.connect(_show_title)
 	setup.info_changed.connect(func(full: bool):
@@ -2260,9 +2610,28 @@ func _show_run_setup() -> void:
 	_update_labels()
 
 
+## Meta shop (opened from the pre-run screen, which comes back after).
+func _open_meta_shop() -> void:
+	var shop := MetaShop.new()
+	shop.setup(save.data.sparks, save.data.meta)
+	shop.buy_requested.connect(func(id: String):
+		var cost := Meta.next_cost(id, save.meta_level(id))
+		if cost < 0 or save.data.sparks < cost:
+			sfx.play("denied")
+			return
+		save.data.sparks -= cost
+		save.data.meta[id] = save.meta_level(id) + 1
+		save.save_file()
+		sfx.play("buy")
+		shop.refresh(save.data.sparks, save.data.meta))
+	shop.closed.connect(_show_run_setup)
+	add_child(shop)
+
+
 ## The run just ended: log it, unlock the next heat on a win (not in God
-## Mode), and save.
+## Mode), earn Sparks, and save.
 func _finish_run(won: bool) -> void:
+	var shop_was_open := save.meta_unlocked(Meta.UNLOCK_HEAT)
 	save.clear_run()
 	if not won:
 		music.want("")             # a lost run fades to silence
@@ -2271,6 +2640,8 @@ func _finish_run(won: bool) -> void:
 	if not won and _check_coin_unlock().size() > 0:
 		run_end_note = "UNLOCKED: Gold Paddle"
 	if won and not god_mode:
+		steam.unlock("WIN_RUN")
+		steam.unlock(Achievements.for_heat(heat))
 		var unlocked := save.record_win(heat, Opponents.MAX_HEAT)
 		if unlocked >= 0:
 			run_end_note = "HEAT %d UNLOCKED!" % unlocked
@@ -2281,14 +2652,30 @@ func _finish_run(won: bool) -> void:
 			run_end_note += ("  ·  " if run_end_note != "" else "") + "Free rerolls: 1 per pick and shop"
 	if won and unlock_note != "":
 		run_end_note = unlock_note + ("\n" + run_end_note if run_end_note != "" else "")
+	var sparks := 0
+	if not god_mode:
+		# Sparks are earned from the first run, but only shown once the shop is open.
+		var cleared := floor_number if won else floor_number - 1
+		sparks = Meta.sparks_for_run(cleared, won, heat)
+		save.data.sparks += sparks
+		var note := ""
+		if save.meta_unlocked(Meta.UNLOCK_HEAT):
+			note = "+%d Sparks (%d in all)" % [sparks, save.data.sparks]
+			if not shop_was_open:
+				note = "META SHOP UNLOCKED (on the pre-run screen)  ·  " + note
+		if note != "":
+			run_end_note = note if run_end_note == "" else run_end_note + "\n" + note
 	save.add_history({
 		date = Time.get_datetime_string_from_system(false, true),
 		heat = heat, won = won, floor = floor_number, matches = matches_won,
 		paddle = paddle_def.name,
 		beaten_by = "" if won else opponent.name,
-		upgrades = _upgrade_summary(), god = god_mode,
+		upgrades = _upgrade_summary(), god = god_mode, sparks = sparks,
+		meta = not run_meta.is_empty(),
 	})
 	save.save_file()
+	if not god_mode:
+		_check_paddle_achievement()    # Gold (coins) and the heat paddles unlock here
 
 
 # --- Mid-run save -------------------------------------------------------------
@@ -2297,8 +2684,8 @@ func _finish_run(won: bool) -> void:
 ## "map" (also covers an open shop: its stock is kept), "match" (between
 ## points, at this score) or "pick" (a won match's upgrade pick).
 func _save_run(phase := "map") -> void:
-	if attract:
-		return                     # the demo rally is never saved
+	if attract or versus:
+		return                     # the demo rally and versus are never saved
 	var run := {
 		phase = phase, heat = heat, paddle_id = paddle_id,
 		floor_number = floor_number, step = step, beaten = beaten, used = used,
@@ -2306,6 +2693,7 @@ func _save_run(phase := "map") -> void:
 		coins = coins, owned = owned, active_id = active_id, second_wind_used = second_wind_used,
 		map_choices = map_choices, shop_stock = shop_stock, shop_free_rerolls = shop_free_rerolls,
 		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid, run_log = run_log,
+		hot_streak = hot_streak[0], run_meta = run_meta, meta_rerolls = meta_rerolls,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight,
 	}
@@ -2331,6 +2719,7 @@ func _saved_run_summary() -> String:
 ## Picks the saved run back up where it was left.
 func _continue_run() -> void:
 	_stop_attract()
+	versus = false
 	var run := save.load_run()
 	if run.is_empty():
 		_show_run_setup()
@@ -2355,6 +2744,9 @@ func _continue_run() -> void:
 	pending_pick = run.pending_pick
 	interest_paid = run.get("interest_paid", false)
 	run_log = run.get("run_log", [])
+	hot_streak = [int(run.get("hot_streak", 0)), 0]
+	run_meta = run.get("run_meta", {})
+	meta_rerolls = int(run.get("meta_rerolls", 0))
 	opponent = run.opponent
 	opponent_id = opponent.id
 	god_mode = run.god_mode
@@ -2383,7 +2775,8 @@ func _run_summary(won: bool) -> String:
 	var lines := [
 		"Paddle Punk run summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
 		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
-				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN", " · GOD MODE" if god_mode else ""],
+				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN", " · GOD MODE" if god_mode else ""]
+				+ (" · meta boosts %s" % str(run_meta) if not run_meta.is_empty() else ""),
 		"Result: %s" % ("WON the run" if won else "lost to %s on floor %d, %d–%d" % [opponent.name,
 				floor_number, scores[0], scores[1]]),
 		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, Opponents.FINAL_FLOOR,
@@ -2412,6 +2805,7 @@ func _show_run_end_buttons(won: bool) -> void:
 		DisplayServer.clipboard_set(summary)
 		copy.text = "Copied!"
 		sfx.play("buy"))
+	copy.visible = not Settings.release   # a playtest feedback tool
 	row.add_child(copy)
 	var go := _end_button("Continue", UIStyle.COLOR_TEXT)
 	go.pressed.connect(_show_run_setup)
@@ -2453,6 +2847,7 @@ func _upgrade_summary() -> String:
 
 func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 	_stop_attract()
+	versus = false
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
@@ -2474,7 +2869,9 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 		var cap := Upgrades.max_stacks(id)
 		owned[id] = mini(n, cap) if cap >= 0 else n
 	second_wind_used = false
+	hot_streak = [0, 0]
 	coins = paddle_def.get("start_coins", 0)
+	_apply_meta()
 	floor_number = 1
 	step = 0
 	beaten.clear()
@@ -2490,6 +2887,26 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
 	_show_map()
 
 
+## Meta shop boosts for the run starting now (when the shop is open and
+## boosts are switched on): stat boosts are read from `run_meta` all run;
+## coins, rerolls and the Head start upgrade are handed out here.
+func _apply_meta() -> void:
+	run_meta = {}
+	meta_rerolls = 0
+	if not save.meta_unlocked(Meta.UNLOCK_HEAT) or not save.data.get("meta_on", true):
+		return
+	for id in Meta.ORDER:
+		if save.meta_level(id) > 0:
+			run_meta[id] = save.meta_level(id)
+	coins += int(Meta.value("start_coins", run_meta.get("start_coins", 0)))
+	meta_rerolls = int(Meta.value("reroll", run_meta.get("reroll", 0)))
+	if run_meta.get("head_start", 0) > 0:
+		var commons := Upgrades.POOL.filter(func(id): return Upgrades.ALL[id].rarity == "Common" \
+				and not Upgrades.is_maxed(id, owned.get(id, 0)) and not _excluded_upgrades().has(id))
+		if not commons.is_empty():
+			_grant_upgrade(commons.pick_random())
+
+
 func _update_labels() -> void:
 	player_score_label.text = str(scores[0])
 	ai_score_label.text = str(scores[1])
@@ -2500,6 +2917,9 @@ func _update_labels() -> void:
 	for l in [player_score_label, ai_score_label, match_label, coins_label, upgrades_label,
 			active_label, ai_upgrades_label, message_label]:
 		l.visible = not attract    # the demo rally shows no game text
+	if versus:
+		_update_versus_labels()
+		return
 	match_label.text = "FLOOR %d/%d  ·  %s" % [floor_number, Opponents.FINAL_FLOOR, _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
@@ -2547,7 +2967,7 @@ func _update_labels() -> void:
 				message_label.text = run_end_note + "\n" + message_label.text
 		State.MATCH_WON:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
-			message_label.text = "%s\n+%d bonus coin%s for winning %d–%d" \
+			message_label.text = "%s\n+%d coin%s for winning %d–%d" \
 					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
 			if opponent.get("fork", false):
 				message_label.text += " (+%d for the Elite)\nRare-or-better pick" % Opponents.FORK_ELITE_COINS
@@ -2572,6 +2992,20 @@ func _update_labels() -> void:
 				message_label.text = hint
 			else:
 				message_label.text = ""
+
+
+func _update_versus_labels() -> void:
+	match_label.text = "VERSUS  ·  FIRST TO %d" % versus_target
+	coins_label.text = ""
+	upgrades_label.text = ""
+	ai_upgrades_label.text = ""
+	match state:
+		State.VERSUS_OVER:
+			var winner := 1 if scores[0] > scores[1] else 2
+			message_label.text = "PLAYER %d WINS  %d–%d" % [winner, scores[0], scores[1]]
+		_:
+			message_label.text = "PLAYER 1: W / S  ·  PLAYER 2: ↑ / ↓\nFirst to %d" % versus_target \
+					if scores == [0, 0] else ""
 
 
 ## A score that just changed jumps up and settles back.
@@ -2778,6 +3212,8 @@ func _draw() -> void:
 			color.a *= phantom_alpha
 			if color.a <= 0.01:
 				continue
+		if p.afterimage:
+			color.a *= 0.3 * minf(p.life / 0.2, 1.0)   # Afterimage: faint, fading at the end
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
 		if face != "":
 			_draw_curved_paddle(p, face, color, p.flash / FLASH_TIME)
@@ -2830,6 +3266,9 @@ func _draw() -> void:
 		return
 
 	var r := BALL_SIZE / 2.0
+	for b in balls:
+		if b.traced:
+			_draw_tracer(b)
 	if opponent.has("eclipse_light"):
 		# The Eclipse: in the dark, each ball casts a soft pool of light.
 		for b in balls:
@@ -2868,6 +3307,24 @@ func _draw() -> void:
 		if b.decoy_timer > 0.0:
 			# Decoy: the fake the opponent is chasing, as a pale outline.
 			draw_arc(b.decoy_pos(), r + 1.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)
+
+
+## Tracer: a dotted line along the ball's path from where it is now to its
+## first bounce off a wall (or your goal line, if it gets there first).
+func _draw_tracer(b: Ball) -> void:
+	if b.vel.x >= 0.0:
+		return
+	var r := BALL_SIZE / 2.0
+	var t := (b.pos.x - player_paddle.face_x()) / -b.vel.x
+	if b.vel.y != 0.0:
+		var wall_y := FIELD.y - squeeze - r if b.vel.y > 0.0 else squeeze + r
+		t = minf(t, (wall_y - b.pos.y) / b.vel.y)
+	var end: Vector2 = b.pos + b.vel * maxf(t, 0.0)
+	end = b.pos + (end - b.pos).limit_length(Upgrades.TRACER_LENGTH)
+	var color := Color(Upgrades.TYPE_COLORS["Survival"], 0.55)
+	var dots := int(b.pos.distance_to(end) / 14.0)
+	for i in dots:
+		draw_circle(b.pos.lerp(end, (i + 0.5) / maxf(dots, 1)), 2.0, color)
 
 
 ## The glow and vignette, made once from gradients (no image files).

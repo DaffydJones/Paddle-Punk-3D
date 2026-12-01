@@ -15,6 +15,9 @@ var lob_t := -1.0                  # …seconds into the speed-up (-1 = not ramp
 var bruising := false              # The Bruiser hit it last: returning it slows you
 var decoy_timer := 0.0             # Decoy: > 0 while the opponent chases a fake
 var decoy_y0 := 0.0                # …the height it was hit at (the fake mirrors its path)
+var late_side := -1                # Late Break: side whose return speeds up at mid-field (-1 = none)
+var traced := false                # Tracer: show its path until the first bounce
+var history: Array = []            # Rewind: recent {t, pos, vel, spin}; [0] is the newest one at least REWIND_TIME old
 var trail: Array[Vector2] = []
 var squash_timer := 0.0
 var squash_scale := Vector2.ONE
@@ -45,4 +48,7 @@ func clone() -> RefCounted:
 	b.bruising = bruising
 	b.decoy_timer = decoy_timer
 	b.decoy_y0 = decoy_y0
+	b.late_side = late_side
+	b.traced = traced
+	b.history = history.duplicate()
 	return b

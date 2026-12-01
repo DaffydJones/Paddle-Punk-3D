@@ -36,6 +36,8 @@ Working rules for the finished game (to refine during milestone 8 polish):
 | Heat tiers | Tier table | Heat number only |
 | God Mode | F1 on map | Developer flag only |
 
+**Release information pass (built Dec 1):** release exports without the `playtest` feature tag (the new Steam presets) always run with design info HIDDEN: no Design info switch in Settings or on the pre-run screen, no A/B assignment and no "Copy run summary" button; God Mode was already debug-only. The Web and Windows playtest presets now carry the `playtest` tag, so playtest builds keep the A/B test and the toggles. A debug build can preview release behaviour with `-- --release` on the command line. Still open: stack counts in the finished game, and the compendium / "remember what was learned" idea.
+
 ## Build status
 
 Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()` and moved by hand so bounce rules are easy to read and tweak).
@@ -52,11 +54,11 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. 29 upgrades. Next: playtest round 1 |
 | 8. Polish and Steam | Started Nov 25: title, pause and settings menus; music; art pass rounds 1–2 |
 
-Not built yet: local 2-player versus mode, the release-build information pass above.
+**Versus (built Dec 1):** local 2-player versus from the title screen ("Versus (2 players)"). No upgrades, coins, saves or unlocks; first to 3, 5 (default, remembered), 7 or 11. Player 1 is left (W/S or the first gamepad), player 2 right (arrows or the second gamepad). Each match uses a random floor's colours and music. Rematch or back to title at the end; pausing works as in a run, and a saved run is left untouched.
 
 **Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, design info (FULL/HIDDEN) and a controls list, all saved. Esc on the pre-run screen goes back to the title.
 
-**Testing tool:** God Mode (F1 on the run map) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
+**Testing tool:** God Mode (F1 on the run map; 4 columns since the third batch) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
 
 ### Code map
 
@@ -66,7 +68,8 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 | `upgrades.gd` | Upgrade data, effect constants, rarity weights, shop prices, boss-locked upgrades |
 | `opponents.gd` | Opponents, bosses, heat tiers, floor scaling, extra twists |
 | `paddles.gd` | Starting paddles and their unlocks |
-| `save_data.gd` | JSON save file (`user://save.json`): heat, unlocks, run history (last 30) |
+| `save_data.gd` | JSON save file (`user://save.json`): heat, unlocks, run history (last 30), Sparks and meta boosts |
+| `meta.gd`, `meta_shop.gd` | Meta shop boosts and prices; its screen |
 | `run_setup.gd` | Pre-run screen: heat, starting paddle, unlocks, run history |
 | `run_map.gd` | Floor map (pick an opponent or a shop) |
 | `upgrade_picker.gd` | Pick 1 of 3 after a won match, with free rerolls |
@@ -75,6 +78,8 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 | `ball.gd`, `paddle.gd` | Ball and paddle objects |
 | `sfx.gd` | Procedural synth: every sound generated at startup |
 | `ui_style.gd` | Shared neon card/button styling |
+| `steam.gd`, `achievements.gd` | Steam achievements via GodotSteam (no-op without it); the achievement list |
+| `versus_setup.gd` | Versus (bonus mode) setup: match length, controls |
 
 ## Core gameplay
 
@@ -85,7 +90,7 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 - **Aiming:** where the ball hits the paddle (up to ~40°) plus paddle movement at the hit (up to ~34°), capped at ~57°.
 - **Side hits:** catching the ball on the paddle's edge within 0.04 s of it passing the face gives a steep save (~65°); later edge contact only deflects.
 - **One loss ends the run**, unless Second Wind is unused. Matches are first to 3 (was 5; changed Nov 19 after playtesting).
-- **Coins (changed Nov 30, not built yet):** winning a match pays 1 coin per point of margin (3–0 = 3, 3–2 = 1). Points no longer pay coins by themselves; that's what Lucky Coin is for. (Before: 1 per point scored plus the margin bonus.)
+- **Coins (changed Nov 30, built Dec 1):** winning a match pays 1 coin per point of margin (3–0 = 3, 3–2 = 1). Points no longer pay coins by themselves; that's what Lucky Coin is for. (Before: 1 per point scored plus the margin bonus.)
 
 ## Run structure
 
@@ -163,7 +168,7 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 
 **Later ideas:** Pulse Shot variants (shorter cooldown, curving version, charges only when you score).
 
-## Economy rework (Nov 30, approved, not built)
+## Economy rework (Nov 30, built Dec 1)
 
 **Problem found in playtesting:** players could buy every upgrade before the end of a run. Each won match paid about 5 coins (1 per point + margin bonus); about 36 wins plus Elite bonuses gave ~200 coins a run, ~30 purchases on top of ~36 free picks, against a pool of only ~55 stacks.
 
@@ -173,7 +178,7 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 - **More upgrades** (below) so a run sees about half to two-thirds of the pool.
 - **Watch in playtests:** Interest (pays on coins held, so weaker now), Bargain (flat discount, relatively stronger), and the Gold Paddle unlock (hold 20 coins at once, harder now).
 
-### Third batch of upgrades (Nov 30, approved, not built)
+### Third batch of upgrades (Nov 30, built Dec 1)
 
 15 new upgrades: about 28 more stacks plus 2 Actives, for **44 upgrades and ~85 stacks** in all. Several are weaker player versions of opponent twists, so what an opponent teaches becomes a tool. Numbers are first guesses, open to change after playtests.
 
@@ -197,7 +202,19 @@ Not built yet: local 2-player versus mode, the release-build information pass ab
 
 **Pairs with opponents:** Off-Speed (The Changeup), Late Break (The Lobber), Shrink Ray (The Shrinker), Blink (The Blinker).
 **Synergies:** Aftershock + Shield Wall / Barrier, Stretch + Long Paddle, Hot Streak + Flawless, Insurance + Comeback.
-**To decide when building:** which go in The Gambler's pool and The Mirror's copy list, and whether any are boss-locked.
+**Decided while building (Dec 1, open to change):**
+- **The Gambler's pool** (and random Elite picks) adds Recoil, Stretch, Off-Speed, Late Break and Shrink Ray.
+- **The Mirror doesn't copy** Insurance, Allowance, Flawless, Tracer or Serve Control; it copies the rest.
+- **Boss locks:** Afterimage (beat The Hydra), Rewind (beat The Collector).
+- **AI use of Blink and Rewind** (The Usurper, Elite Mirror): like Dash, when a ball is about to get past it. Blink hops toward where it thinks the ball is going.
+- **Hot Streak** counts points won in a row across matches for the whole run (a conceded point resets it), capped at 5 points (+20% per stack), so it can't snowball forever.
+- **Off-Speed's 2nd stack** widens both sides of the swing: ×0.8 slow, ×1.3 fast. Every return counts, side saves included; the first return each match is the slow one.
+- **Insurance and Flawless** aren't multiplied by The Bounty (only scored points and the margin are). Allowance pays when each new floor starts, including the floor you just reached by beating its boss.
+- **Tracer** draws a dotted line from the ball to its first wall bounce (or your goal line if it gets there first); it's recomputed every frame, so curve and gravity show up in it.
+- **Serve Control:** the ball still starts at centre; your paddle's movement when it launches aims it, up to ~34°.
+- **Blink** jumps toward the next ball coming at you, or the nearest ball if none is.
+- **Rewind** restores each ball's position, direction and spin from 0.5 s ago.
+- **Afterimage:** one per side at a time; left by face hits and edge saves of your main paddle.
 
 ## Opponents and bosses
 
@@ -248,7 +265,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
   **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
 
-### Meta shop (Nov 30, approved for playtest, not built)
+### Meta shop (Nov 30, approved for playtest, built Dec 1)
 
 **A permanent stat shop, unlocked by winning a run at heat 2** (the same win that unlocks heat 3), just before the expected difficulty wall at heat 3–4. Open to change after playtests.
 
@@ -266,6 +283,13 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 - **One-off boosts:** +1 free reroll per run (3 levels); start each run with a random Common upgrade (1 level).
 - **Can be switched off** on the pre-run screen, for players who want pure runs.
 - **The AI is not changed for now** (Nov 30). If high heat still can't be won, revisit the AI (e.g. a reaction delay or reach limit) later.
+- **Built Dec 1** (`meta.gd` data, `meta_shop.gd` screen). Details settled while building, all open to change:
+  - The shop is a "Meta shop · N Sparks" button on the pre-run screen, next to a "Boosts: ON / OFF (pure run)" switch and the design-info button; both appear once a run is won at heat 2 or higher. The run-over screen shows "+N Sparks (total)" from then on, and "META SHOP UNLOCKED" the first time.
+  - One-off prices (not in the draft): extra rerolls 30 / 60 / 100 Sparks, Head start (random Common at run start) 80.
+  - "+1 free reroll per run" is a run-wide pool, used after a pick's or shop visit's own free rerolls and before paying coins.
+  - Boost levels are fixed when a run starts (buying more, or switching boosts off, only affects new runs; a saved run keeps its own).
+  - Stat boosts touch only your main paddle and your returns. God Mode runs earn no Sparks. The meta shop shows its numbers even with design info HIDDEN, since it's a stat shop.
+  - Run history entries record the Sparks earned and whether boosts were on; the run summary lists the boost levels.
 
 ## Pre-polish design (built Nov 25)
 
@@ -520,9 +544,9 @@ The Hydra and The Gatekeeper both react to your goals (one grows, one splits). K
 
 ## Build requirements found during design (do not build yet)
 
-- **Economy rework (Nov 30):** margin-only base payout; Lucky Coin capped at 3 stacks.
-- **Third batch of upgrades (Nov 30):** 15 upgrades, including 2 new Actives (Blink, Rewind; the AI would need rules for them if The Usurper or Elite Mirror can use them).
-- **Meta shop (Nov 30):** Sparks earned per run and saved, the shop screen (unlocked by a heat-2 win), stat boosts applied at run start, an on/off switch on the pre-run screen.
+- **Economy rework (Nov 30):** margin-only base payout; Lucky Coin capped at 3 stacks. **Built Dec 1.**
+- **Third batch of upgrades (Nov 30):** 15 upgrades, including 2 new Actives (Blink, Rewind; the AI would need rules for them if The Usurper or Elite Mirror can use them). **Built Dec 1**, 44 upgrades in all.
+- **Meta shop (Nov 30):** Sparks earned per run and saved, the shop screen (unlocked by a heat-2 win), stat boosts applied at run start, an on/off switch on the pre-run screen. **Built Dec 1.**
 
 - **AI Actives:** built Nov 25. The AI Dashes when a ball is under 0.5 s away and it can't reach it at normal speed; it fires Pulse Shot or Split Shot right after its own hit; cooldowns are the same as yours. Used by The Usurper, The Champion and Elite Mirror (which now copies your Active).
 - **Upgrade switch-off:** built Nov 25 for The Saboteur (switched-off upgrades show "(OFF)"; Second Wind is never switched off).
@@ -625,8 +649,8 @@ Notes:
 ## Roadmap ahead
 
 1. **Pre-polish design:** done. Designed and built Nov 25 (8 floors, fork, 20 opponents, 12 bosses, Elite versions, 29 upgrades).
-2. **Milestone 8 — Polish and Steam (in progress):** done so far: title, pause and settings menus; music; art pass rounds 1–2; names-only hidden info (0.9.3-playtest1). Still to do: final information pass for release (hidden info by default, design info off), Steamworks account ($100 fee), store page, GodotSteam achievements.
-3. **Bonus mode:** local 2-player versus with no upgrades.
+2. **Milestone 8 — Polish and Steam (in progress):** done so far: title, pause and settings menus; music; art pass rounds 1–2; names-only hidden info (0.9.3-playtest1); the release information pass and the Steam code (Dec 1, see `STEAM.md`): GodotSteam achievements that switch on only when GodotSteam and Steam are present, a draft list of 20 achievements, Steam export presets and `scripts/steam_build.sh`. Still to do (Dave): Steamworks account ($100 fee) and App ID, installing GodotSteam, confirming and entering the achievements on Steamworks, the SteamPipe upload, the store page.
+3. **Bonus mode:** local 2-player versus with no upgrades. Built Dec 1.
 4. **Playtests on itch.io:** round 1 next, on the current playtest build; round 2 after milestone 8 (see Playtest plan).
 
 ## Decisions log

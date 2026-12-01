@@ -1,9 +1,11 @@
 extends CanvasLayer
 ## Title screen, shown when the game starts and after quitting a run: Play
-## (to the pre-run screen), Settings, Quit (not in the web build, where
-## closing the tab does that). Emits play, settings_requested or quit_game.
+## (to the pre-run screen), Versus (local 2-player), Settings, Quit (not in
+## the web build, where closing the tab does that). Emits play, versus,
+## settings_requested or quit_game.
 
 signal play
+signal versus                      # local 2-player versus (bonus mode)
 signal settings_requested
 signal quit_game
 
@@ -34,6 +36,7 @@ func _ready() -> void:
 	gap.custom_minimum_size = Vector2(0, 18)
 	column.add_child(gap)
 	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
+	_add(column, "Versus (2 players)", COLOR_SUB, versus)
 	_add(column, "Settings", UI.COLOR_DIM, settings_requested)
 	if not OS.has_feature("web"):
 		_add(column, "Quit", UI.COLOR_BOSS, quit_game)

@@ -9,7 +9,7 @@ extends RefCounted
 const LONG_PADDLE_BONUS := 0.20    # +20% paddle height
 const QUICK_FEET_BONUS := 0.20     # +20% paddle speed
 const HEAVY_HIT_BONUS := 0.15      # your returns +15% faster
-const LUCKY_COIN_BONUS := 1        # +1 coin per point you score
+const LUCKY_COIN_BONUS := 1        # +1 coin per point you score (the only per-point income since the Nov 30 economy rework)
 
 # Curveball = side spin. Brushing the ball while moving spins it, and the
 # spin turns its path in a steady arc (Magnus effect) *against* the paddle's
@@ -58,6 +58,30 @@ const JINX_BONUS := 0.10           # the other side's paddle -10% per stack
 const BOUNTY_HUNTER_COINS := 3     # +3 coins for beating an Elite
 const DECOY_TIME := 0.3            # Decoy: the opponent follows a fake ball this long
 
+# Third batch (DESIGN.md "Third batch of upgrades", built Dec 1).
+const RECOIL_TIME := 0.6           # Recoil: after your hit, your paddle is faster this long…
+const RECOIL_BONUS := 0.15         # …by 15% per stack
+const HOT_STREAK_BONUS := 0.04     # Hot Streak: returns +4% per stack per point won in a row…
+const HOT_STREAK_MAX := 5          # …counting at most this many points (+20% per stack)
+const INSURANCE_COINS := 1         # Insurance: +1 coin per stack for each point you concede
+const ALLOWANCE_COINS := 2         # Allowance: +2 coins per stack when a floor starts
+const TRACER_LENGTH := 900.0       # Tracer: longest the predicted path line is drawn, px
+const STRETCH_BONUS := 0.06        # Stretch: paddle +6% per stack per hit this rally…
+const STRETCH_MAX := 0.30          # …up to +30%
+const OFF_SPEED_SLOW := 0.10       # Off-Speed: slow returns x(1 - 0.1 per stack)…
+const OFF_SPEED_FAST := 0.15       # …fast ones x(1 + 0.15 per stack), alternating
+const LATE_BREAK_BONUS := 0.10     # Late Break: your return +10% per stack once past mid-field
+const AFTERSHOCK_BONUS := 0.30     # Aftershock: a Shield Wall / Barrier block sends it back +30% per stack
+const FLAWLESS_COINS := 2          # Flawless: +2 coins per stack for a win without conceding
+const SERVE_AIM := 0.6             # Serve Control: steepest aimed serve, radians (~34°)
+const AFTERIMAGE_TIME := 0.8       # Afterimage: the copy of your paddle lasts this long
+const SHRINK_RAY_BONUS := 0.04     # Shrink Ray: each of your hits shrinks theirs 4% per stack…
+const SHRINK_RAY_MAX := 0.20       # …up to -20%, until the point ends
+const BLINK_PX := 150.0            # Blink: teleport up to this far toward the incoming ball
+const BLINK_COOLDOWN := 6.0
+const REWIND_TIME := 0.5           # Rewind: every ball jumps back to where it was this long ago
+const REWIND_COOLDOWN := 14.0
+
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const Settings := preload("res://settings.gd")
 
@@ -82,7 +106,7 @@ const ALL := {
 	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", max_stacks = 5},
 	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster", max_stacks = 5},
 	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster", max_stacks = 5},
-	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored"},
+	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored", max_stacks = 3},
 	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting puts side spin on the ball: it bends back against your movement", max_stacks = 3},
 	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
 	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
@@ -108,6 +132,21 @@ const ALL := {
 	"decoy": {name = "Decoy", type = "Ball", rarity = "Rare", desc = "After your hit, the opponent chases a fake ball for a moment", max_stacks = 1},
 	"stasis": {name = "Stasis", type = "Active", rarity = "Rare", desc = "Every ball slows to 40% for 0.6 s. Cooldown 10 s"},
 	"match_point": {name = "Match Point", type = "Rule-bender", rarity = "Legendary", desc = "Your first point each match counts double", max_stacks = 1},
+	"recoil": {name = "Recoil", type = "Paddle", rarity = "Common", desc = "After your hit, your paddle is 15% faster for 0.6 s", max_stacks = 3},
+	"hot_streak": {name = "Hot Streak", type = "Ball", rarity = "Common", desc = "Each point you win in a row makes your returns 4% faster; resets when you concede", max_stacks = 3},
+	"insurance": {name = "Insurance", type = "Economy", rarity = "Common", desc = "+1 coin for each point you concede", max_stacks = 3},
+	"allowance": {name = "Allowance", type = "Economy", rarity = "Common", desc = "+2 coins at the start of each floor", max_stacks = 3},
+	"tracer": {name = "Tracer", type = "Survival", rarity = "Common", desc = "After each opponent hit, a line shows the ball's path up to its first bounce", max_stacks = 1},
+	"stretch": {name = "Stretch", type = "Paddle", rarity = "Uncommon", desc = "Your paddle grows 6% with each of your hits this rally (max +30%)", max_stacks = 2},
+	"off_speed": {name = "Off-Speed", type = "Ball", rarity = "Uncommon", desc = "Your returns alternate slow (x0.9) and fast (x1.15)", max_stacks = 2},
+	"late_break": {name = "Late Break", type = "Ball", rarity = "Uncommon", desc = "Your returns speed up 10% after crossing mid-field", max_stacks = 3},
+	"aftershock": {name = "Aftershock", type = "Survival", rarity = "Uncommon", desc = "When Shield Wall or Barrier blocks a goal, the ball flies back 30% faster", max_stacks = 2},
+	"flawless": {name = "Flawless", type = "Economy", rarity = "Uncommon", desc = "Winning a match without conceding pays +2 coins", max_stacks = 2},
+	"serve_control": {name = "Serve Control", type = "Rule-bender", rarity = "Uncommon", desc = "You serve every point; move while it launches to aim it", max_stacks = 1},
+	"blink": {name = "Blink", type = "Active", rarity = "Uncommon", desc = "Teleport up to 150 px toward the incoming ball. Cooldown 6 s"},
+	"afterimage": {name = "Afterimage", type = "Paddle", rarity = "Rare", desc = "After your hit, a faint copy of your paddle stays for 0.8 s and can return one ball", max_stacks = 1},
+	"shrink_ray": {name = "Shrink Ray", type = "Rule-bender", rarity = "Rare", desc = "Each of your hits shrinks the opponent's paddle 4% until the point ends (max -20%)", max_stacks = 2},
+	"rewind": {name = "Rewind", type = "Active", rarity = "Rare", desc = "Every ball jumps back to where it was 0.5 s ago. Cooldown 14 s"},
 }
 
 ## Upgrades that can be offered. Later: some start locked (meta-progression).
@@ -119,6 +158,9 @@ const POOL := [
 	"wide_angle", "rally_pay", "sweet_spot", "edge_master", "drag", "interest",
 	"bargain", "barrier", "comeback", "jinx", "bounty_hunter", "decoy", "stasis",
 	"match_point",
+	"recoil", "hot_streak", "insurance", "allowance", "tracer", "stretch",
+	"off_speed", "late_break", "aftershock", "flawless", "serve_control", "blink",
+	"afterimage", "shrink_ray", "rewind",
 ]
 
 
@@ -132,6 +174,8 @@ const UNLOCKED_BY := {
 	"barrier": "fortress",
 	"stasis": "conductor",
 	"match_point": "champion",
+	"afterimage": "hydra",
+	"rewind": "collector",
 }
 
 
@@ -198,4 +242,5 @@ static func is_active(id: String) -> bool:
 ## Full cooldown of an Active, in seconds.
 static func cooldown(id: String) -> float:
 	return {"dash": DASH_COOLDOWN, "pulse_shot": PULSE_COOLDOWN, "split_shot": SPLIT_COOLDOWN,
-			"barrier": BARRIER_COOLDOWN, "stasis": STASIS_COOLDOWN}[id]
+			"barrier": BARRIER_COOLDOWN, "stasis": STASIS_COOLDOWN, "blink": BLINK_COOLDOWN,
+			"rewind": REWIND_COOLDOWN}[id]

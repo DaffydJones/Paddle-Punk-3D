@@ -35,6 +35,10 @@ static func _defaults() -> Dictionary:
 		heats_won = [],            # distinct heats you've won a run at
 		unlocks = [],              # unlocked upgrade / paddle ids (milestone 7 parts 2-3)
 		history = [],              # one entry per finished run, newest first
+		sparks = 0,                # meta shop currency (earned from the first run, shown once the shop opens)
+		meta = {},                 # meta shop boost id -> level bought
+		meta_on = true,            # boosts apply to new runs (switch on the pre-run screen)
+		bosses_beaten = [],        # boss ids ever beaten (Steam achievements; not in God Mode)
 	}
 
 
@@ -49,6 +53,9 @@ func load_file() -> void:
 			data[key] = parsed[key]
 		data.heat_unlocked = int(data.heat_unlocked)
 		data.heats_won = data.heats_won.map(func(h): return int(h))
+		data.sparks = int(data.sparks)
+		for id in data.meta:
+			data.meta[id] = int(data.meta[id])
 	else:
 		push_warning("Save file unreadable, starting fresh: " + path)
 
@@ -80,6 +87,15 @@ func record_win(heat: int, max_heat: int) -> int:
 		data.heat_unlocked = next
 		return next
 	return -1
+
+
+## The meta shop opens once a run is won at `unlock_heat` or higher.
+func meta_unlocked(unlock_heat: int) -> bool:
+	return data.heats_won.any(func(h): return h >= unlock_heat)
+
+
+func meta_level(id: String) -> int:
+	return int(data.meta.get(id, 0))
 
 
 func is_unlocked(id: String) -> bool:
