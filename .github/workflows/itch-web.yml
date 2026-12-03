@@ -1,0 +1,60 @@
+# Upload the web build to itch.io (DESIGN.md "Public web page").
+# Run it from GitHub: Actions > "Upload web build to itch.io" > Run workflow.
+# Needs one repository secret, BUTLER_API_KEY (an itch.io API key from
+# https://itch.io/user/settings/api-keys). Only the html5 channel is pushed:
+# the public page is web play only.
+name: Upload web build to itch.io
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: itch-web
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+  ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "::error::Add the BUTLER_API_KEY repository secret"; exit 1; fi
+          if [ -z "$ITCH_TARGET" ]; then echo "::error::Set the ITCH_TARGET repository variable (yourname/paddle-punk)"; exit 1; fi
+
+      - name: Install Godot and the web export template
+        run: |
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -qo godot.zip -d ~/godot && rm godot.zip
+          curl -sSL -o tpl.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -qo -j tpl.tpz templates/web_nothreads_release.zip templates/version.txt \
+            -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          rm tpl.tpz
+
+      - name: Export the Web preset
+        run: |
+          GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          "$GODOT" --headless --path . --import || true
+          mkdir -p build/web
+          "$GODOT" --headless --path . --export-release "Web" build/web/index.html
+          test -f build/web/index.wasm
+          ls -la build/web
+
+      - name: Push to itch.io (html5 only)
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          curl -sSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -qo butler.zip -d butler && chmod +x butler/butler
+          VERSION="$(grep -oP 'config/version="\K[^"]+' project.godot)"
+          ./butler/butler push build/web "$ITCH_TARGET:html5" --userversion "$VERSION"
+          echo "Pushed $VERSION to $ITCH_TARGET:html5" >> "$GITHUB_STEP_SUMMARY"
