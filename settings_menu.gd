@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Settings screen, opened from the title or the pause menu: volumes,
-## fullscreen, screen shake, design info (FULL / HIDDEN) and the controls.
+## fullscreen, screen shake, reduce flashing, design info (FULL / HIDDEN) and the controls.
 ## Edits the `settings` dictionary it's given in place and emits `changed`
 ## after every edit (main.gd applies and saves); emits `closed` on Back / Esc.
 ## Keeps working while the game is paused.
@@ -23,7 +23,7 @@ var _settings: Dictionary
 var _back: Button
 
 
-## `settings`: {master, sfx, music, shake (0..1), fullscreen, full_info (bools)}.
+## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing, full_info (bools)}.
 func setup(settings: Dictionary) -> void:
 	_settings = settings
 
@@ -47,6 +47,7 @@ func _ready() -> void:
 	_slider_row(grid, "Music", "music")
 	_slider_row(grid, "Screen shake", "shake")
 	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
+	_toggle_row(grid, "Reduce flashing", "reduce_flashing", "On (softer flashes)", "Off")
 	if not Settings.release:       # release builds always hide design info
 		_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
 

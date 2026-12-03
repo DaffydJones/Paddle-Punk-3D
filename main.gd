@@ -34,7 +34,8 @@ const PauseMenu := preload("res://pause_menu.gd")
 const SettingsMenu := preload("res://settings_menu.gd")
 const Sfx := preload("res://sfx.gd")
 const Music := preload("res://music.gd")
-const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false}
+const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
+		reduce_flashing = false}
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -72,6 +73,7 @@ const BARRIER_X := 28.0            # Barrier sits this far in front of the goal 
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
 
 const STICK_DEADZONE := 0.2
+const PAD_CLAIM := 0.6             # how far a stick must move to make its pad the one in use (solo)
 
 # Neon-on-black (see DESIGN.md "Art, audio and feel").
 const COLOR_BG := Color(0.02, 0.01, 0.05)
@@ -130,6 +132,7 @@ var rings := []                    # expanding outlines, each: {pos, life, max_l
 enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON, VERSUS_OVER }
 
 var state := State.MAP
+var end_timer: SceneTreeTimer = null  # the wait after a match (pick or replay), while it runs
 var scores := [0, 0]               # [player, ai]
 var balls: Array = []              # Ball objects in play
 var paddles: Array = []            # every Paddle in play
@@ -229,6 +232,7 @@ var versus := false                # local 2-player versus (bonus mode): the rig
 var sprint := false                # Sprint: a short run of SPRINT_FLOORS floors (no heat unlocks)
 var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
 var pointer_y := 324.0             # …the pointer's height on the field
+var solo_pad := -1                 # solo play: the gamepad in use (last to press a button or push a stick hard); -1 = first connected
 var touch_seen := false            # a touch screen was used: taps steer, a second finger fires the Active
 var versus_target := 5             # …first to this many points
 var run_log: Array = []            # one line per match played this run, for the run summary
@@ -461,6 +465,9 @@ func _update_phantom(delta: float) -> void:
 ## Mouse and touch steering (solo only). Moving the mouse or dragging a
 ## finger hands the paddle to the pointer; a key or stick takes it back.
 func _input(event: InputEvent) -> void:
+	if (event is InputEventJoypadButton and event.pressed) \
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > PAD_CLAIM):
+		solo_pad = event.device    # a drifting stick never gets this far, so it can't take over
 	if versus or attract or not (state == State.SERVING or state == State.PLAYING):
 		if event is InputEventScreenTouch:
 			touch_seen = true
@@ -506,6 +513,7 @@ func _apply_settings() -> void:
 	if Settings.release:
 		settings.full_info = false
 	Settings.full_info = settings.full_info
+	Settings.reduce_flashing = settings.reduce_flashing
 	save.data.full_info = settings.full_info
 
 
@@ -575,6 +583,18 @@ func _move_attract_player(delta: float) -> void:
 	_move_paddle(p, p.y + (step if absf(diff) > 4.0 else 0.0), delta)
 
 
+## Waits `seconds` after a match ends, then calls `callback`. The wait stops
+## while the game is paused, so alt-tabbing away (which pauses) can't let a
+## Second Wind replay start serving behind your back.
+func _after_match_delay(seconds: float, callback: Callable) -> void:
+	var t := get_tree().create_timer(seconds, false)
+	end_timer = t
+	t.timeout.connect(func():
+		if end_timer == t:
+			end_timer = null
+			callback.call())
+
+
 ## `back_to`: the menu to give focus back to when Settings closes.
 func _open_settings(back_to: Node) -> void:
 	var menu := SettingsMenu.new()
@@ -587,12 +607,15 @@ func _open_settings(back_to: Node) -> void:
 	add_child(menu)
 
 
-## Pausing works during a match and on the map (not on other screens,
-## which don't run on a clock).
+## Pausing works during a match, in the short wait after one (before the
+## upgrade pick or a Second Wind replay) and on the map (not on other
+## screens, which don't run on a clock).
 func _can_pause() -> bool:
 	if attract or pause_node != null or get_tree().paused:
 		return false
 	if state == State.SERVING or state == State.PLAYING:
+		return true
+	if end_timer != null and (state == State.MATCH_WON or state == State.SECOND_WIND):
 		return true
 	return state == State.MAP and is_instance_valid(map_node) and not map_node.is_queued_for_deletion()
 
@@ -621,6 +644,9 @@ func _close_pause() -> void:
 ## just leaves it; Play on the title picks it up again.
 func _quit_to_title() -> void:
 	_close_pause()
+	if state == State.SECOND_WIND and end_timer != null:
+		_start_match()             # saves the replay at 0–0 with Second Wind spent
+	end_timer = null               # a pending upgrade pick or replay no longer fires
 	if is_instance_valid(map_node):
 		map_node.queue_free()
 	walls.clear()
@@ -1302,6 +1328,10 @@ func _input_dir(side: int) -> float:
 	var pads := Input.get_connected_joypads()
 	if versus:
 		pads = pads.slice(side, side + 1)
+	elif pads.has(solo_pad):
+		pads = [solo_pad]          # solo: only the pad in use, so a second pad's drift can't nudge you
+	else:
+		pads = pads.slice(0, 1)
 	for pad in pads:
 		var stick := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
 		if absf(stick) > STICK_DEADZONE:
@@ -2466,12 +2496,12 @@ func _score(side: int, b: Ball = null) -> void:
 				pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(),
 						opponent.get("fork", false))
 				_save_run("pick")
-				get_tree().create_timer(PICK_DELAY).timeout.connect(_show_picker)
+				_after_match_delay(PICK_DELAY, _show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
 			second_wind_used = true
 			state = State.SECOND_WIND
 			sfx.play("secondwind")
-			get_tree().create_timer(SECOND_WIND_DELAY).timeout.connect(_start_match)
+			_after_match_delay(SECOND_WIND_DELAY, _start_match)
 		else:
 			state = State.RUN_OVER
 			_finish_run(false)
@@ -3256,7 +3286,7 @@ func _draw_scene() -> void:
 	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
 	_draw_field()
-	if screen_flash > 0.0:
+	if screen_flash > 0.0 and not Settings.reduce_flashing:
 		draw_rect(Rect2(Vector2.ZERO, FIELD), Color(screen_flash_color, 0.12 * screen_flash / SCREEN_FLASH_TIME))
 
 	# Thin solid midline, faintly tinted. The Conductor: field lines pulse
@@ -3265,6 +3295,8 @@ func _draw_scene() -> void:
 	if opponent.has("tempo_slow") and state == State.PLAYING:
 		var into := _beat_count() - floorf(_beat_count())        # 0 -> 1 through this beat
 		var pulse := 1.0 - into
+		if Settings.reduce_flashing:
+			pulse *= 0.3           # a gentle beat, no bright jump
 		line_color = Color(_paddle_color(1), 0.25 + 0.5 * pulse) if _beat_fast() else Color(COLOR_FG, 0.12 + 0.15 * pulse)
 		for y in [1.0, FIELD.y - 1.0]:
 			draw_line(Vector2(0, y), Vector2(FIELD.x, y), line_color, 2.0)
@@ -3276,6 +3308,8 @@ func _draw_scene() -> void:
 	for edge in 2:
 		if goal_flash[edge] > 0.0:
 			var a := goal_flash[edge] / (FLASH_TIME * 2.0)
+			if Settings.reduce_flashing:
+				a *= 0.35
 			var gx := 0.0 if edge == 0 else FIELD.x - 6.0
 			var scorer_color := _paddle_color(1 - edge)
 			draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
@@ -3327,7 +3361,10 @@ func _draw_scene() -> void:
 		if not p.is_main:
 			color = color.darkened(0.15)
 		if p.side == 1 and blink_tell:
-			color.a = 0.25 if fmod(clock, 0.05) < 0.025 else 1.0    # The Blinker's tell
+			if Settings.reduce_flashing:
+				color.a = 0.6 + 0.25 * sin(clock * TAU * 2.0)          # a slow 2 Hz pulse, not a strobe
+			else:
+				color.a = 0.25 if fmod(clock, 0.05) < 0.025 else 1.0    # The Blinker's tell
 		if p.side == 1:
 			color.a *= phantom_alpha
 			if color.a <= 0.01:
@@ -3336,15 +3373,15 @@ func _draw_scene() -> void:
 			color.a *= 0.3 * minf(p.life / 0.2, 1.0)   # Afterimage: faint, fading at the end
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
 		if face != "":
-			_draw_curved_paddle(p, face, color, p.flash / FLASH_TIME)
+			_draw_curved_paddle(p, face, color, _flash_amount(p.flash))
 		else:
-			_draw_glow_rect(p.rect(), color, p.flash / FLASH_TIME)
+			_draw_glow_rect(p.rect(), color, _flash_amount(p.flash))
 
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
 		for w in walls:
 			var strength: float = float(w.hp) / _wall_hp()
-			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), w.flash / FLASH_TIME)
+			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
 			for i in w.hp:
 				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
@@ -3526,6 +3563,12 @@ func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) ->
 	for i in range(3, 0, -1):
 		draw_rect(r.grow(i * (4.0 + 3.0 * flash)), Color(color, glow_alpha * 0.8))
 	draw_colored_polygon(pts, color.lerp(Color.WHITE, 0.6 * flash))
+
+
+## How bright a hit flash draws (0..), from its timer. Reduce flashing
+## keeps a hint of it so hits still read.
+func _flash_amount(timer: float) -> float:
+	return timer / FLASH_TIME * (0.3 if Settings.reduce_flashing else 1.0)
 
 
 func _draw_glow_rect(rect: Rect2, color: Color, flash := 0.0) -> void:

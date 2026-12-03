@@ -13,3 +13,7 @@ static var full_info := true
 ## that tag and keep the A/B test. Debug builds can try it with
 ## `-- --release` on the command line.
 static var release := false
+
+## Reduce flashing (Settings): no full-field goal flash, softer hit and goal
+## flashes, and The Blinker's fast flicker becomes a slow pulse.
+static var reduce_flashing := false
