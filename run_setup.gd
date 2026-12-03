@@ -5,7 +5,7 @@ extends CanvasLayer
 ## Emits `start(heat, paddle_id)` or `continue_run()` once and then removes
 ## itself.
 
-signal start(heat: int, paddle_id: String)
+signal start(heat: int, paddle_id: String, sprint: bool)   # sprint: 3 floors instead of 8
 signal continue_run
 signal info_changed(full: bool)
 signal back                        # Esc: back to the title
@@ -25,6 +25,7 @@ const HISTORY_SHOWN_WITH_SAVE := 2
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
+const COLOR_SPRINT := Color(1.0, 0.85, 0.3)
 
 var _heat := 0
 var _heat_unlocked := 0
@@ -45,6 +46,7 @@ var _meta_toggle: Button
 var _heat_label: Label
 var _tier_label: Label
 var _start_button: Button
+var _sprint_button: Button         # a 3-floor run
 var _buttons: Array[Button] = []
 
 
@@ -140,6 +142,9 @@ func _ready() -> void:
 	_start_button = _button("Start run", UI.COLOR_TEXT, Vector2(220, 50))
 	_start_button.pressed.connect(_on_start)
 	start_row.add_child(_start_button)
+	_sprint_button = _button("Sprint (3 floors)", COLOR_SPRINT, Vector2(220, 50))
+	_sprint_button.pressed.connect(_on_start.bind(true))
+	start_row.add_child(_sprint_button)
 	column.add_child(start_row)
 	if _saved_run != "":
 		var saved := UI.label("Saved run: %s  ·  starting a new run replaces it" % _saved_run, 15,
@@ -240,6 +245,8 @@ func _refresh() -> void:
 		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock, desc] if Settings.full_info else "LOCKED — ???"
 	_start_button.disabled = not open or _buttons[0].disabled
 	_start_button.text = "Start run" if open else "Locked"
+	_sprint_button.disabled = _start_button.disabled
+	_sprint_button.text = "Sprint (3 floors)" if open else "Locked"
 
 	_heat_label.text = str(_heat)
 	if _meta_toggle != null:
@@ -295,10 +302,12 @@ func _history_panel() -> Control:
 func _history_line(e: Dictionary) -> Control:
 	var won: bool = e.get("won", false)
 	var date := str(e.get("date", "")).substr(0, 16).replace("T", " ")
-	var result := "WON" if won else "LOST to %s, floor %d" % [e.get("beaten_by", "?"), int(e.get("floor", 1))]
+	var result := ("SPRINT WON" if e.get("sprint", false) else "WON") if won else "LOST to %s, floor %d" % [e.get("beaten_by", "?"), int(e.get("floor", 1))]
 	var text := "%s  ·  heat %d  ·  %s  ·  %s  ·  %d match%s" % [date, int(e.get("heat", 0)),
 			e.get("paddle", "Standard Paddle"), result,
 			int(e.get("matches", 0)), "" if int(e.get("matches", 0)) == 1 else "es"]
+	if e.get("sprint", false) and not won:
+		text += "  ·  sprint"
 	if e.get("god", false):
 		text += "  ·  GOD MODE"
 	var upgrades: String = e.get("upgrades", "")
@@ -362,10 +371,10 @@ func _on_continue() -> void:
 	queue_free()
 
 
-func _on_start() -> void:
+func _on_start(sprint := false) -> void:
 	if not _paddle_unlocked(_paddle):
 		return
 	for b in _buttons:
 		b.disabled = true
-	start.emit(_heat, _paddle)
+	start.emit(_heat, _paddle, sprint)
 	queue_free()

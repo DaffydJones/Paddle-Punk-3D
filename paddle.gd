@@ -5,6 +5,7 @@ extends RefCounted
 var side := 0                      # 0 = player (left, returns go right), 1 = AI
 var x := 0.0                       # left edge
 var y := 0.0                       # centre
+var prev_pos := Vector2(NAN, NAN)  # (x, y) at the start of this physics step; NAN = not moved yet
 var vel := 0.0                     # px/s this frame, + = down
 var size := Vector2(16, 100)
 var is_main := true

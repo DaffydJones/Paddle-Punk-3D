@@ -129,7 +129,7 @@ func _make_card(id: String) -> Button:
 	if Upgrades.describe(id) != "":
 		content.add_child(UI.label(Upgrades.describe(id), 17, UI.COLOR_TEXT, true))
 	if Upgrades.is_active(id):
-		var note := "Use with Space / gamepad A"
+		var note := "Use with Space, click or gamepad A"
 		if _active_id != "":
 			note += "\nReplaces " + Upgrades.ALL[_active_id].name
 		content.add_child(UI.label(note, 14, color, true))

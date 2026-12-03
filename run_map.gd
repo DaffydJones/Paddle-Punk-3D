@@ -26,10 +26,12 @@ var _choices: Array                # cards at the current step: Opponents.make d
 var _coins: int
 var _boss: Dictionary              # this floor's boss (Opponents.make_boss)
 var _buttons: Array[Button] = []
+var _final_floor := Opponents.FINAL_FLOOR   # 3 in a Sprint
 
 
 func setup(floor_number: int, step: int, beaten: Array, choices: Array, coins: int,
-		boss: Dictionary) -> void:
+		boss: Dictionary, final_floor := Opponents.FINAL_FLOOR) -> void:
+	_final_floor = final_floor
 	_boss = boss
 	_floor = floor_number
 	_step = step
@@ -54,7 +56,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 26)
 	center.add_child(column)
 
-	var heading := UI.label("FLOOR %d / %d" % [_floor, Opponents.FINAL_FLOOR], 40, UI.COLOR_TEXT)
+	var heading := UI.label("FLOOR %d / %d" % [_floor, _final_floor], 40, UI.COLOR_TEXT)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(heading)
 	var sub := UI.label("Choose your next step  ·  %d coins" % _coins, 18, UI.COLOR_DIM)

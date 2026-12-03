@@ -2,6 +2,7 @@ extends RefCounted
 ## One ball in play. Several can exist at once (Split Shot, later The Juggler).
 
 var pos := Vector2.ZERO
+var prev_pos := Vector2.ZERO           # pos at the start of this physics step (drawing blends between them)
 var vel := Vector2.ZERO
 var spin := 0.0                    # Curveball side spin: how fast the path turns, rad/s (+ = clockwise on screen)
 var spin_angle := 0.0              # visual only: rotation of the stripe drawn on a spinning ball
@@ -25,6 +26,7 @@ var squash_scale := Vector2.ONE
 
 func _init(at := Vector2.ZERO) -> void:
 	pos = at
+	prev_pos = at
 
 
 ## Where the opponent thinks the ball is while a Decoy is up: the path

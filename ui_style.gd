@@ -33,10 +33,51 @@ static func style_button(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override("focus", card_style(color, 4, 0.15))
 
 
+## Fonts (both SIL Open Font License, in fonts/): Exo 2 for all text, set as
+## the default by use_fonts(); Orbitron for titles and headings.
+const DISPLAY_SIZE := 36           # labels this big or bigger use the display font
+static var _display: Font
+static var _numbers: Font         # Exo 2 extra-bold: the score digits (Orbitron's 0 is slashed)
+
+
+## Makes Exo 2 the default font for every Control. Call once at startup,
+## before any text is made. Glyphs it lacks (arrows) fall back to Godot's.
+static func use_fonts() -> void:
+	if _display != null:
+		return
+	var old := ThemeDB.fallback_font
+	var body := _font("res://fonts/Exo2.ttf", 500, old)
+	ThemeDB.fallback_font = body
+	ThemeDB.get_default_theme().default_font = body
+	_display = _font("res://fonts/Orbitron.ttf", 700, old)
+	_numbers = _font("res://fonts/Exo2.ttf", 800, old)
+
+
+static func _font(path: String, weight: int, fallback: Font) -> Font:
+	var f := FontVariation.new()
+	f.base_font = load(path)
+	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	if fallback != null:
+		f.fallbacks = [fallback]
+	return f
+
+
+## The score-digit font, or null before use_fonts().
+static func numbers_font() -> Font:
+	return _numbers
+
+
+## Gives a big label the display font.
+static func display(c: Control, size: int) -> void:
+	if size >= DISPLAY_SIZE and _display != null:
+		c.add_theme_font_override("font", _display)
+
+
 static func label(text: String, size: int, color: Color, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
+	display(l, size)
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if wrap:

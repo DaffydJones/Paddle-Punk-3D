@@ -43,6 +43,7 @@ const PADDLE_SIZE := Vector2(16, 100)
 const PADDLE_MARGIN := 40.0        # gap between screen edge and paddle
 const BALL_SIZE := 14.0
 const PLAYER_SPEED := 520.0
+const SPRINT_FLOORS := 3           # Sprint: floors 1-3, the run ends at the floor 3 boss
 const BALL_START_SPEED := 420.0
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
 const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
@@ -225,6 +226,10 @@ var afterimages: Array = []        # Afterimage: fading paddle copies (also in `
 var run_meta := {}                 # meta shop boost id -> level, fixed for this run when it starts
 var meta_rerolls := 0              # the meta shop's free rerolls left this run (after the per-step ones)
 var versus := false                # local 2-player versus (bonus mode): the right paddle is player 2
+var sprint := false                # Sprint: a short run of SPRINT_FLOORS floors (no heat unlocks)
+var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
+var pointer_y := 324.0             # …the pointer's height on the field
+var touch_seen := false            # a touch screen was used: taps steer, a second finger fires the Active
 var versus_target := 5             # …first to this many points
 var run_log: Array = []            # one line per match played this run, for the run summary
 var run_end_layer: CanvasLayer = null   # Copy run summary / Continue buttons after a run
@@ -244,6 +249,7 @@ var ai_upgrades_label: Label
 
 func _ready() -> void:
 	randomize()
+	UIStyle.use_fonts()
 	add_child(sfx)
 	# Music is off in headless runs (tests, exports) unless asked for.
 	music.enabled = DisplayServer.get_name() != "headless" or OS.get_environment("PADDLE_PUNK_MUSIC") == "1"
@@ -329,6 +335,8 @@ func _make_label(font_size: int, pos: Vector2, color: Color,
 	label.size = Vector2(FIELD.x, font_size + 16)
 	label.horizontal_alignment = align
 	label.add_theme_font_size_override("font_size", font_size)
+	if font_size >= 64 and UIStyle.numbers_font() != null:
+		label.add_theme_font_override("font", UIStyle.numbers_font())   # the score digits
 	label.add_theme_color_override("font_color", color)
 	label.z_index = -1             # text draws under the ball, never over it
 	add_child(label)
@@ -336,6 +344,7 @@ func _make_label(font_size: int, pos: Vector2, color: Color,
 
 
 func _physics_process(delta: float) -> void:
+	_snapshot_positions()
 	# Freeze-frame: gameplay holds still; effects in _process keep animating.
 	if freeze_timer > 0.0:
 		freeze_timer -= delta
@@ -377,6 +386,35 @@ func _physics_process(delta: float) -> void:
 				_update_trail(b)
 
 
+## The mouse cursor hides while a point is being played and shows on every
+## menu (the pause menu shows it too: see _open_pause).
+func _update_cursor() -> void:
+	var playing := (state == State.SERVING or state == State.PLAYING) and not attract
+	var want := Input.MOUSE_MODE_HIDDEN if playing else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
+
+
+## Floors in this run: 8, or 3 in a Sprint.
+func _final_floor() -> int:
+	return SPRINT_FLOORS if sprint else Opponents.FINAL_FLOOR
+
+
+## Where every ball and paddle starts this physics step. The game moves in
+## fixed 60 Hz steps but draws every rendered frame; drawing blends between
+## this and the new position, so motion stays smooth on 120/144 Hz screens.
+func _snapshot_positions() -> void:
+	for b in balls:
+		b.prev_pos = b.pos
+	for p in paddles:
+		p.prev_pos = Vector2(p.x, p.y)
+
+
+## A teleport (Blink, Rewind) shows at once instead of sliding there.
+func _snap_drawn(p: Paddle) -> void:
+	p.prev_pos = Vector2(p.x, p.y)
+
+
 ## Visual effects run every rendered frame, independent of the freeze.
 func _process(delta: float) -> void:
 	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
@@ -400,6 +438,7 @@ func _process(delta: float) -> void:
 	rings = rings.filter(func(ring): return ring.life > 0.0)
 	_update_phantom(delta)
 	_update_active_label()
+	_update_cursor()
 	queue_redraw()
 	background.queue_redraw()      # the floor tint changes between floors
 
@@ -418,8 +457,30 @@ func _update_phantom(delta: float) -> void:
 	phantom_alpha = move_toward(phantom_alpha, 1.0 if shown else 0.0, delta / Opponents.PHANTOM_FADE)
 
 
+## Mouse and touch steering (solo only). Moving the mouse or dragging a
+## finger hands the paddle to the pointer; a key or stick takes it back.
+func _input(event: InputEvent) -> void:
+	if versus or attract or not (state == State.SERVING or state == State.PLAYING):
+		if event is InputEventScreenTouch:
+			touch_seen = true
+		return                     # pointer moves on menus don't take the paddle
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		touch_seen = true
+		if event.index == 0:
+			pointer_y = event.position.y - position.y
+			pointer_active = true
+		elif event is InputEventScreenTouch and event.pressed and state == State.PLAYING and not versus:
+			_use_active()          # a second finger fires the Active
+	elif event is InputEventMouseMotion and not touch_seen and event.relative.length() > 1.0:
+		pointer_y = event.position.y - position.y
+		pointer_active = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and _can_pause():
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and not touch_seen and state == State.PLAYING and not versus:
+		_use_active()              # left click (touch taps steer instead)
+	elif event.is_action_pressed("pause") and _can_pause():
 		get_viewport().set_input_as_handled()
 		_open_pause()
 	elif state == State.PLAYING and not versus and event.is_action_pressed("active"):
@@ -537,6 +598,7 @@ func _can_pause() -> bool:
 
 func _open_pause() -> void:
 	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var menu := PauseMenu.new()
 	menu.versus = versus
 	menu.resumed.connect(_close_pause)
@@ -972,6 +1034,7 @@ func _blink(p: Paddle, y: float) -> void:
 	var from := Vector2(p.face_x(), p.y)
 	_move_paddle(p, p.y + clampf(y - p.y, -Upgrades.BLINK_PX, Upgrades.BLINK_PX), 1.0)
 	p.vel = 0.0
+	_snap_drawn(p)
 	p.flash = FLASH_TIME
 	sfx.play("dash", 1.4)
 	var color: Color = Upgrades.TYPE_COLORS["Active"]
@@ -995,6 +1058,7 @@ func _rewind() -> void:
 		b.vel = past.vel
 		b.spin = past.spin
 		b.trail.clear()
+		b.prev_pos = b.pos         # jump there, don't slide
 		b.history = [past]
 		rings.append({pos = b.pos, life = 0.3, max_life = 0.3, radius = 36.0, color = COLOR_GHOST})
 
@@ -1070,7 +1134,7 @@ func _start_floor() -> void:
 ## This floor's music, with the next floor's rendering in the background.
 func _floor_music() -> void:
 	music.want("floor%d" % floor_number)
-	if floor_number < Opponents.FINAL_FLOOR:
+	if floor_number < _final_floor():
 		music.prefetch("floor%d" % (floor_number + 1))
 
 
@@ -1109,7 +1173,7 @@ func _show_map() -> void:
 	var map := RunMap.new()
 	map_node = map
 	map.setup(floor_number, step, beaten, map_choices, coins,
-			Opponents.make_boss(floor_boss, floor_number, heat))
+			Opponents.make_boss(floor_boss, floor_number, heat), _final_floor())
 	map.chosen.connect(func(i): _on_map_pick(map_choices[i]))
 	add_child(map)
 	_update_labels()
@@ -1209,6 +1273,14 @@ func _move_player(delta: float) -> void:
 		_move_attract_player(delta)
 		return
 	var dir := _input_dir(0)
+	if dir != 0.0:
+		pointer_active = false     # keys or a stick take over from the mouse
+	elif pointer_active and not versus:
+		# Head for the pointer at the paddle's normal top speed (Quick Feet and
+		# Dash still count), arriving exactly instead of overshooting.
+		var step := _paddle_speed(0) * delta
+		if step > 0.0:
+			dir = clampf((pointer_y - player_paddle.y) / step, -1.0, 1.0)
 	_move_paddle(player_paddle, player_paddle.y + dir * _paddle_speed(0) * delta, delta)
 	_move_twins(0, delta)
 
@@ -2384,7 +2456,7 @@ func _score(side: int, b: Ball = null) -> void:
 			matches_won += 1
 			sfx.play("win")
 			_check_unlocks()
-			if _is_boss_step() and floor_number >= Opponents.FINAL_FLOOR:
+			if _is_boss_step() and floor_number >= _final_floor():
 				state = State.RUN_WON
 				_finish_run(true)
 			else:
@@ -2639,7 +2711,9 @@ func _finish_run(won: bool) -> void:
 	run_end_note = ""
 	if not won and _check_coin_unlock().size() > 0:
 		run_end_note = "UNLOCKED: Gold Paddle"
-	if won and not god_mode:
+	if won and sprint:
+		run_end_note = "Sprint won! Win a full 8-floor run to unlock the next heat"
+	elif won and not god_mode:
 		steam.unlock("WIN_RUN")
 		steam.unlock(Achievements.for_heat(heat))
 		var unlocked := save.record_win(heat, Opponents.MAX_HEAT)
@@ -2656,7 +2730,7 @@ func _finish_run(won: bool) -> void:
 	if not god_mode:
 		# Sparks are earned from the first run, but only shown once the shop is open.
 		var cleared := floor_number if won else floor_number - 1
-		sparks = Meta.sparks_for_run(cleared, won, heat)
+		sparks = Meta.sparks_for_run(cleared, won and not sprint, heat)   # a Sprint win: floors only
 		save.data.sparks += sparks
 		var note := ""
 		if save.meta_unlocked(Meta.UNLOCK_HEAT):
@@ -2671,7 +2745,7 @@ func _finish_run(won: bool) -> void:
 		paddle = paddle_def.name,
 		beaten_by = "" if won else opponent.name,
 		upgrades = _upgrade_summary(), god = god_mode, sparks = sparks,
-		meta = not run_meta.is_empty(),
+		meta = not run_meta.is_empty(), sprint = sprint,
 	})
 	save.save_file()
 	if not god_mode:
@@ -2695,7 +2769,7 @@ func _save_run(phase := "map") -> void:
 		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid, run_log = run_log,
 		hot_streak = hot_streak[0], run_meta = run_meta, meta_rerolls = meta_rerolls,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
-		god_heat = god_heat, god_fight = god_fight,
+		god_heat = god_heat, god_fight = god_fight, sprint = sprint,
 	}
 	if phase == "match":
 		run.match = {scores = scores, shields = shields, ai_growth = ai_growth, phase2 = phase2,
@@ -2712,7 +2786,9 @@ func _saved_run_summary() -> String:
 		return ""
 	var where: String = "mid-match vs %s %d–%d" % [run.opponent.name, run.match.scores[0],
 			run.match.scores[1]] if run.phase == "match" else "on the map"
-	return "Floor %d/%d · heat %d · %s · %d coins · %s" % [run.floor_number, Opponents.FINAL_FLOOR,
+	var sprint_run: bool = run.get("sprint", false)
+	return "%sFloor %d/%d · heat %d · %s · %d coins · %s" % ["Sprint · " if sprint_run else "",
+			run.floor_number, SPRINT_FLOORS if sprint_run else Opponents.FINAL_FLOOR,
 			run.heat, Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
 
 
@@ -2754,6 +2830,7 @@ func _continue_run() -> void:
 	god_active = run.god_active
 	god_heat = run.god_heat
 	god_fight = run.god_fight
+	sprint = run.get("sprint", false)
 	ai_owned = {}
 	walls.clear()
 	scores = [0, 0]
@@ -2775,11 +2852,12 @@ func _run_summary(won: bool) -> String:
 	var lines := [
 		"Paddle Punk run summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
 		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
-				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN", " · GOD MODE" if god_mode else ""]
+				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
+				(" · GOD MODE" if god_mode else "") + (" · SPRINT" if sprint else "")]
 				+ (" · meta boosts %s" % str(run_meta) if not run_meta.is_empty() else ""),
 		"Result: %s" % ("WON the run" if won else "lost to %s on floor %d, %d–%d" % [opponent.name,
 				floor_number, scores[0], scores[1]]),
-		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, Opponents.FINAL_FLOOR,
+		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, _final_floor(),
 				matches_won, coins],
 		"Upgrades: %s" % (_upgrade_summary() if _upgrade_summary() != "" else "none"),
 		"Matches:",
@@ -2845,9 +2923,10 @@ func _upgrade_summary() -> String:
 	return ", ".join(names)
 
 
-func _new_run(chosen_heat := 0, chosen_paddle := "standard") -> void:
+func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := false) -> void:
 	_stop_attract()
 	versus = false
+	sprint = chosen_sprint
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
@@ -2920,7 +2999,8 @@ func _update_labels() -> void:
 	if versus:
 		_update_versus_labels()
 		return
-	match_label.text = "FLOOR %d/%d  ·  %s" % [floor_number, Opponents.FINAL_FLOOR, _stop_title()]
+	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["SPRINT  ·  " if sprint else "", floor_number,
+			_final_floor(), _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
 		if Settings.full_info:
@@ -2961,8 +3041,8 @@ func _update_labels() -> void:
 			if run_end_note != "":
 				message_label.text = run_end_note + "\n" + message_label.text
 		State.RUN_WON:
-			message_label.text = "RUN COMPLETE! %s is beaten.\nAll %d matches won · Press Enter or Space to continue" \
-					% [opponent.name, matches_won]
+			message_label.text = "%s %s is beaten.\nAll %d matches won · Press Enter or Space to continue" \
+					% ["SPRINT COMPLETE!" if sprint else "RUN COMPLETE!", opponent.name, matches_won]
 			if run_end_note != "":
 				message_label.text = run_end_note + "\n" + message_label.text
 		State.MATCH_WON:
@@ -2984,7 +3064,7 @@ func _update_labels() -> void:
 				if Settings.full_info:
 					hint += " — " + opponent.twist      # hidden info: just the name
 				if floor_number == 1 and step == 0:
-					hint += "\nW/S, arrows or stick to move — first to %d" % _win_target(0)
+					hint += "\nW/S, arrows, stick or mouse to move — first to %d" % _win_target(0)
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
 				if phase_banner != "":
@@ -3132,7 +3212,35 @@ func _update_trail(b: Ball) -> void:
 
 # --- Drawing ---------------------------------------------------------------
 
+## Draws with balls and paddles moved to where they are between the last two
+## physics steps (see _snapshot_positions), then puts the real values back.
 func _draw() -> void:
+	var f := Engine.get_physics_interpolation_fraction()
+	var real_balls := []
+	for b in balls:
+		var tail: Variant = b.trail[-1] if not b.trail.is_empty() else null
+		real_balls.append([b, b.pos, tail])
+		b.pos = b.prev_pos.lerp(b.pos, f)
+		if tail != null:
+			b.trail[-1] = b.pos    # the streak ends at the drawn ball
+	var real_paddles := []
+	for p in paddles:
+		if is_nan(p.prev_pos.x):
+			continue
+		real_paddles.append([p, p.x, p.y])
+		p.x = lerpf(p.prev_pos.x, p.x, f)
+		p.y = lerpf(p.prev_pos.y, p.y, f)
+	_draw_scene()
+	for entry in real_balls:
+		entry[0].pos = entry[1]
+		if entry[2] != null:
+			entry[0].trail[-1] = entry[2]
+	for entry in real_paddles:
+		entry[0].x = entry[1]
+		entry[0].y = entry[2]
+
+
+func _draw_scene() -> void:
 	# (Background = the clear colour set in _ready, so shake never shows an edge.)
 
 	_draw_field()

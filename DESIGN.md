@@ -56,6 +56,10 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 
 **Versus (built Dec 1):** local 2-player versus from the title screen ("Versus (2 players)"). No upgrades, coins, saves or unlocks; first to 3, 5 (default, remembered), 7 or 11. Player 1 is left (W/S or the first gamepad), player 2 right (arrows or the second gamepad). Each match uses a random floor's colours and music. Rematch or back to title at the end; pausing works as in a run, and a saved run is left untouched.
 
+**Sprint (built Dec 1):** a 3-floor run from the pre-run screen ("Sprint (3 floors)", next to Start run), about 15–20 minutes, for itch.io visitors and short sessions. Same map, opponents, upgrades, shops and heat as a full run; it ends at the floor 3 boss. A Sprint win doesn't unlock heats, free rerolls or the run-win achievements, and pays Sparks for floors cleared only (no win bonus). Boss-locked upgrades and coin unlocks still unlock. Sprint runs save and continue like full runs and are marked in the run history and run summary.
+
+**Polish pass (Dec 1):** mouse and touch control in solo play (the paddle follows the pointer at its normal top speed, so Quick Feet and Dash still matter; left click or a second finger fires the Active; any key or stick takes control back; the cursor hides during play); smooth motion on 120/144 Hz screens (balls and paddles are drawn between the last two 60 Hz physics steps); fonts: Orbitron for titles and headings, Exo 2 for all other text, Exo 2 extra-bold for the score digits (both SIL Open Font License, in `fonts/`).
+
 **Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, design info (FULL/HIDDEN) and a controls list, all saved. Esc on the pre-run screen goes back to the title.
 
 **Testing tool:** God Mode (F1 on the run map; 4 columns since the third batch) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
@@ -80,6 +84,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `ui_style.gd` | Shared neon card/button styling |
 | `steam.gd`, `achievements.gd` | Steam achievements via GodotSteam (no-op without it); the achievement list |
 | `versus_setup.gd` | Versus (bonus mode) setup: match length, controls |
+| `fonts/` | Orbitron and Exo 2 (OFL licences alongside); set up in `ui_style.gd` |
 
 ## Core gameplay
 
