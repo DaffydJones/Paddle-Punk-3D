@@ -146,6 +146,10 @@ func _ready() -> void:
 	_sprint_button.pressed.connect(_on_start.bind(true))
 	start_row.add_child(_sprint_button)
 	column.add_child(start_row)
+	if _is_new_player():
+		var tip := UI.label("New here? Try a Sprint first: 3 floors instead of 8.", 16, COLOR_SPRINT)
+		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(tip)
 	if _saved_run != "":
 		var saved := UI.label("Saved run: %s  ·  starting a new run replaces it" % _saved_run, 15,
 				Color(COLOR_WON, 0.8), true)
@@ -184,7 +188,17 @@ func _ready() -> void:
 	for b in _buttons:
 		b.disabled = false
 	_refresh()                     # keeps Start disabled on a locked paddle
-	(_continue_button if _continue_button != null else _start_button).grab_focus()
+	if _continue_button != null:
+		_continue_button.grab_focus()
+	elif _is_new_player() and not _sprint_button.disabled:
+		_sprint_button.grab_focus()   # first visit: a short run is the friendlier start
+	else:
+		_start_button.grab_focus()
+
+
+## No finished runs and none in progress: a first-time player.
+func _is_new_player() -> bool:
+	return _history.is_empty() and _saved_run == ""
 
 
 ## Arrow keys / d-pad always change the heat (left/right) and paddle

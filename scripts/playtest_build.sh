@@ -4,6 +4,8 @@
 #
 #   scripts/playtest_build.sh            export build/web and build/windows
 #   scripts/playtest_build.sh --push     export, then push both to itch.io
+#   scripts/playtest_build.sh --push-web export, then push only the web build
+#                                        (the public page is web play only)
 #
 # Needs: Godot's export templates for this Godot version (Editor > Manage
 # Export Templates), and for --push: butler (https://itch.io/docs/butler/),
@@ -32,12 +34,16 @@ touch build/.gdignore              # keep Godot from importing its own build out
 "$GODOT" --headless --path . --export-release "Windows Desktop" build/windows/PaddlePunk.exe
 ls -la build/web build/windows
 
-if [[ "${1:-}" == "--push" ]]; then
+if [[ "${1:-}" == "--push" || "${1:-}" == "--push-web" ]]; then
 	if [[ -z "${ITCH_TARGET:-}" && -f .itch_target ]]; then
 		ITCH_TARGET="$(tr -d '[:space:]' < .itch_target)"
 	fi
 	: "${ITCH_TARGET:?set ITCH_TARGET or write yourname/paddle-punk into .itch_target}"
 	butler push build/web "$ITCH_TARGET:html5" --userversion "$VERSION"
-	butler push build/windows "$ITCH_TARGET:windows" --userversion "$VERSION"
-	echo "Pushed $VERSION to $ITCH_TARGET (channels html5, windows)."
+	if [[ "$1" == "--push-web" ]]; then
+		echo "Pushed $VERSION to $ITCH_TARGET (channel html5 only)."
+	else
+		butler push build/windows "$ITCH_TARGET:windows" --userversion "$VERSION"
+		echo "Pushed $VERSION to $ITCH_TARGET (channels html5, windows)."
+	fi
 fi

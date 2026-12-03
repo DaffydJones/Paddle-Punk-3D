@@ -290,9 +290,10 @@ func _ready() -> void:
 	if Settings.release:
 		save.data.full_info = false        # finished game: learn by playing
 	elif not save.data.has("full_info"):
-		# First launch: half the testers get full design info, half hidden
-		# (DESIGN.md playtest plan, information A/B test).
-		save.data.full_info = randf() < 0.5
+		# First launch: start hidden, like the finished game. The public itch.io
+		# page replaced the friends-only A/B test (Dec 3); players can still
+		# switch to full design info in Settings or on the pre-run screen.
+		save.data.full_info = false
 		save.save_file()
 	settings = save.data.get("settings", {})
 	for k in DEFAULT_SETTINGS:
@@ -3065,6 +3066,7 @@ func _update_labels() -> void:
 					hint += " — " + opponent.twist      # hidden info: just the name
 				if floor_number == 1 and step == 0:
 					hint += "\nW/S, arrows, stick or mouse to move — first to %d" % _win_target(0)
+					hint += "\nEsc to pause · lose one match and the run is over"
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
 				if phase_banner != "":
@@ -3109,8 +3111,18 @@ func _update_active_label() -> void:
 		active_label.text = "%s  %.1fs" % [active_name, active_cooldown]
 		active_label.modulate = Color(1, 1, 1, 0.45)
 	else:
-		active_label.text = "%s  READY  [Space]" % active_name
+		active_label.text = "%s  READY  [%s]" % [active_name, _active_key_name()]
 		active_label.modulate = Color.WHITE
+
+
+## The button that fires the Active, for the HUD: whatever the player is
+## steering with right now.
+func _active_key_name() -> String:
+	if touch_seen:
+		return "2nd finger"
+	if pointer_active:
+		return "Click"
+	return "Space"
 
 
 # --- Game feel events ------------------------------------------------------
