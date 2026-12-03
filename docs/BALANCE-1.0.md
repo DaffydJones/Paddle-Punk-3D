@@ -1,6 +1,6 @@
 # Balance pass for 1.0
 
-Dec 3, 2026. Done before any player feedback, at Dave's request, so it leans on a bot and on the economy math. **No numbers were changed.** The bot can't judge the things that make this game hard for people, so nothing it showed was strong enough to retune on its own. It did find a short list of opponents to watch in the feedback form.
+Dec 3, 2026. Done before any player feedback, at Dave's request, so it leans on a bot and on the economy math. **No numbers were changed.** The bot can't judge the things that make this game hard for people, so nothing it showed was strong enough to retune on its own. It did find a short list of opponents to watch in player comments.
 
 ## How it was tested
 
@@ -12,7 +12,7 @@ What the bot can't do: aim its returns, get fooled by a curve (it re-reads the b
 
 - **Base opponents on floors 1–4 sit in a tight band.** For the "average" bot, every one wins 10–40% of matches against a player with no upgrades, and most sit at 13–27%. No base opponent stands out as a wall. Spinner is the easiest (40%).
 - **The Fortress (floor 1 boss) is the one to watch.** None of the three bot levels beat it (0 of 90), and the average bot scored 0.1 points a match, while the other two floor 1 bosses lost 13–17% of the time to that bot. A strong defender wins 83% (aim error 30 px), so it's beatable; it's a defence check, because every block sends the ball back for another return. Six blocks instead of 8, or a slower paddle (260 or 220 instead of 300), didn't change it for the bot. Sprint players meet it on 1 floor-1 run in 3.
-- **Some Elites are easier than their base version.** Elite Lobber (93% bot win), Elite Sniper (70%) and Elite Tide (47%) beat the base Lobber (27%), Sniper (20%) and Tide (23%). Lobber and Sniper get curving returns as Elites, and curving returns made every opponent that has them easier for the bot. For a person a curve may well be harder, so this needs the form's "which opponent felt unfair" answers.
+- **Some Elites are easier than their base version.** Elite Lobber (93% bot win), Elite Sniper (70%) and Elite Tide (47%) beat the base Lobber (27%), Sniper (20%) and Tide (23%). Lobber and Sniper get curving returns as Elites, and curving returns made every opponent that has them easier for the bot. For a person a curve may well be harder, so this needs players' comments on which opponents felt unfair.
 - **Hardest:** Elite Bounty (0% for every bot level; it's optional, plays a tier above the run and pays double), Elite Wall (0–3% for the average and weak bots), and among bosses The Hydra (3–17%) and The Champion (3–33%).
 - **Matches last about 25 seconds** for the average bot, 40–45 s against curving opponents and about twice that against The Fortress for a good player.
 
@@ -22,7 +22,7 @@ The coin math still lands on the Nov 30 target. A winning full run has about 38 
 
 ## What to watch in feedback
 
-Form questions 2–4 (how far, what ended the run, what felt unfair) answer these:
+Player comments on the itch page (how far they got, what ended the run, what felt unfair) answer these:
 
 1. Does The Fortress end lots of first runs? If yes: let a ball that breaks a block keep going into the goal on floors 1–2 (fewer blocks or a slower paddle made no difference to the bot).
 2. Do players call Elite Lobber or Elite Sniper easy? If yes: give them a different Elite twist than curving returns.

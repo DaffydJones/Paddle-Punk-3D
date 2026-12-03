@@ -16,6 +16,8 @@ var lob_t := -1.0                  # …seconds into the speed-up (-1 = not ramp
 var bruising := false              # The Bruiser hit it last: returning it slows you
 var decoy_timer := 0.0             # Decoy: > 0 while the opponent chases a fake
 var decoy_y0 := 0.0                # …the height it was hit at (the fake mirrors its path)
+var late_slow := false             # Knuckleball: this return was an Off-Speed slow one
+var banked := false                # Bank Shot: already bent harder off a wall this shot
 var late_side := -1                # Late Break: side whose return speeds up at mid-field (-1 = none)
 var traced := false                # Tracer: show its path until the first bounce
 var history: Array = []            # Rewind: recent {t, pos, vel, spin}; [0] is the newest one at least REWIND_TIME old

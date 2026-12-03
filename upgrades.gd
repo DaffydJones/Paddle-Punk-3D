@@ -219,6 +219,50 @@ static func is_maxed(id: String, stacks: int) -> bool:
 	return cap >= 0 and stacks >= cap
 
 
+## Combos (approved by Dave, Dec 3): a pair of upgrades that switches on a
+## new rule once you own BOTH at their max stacks. Player only; a Saboteur
+## switch-off of either half turns the combo off for that point.
+const COMBOS := {
+	"bank_shot": {name = "Bank Shot", a = "curveball", b = "ricochet",
+			desc = "Your curved shots come off a wall bending twice as hard"},
+	"bulwark": {name = "Bulwark", a = "shield_wall", b = "aftershock",
+			desc = "Shield Wall gets one block back each time you win a point"},
+	"pinpoint": {name = "Pinpoint", a = "edge_master", b = "wide_angle",
+			desc = "Edge saves fly back 25% faster"},
+	"smoke_and_mirrors": {name = "Smoke and Mirrors", a = "ghost_ball", b = "decoy",
+			desc = "While your shot is invisible, the opponent chases the decoy"},
+	"wither": {name = "Wither", a = "jinx", b = "shrink_ray",
+			desc = "Shrink Ray lasts the whole match instead of resetting each point (max -35%)"},
+	"momentum": {name = "Momentum", a = "stretch", b = "recoil",
+			desc = "Stretch growth carries over when you win a point; only conceding resets it"},
+	"knuckleball": {name = "Knuckleball", a = "off_speed", b = "late_break",
+			desc = "Your slow returns speed up 40% after mid-field instead of 10%"},
+	"compound_interest": {name = "Compound Interest", a = "interest", b = "bargain",
+			desc = "Interest has no cap: +1 coin per 5 you hold, however many"},
+	"double_vision": {name = "Double Vision", a = "twin_paddle", b = "afterimage",
+			desc = "Your Twin Paddle leaves an afterimage after its hits too"},
+	"last_stand": {name = "Last Stand", a = "comeback", b = "second_wind",
+			desc = "A Second Wind replay starts 1-0 for you, with Comeback on all replay"},
+	"locked_in": {name = "Locked In", a = "sweet_spot", b = "magnet",
+			desc = "Every hit counts as a sweet-spot hit"},
+	"heat_check": {name = "Heat Check", a = "hot_streak", b = "match_point",
+			desc = "Hot Streak survives the first point you concede each match"},
+}
+const WITHER_MAX := 0.35            # Wither: Shrink Ray's cap while it lasts all match
+const KNUCKLE_BONUS := 0.4          # Knuckleball: a slow return's late speed-up
+const PINPOINT_BONUS := 0.25        # Pinpoint: edge saves this much faster
+
+
+## Combo ids that `held` (id -> stacks) switches on: both halves at max.
+static func combos_for(held: Dictionary) -> Array:
+	var out := []
+	for id in COMBOS:
+		var c: Dictionary = COMBOS[id]
+		if held.get(c.a, 0) >= ALL[c.a].max_stacks and held.get(c.b, 0) >= ALL[c.b].max_stacks:
+			out.append(id)
+	return out
+
+
 ## Shop price; Bargain takes 1 coin off per stack (never below 2).
 static func price(id: String, bargain := 0) -> int:
 	return maxi(PRICES[ALL[id].rarity] - bargain, mini(2, PRICES[ALL[id].rarity]))

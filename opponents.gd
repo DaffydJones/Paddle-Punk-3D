@@ -265,6 +265,7 @@ const ALL := {
 		name = "The Fortress", boss = true, batch = 1,
 		twist = "Blocks guard its goal: break through them to score",
 		speed = 300.0, height = 1.0, aim_error = 30.0, misread = 0.0,
+		not_floor_1 = true,        # a defence check too steep for a first boss (docs/BALANCE-1.0.md)
 		fortress_columns = 1, phase2_fortress_regrow = true, phase2_text = "The blocks grow back!",
 		elite = {twist = "Two layers of blocks guard its goal", fortress_columns = 2},
 	},
@@ -503,11 +504,13 @@ static func roll_choices(floor_number: int, count: int, heat: int, used: Array,
 
 ## The boss for a floor: drawn from its batch's pool, never one already in
 ## `used_bosses`; if the pool is empty, any unused boss, then the one met
-## longest ago (only 3 bosses are built so far).
+## longest ago. Bosses marked `not_floor_1` (The Fortress) only show up on
+## floor 2 of their batch.
 static func pick_boss(floor_number: int, used_bosses: Array) -> String:
 	var batch := ceili(floor_number / 2.0)
 	var bosses := ALL.keys().filter(func(id): return ALL[id].get("boss", false))
-	var fresh := bosses.filter(func(id): return not used_bosses.has(id))
+	var fresh := bosses.filter(func(id): return not used_bosses.has(id) \
+			and not (floor_number == 1 and ALL[id].get("not_floor_1", false)))
 	for pool in [fresh.filter(func(id): return ALL[id].batch == batch), fresh]:
 		if not pool.is_empty():
 			return pool.pick_random()

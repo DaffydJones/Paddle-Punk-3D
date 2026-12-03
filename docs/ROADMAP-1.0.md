@@ -15,11 +15,11 @@ These block calling it 1.0. Status as of Dec 3.
 - [x] **Reduce flashing option** (Dec 3). In Settings; the page text points to it.
 - [x] **GIF and screenshots for the page** (Dec 3). In `docs/itch-page/`.
 - [x] **Balance pass** (Dec 3). Bot sweep of all 52 opponents plus the economy math; no numbers changed. See `docs/BALANCE-1.0.md` for what to watch in feedback.
-- [x] **Version 1.0.0** in `project.godot` (Dec 3). The web preset keeps the `playtest` tag, so "Copy run summary" stays for the feedback form.
+- [x] **Version 1.0.0** in `project.godot` (Dec 3). The web preset keeps the `playtest` tag, so "Copy run summary" stays for players who want to paste a run into a comment.
 - [ ] **itch page** (Dave, about 20 min). Text, media, settings and steps are in the "Paddle Punk itch page kit" doc in the Claude project (https://claude.ai/artifact/6kJX9VtJDPFpGCpasYHkjv). Claude can't edit itch pages.
-- [ ] **Feedback form** (Dave, about 10 min). Turn on itch comments and make the Google Form from the same doc; its link goes in the page text.
+- [ ] **Feedback** (Dave, 1 min). Turn on itch comments (Community: Comments). Decided Dec 3: no feedback form, itch comments only, to keep feedback organic.
 - [ ] **Browser check on real machines** (Dave, about 10 min). Done in the cloud: the web build loads in about 8 s in Chromium, sound plays, and saves survive a reload. Not possible there: frame rate and crackle on real hardware, Firefox, Safari. Play one Sprint match in Firefox, Safari (or an iPhone/iPad) and the slowest laptop you can find, listening for crackle and watching for stutter.
-- [ ] **Upload 1.0.0** with the "Upload web build to itch.io" workflow once this branch is merged, then set Release status to Released on itch.
+- [x] **Upload 1.0.0** (Dec 3, GitHub Actions). Still to do on itch: set Release status to Released.
 
 ## 2. Should have
 

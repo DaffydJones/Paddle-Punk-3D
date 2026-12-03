@@ -77,6 +77,8 @@ const PAD_CLAIM := 0.6             # how far a stick must move to make its pad t
 
 # Neon-on-black (see DESIGN.md "Art, audio and feel").
 const COLOR_BG := Color(0.02, 0.01, 0.05)
+const COLOR_LOSE := Color(1.0, 0.3, 0.35)   # the results panel after a lost run
+const WIPE_TIME := 0.3             # screen-change wipe
 const COLOR_FG := Color(0.92, 0.92, 0.98)
 const COLOR_PLAYER := Color(0.2, 0.95, 1.0)     # cyan
 const COLOR_AI := Color(1.0, 0.25, 0.75)        # magenta
@@ -232,6 +234,10 @@ var versus := false                # local 2-player versus (bonus mode): the rig
 var sprint := false                # Sprint: a short run of SPRINT_FLOORS floors (no heat unlocks)
 var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
 var pointer_y := 324.0             # …the pointer's height on the field
+var last_scorer := -1              # side that won the last point (-1 = none yet this match)
+var heat_check_used := false       # Heat Check: the conceded point it forgave this match
+var last_stand := false            # Last Stand: this match is a Second Wind replay with Comeback on
+var last_stand_next := false       # …set when the replay is queued
 var solo_pad := -1                 # solo play: the gamepad in use (last to press a button or push a stick hard); -1 = first connected
 var touch_seen := false            # a touch screen was used: taps steer, a second finger fires the Active
 var versus_target := 5             # …first to this many points
@@ -715,6 +721,13 @@ func stacks(id: String) -> int:
 	return owned.get(id, 0)
 
 
+## A combo is on: you hold both halves at max stacks (a Saboteur switch-off
+## of either half turns it off for that point).
+func _combo(id: String) -> bool:
+	var c: Dictionary = Upgrades.COMBOS[id]
+	return stacks(c.a) >= Upgrades.ALL[c.a].max_stacks and stacks(c.b) >= Upgrades.ALL[c.b].max_stacks
+
+
 ## Stacks of an upgrade for either side (0 = player, 1 = opponent).
 func side_stacks(side: int, id: String) -> int:
 	return stacks(id) if side == 0 else ai_owned.get(id, 0)
@@ -761,6 +774,8 @@ func _paddle_speed(side: int) -> float:
 
 ## Comeback: `side` owns it and the other side is one point from winning.
 func _comeback(side: int) -> bool:
+	if side == 0 and last_stand and state != State.MAP:
+		return true                # Last Stand: on for the whole replay
 	return side_stacks(side, "comeback") > 0 and state != State.MAP \
 			and scores[1 - side] == _win_target(1 - side) - 1
 
@@ -868,6 +883,7 @@ func _check_coin_unlock() -> Array:
 
 
 func _show_picker() -> void:
+	_wipe()
 	var picker := UpgradePicker.new()
 	# The fork's Elite pays a Rare-or-better pick.
 	var rare: bool = opponent.get("fork", false)
@@ -904,16 +920,57 @@ func _on_upgrade_picked(id: String) -> void:
 
 
 func _grant_upgrade(id: String) -> void:
+	var had := Upgrades.combos_for(owned)
 	if Upgrades.is_active(id):
 		active_id = id             # one Active slot: a new one replaces the old
 	else:
 		owned[id] = owned.get(id, 0) + 1
+	for c in Upgrades.combos_for(owned):
+		if not had.has(c):
+			_announce_combo(c)
 	_update_labels()
+
+
+## A combo just switched on: a banner with its name (and what it does, with
+## design info on), and it's remembered in the save for later runs.
+func _announce_combo(id: String) -> void:
+	var c: Dictionary = Upgrades.COMBOS[id]
+	var found: Array = save.data.get("combos_found", [])
+	if not found.has(id):
+		found.append(id)
+		save.data.combos_found = found
+		save.save_file()
+	run_log.append("combo: %s" % c.name)
+	sfx.play("win")
+	var layer := CanvasLayer.new()
+	layer.layer = 45
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.position = Vector2(0, 70)
+	col.size = Vector2(FIELD.x, 120)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	layer.add_child(col)
+	var title := UIStyle.label("COMBO: %s" % c.name.to_upper(), 40, Color(1.0, 0.85, 0.3))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	if Settings.full_info:
+		var d := UIStyle.label(c.desc, 18, UIStyle.COLOR_TEXT)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(d)
+	add_child(layer)
+	col.modulate.a = 0.0
+	var t := layer.create_tween()
+	t.tween_property(col, "modulate:a", 1.0, 0.2)
+	t.tween_interval(2.6)
+	t.tween_property(col, "modulate:a", 0.0, 0.4)
+	t.tween_callback(layer.queue_free)
 
 
 # --- Shop ------------------------------------------------------------------
 
 func _open_shop() -> void:
+	_wipe()
 	_pay_interest()
 	var shop := Shop.new()
 	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
@@ -930,7 +987,9 @@ func _pay_interest() -> void:
 	if n == 0 or interest_paid:
 		return
 	interest_paid = true
-	var paid := mini(floori(coins / float(Upgrades.INTEREST_PER)), Upgrades.INTEREST_MAX * n)
+	var paid := floori(coins / float(Upgrades.INTEREST_PER))
+	if not _combo("compound_interest"):
+		paid = mini(paid, Upgrades.INTEREST_MAX * n)
 	if paid > 0:
 		coins += paid
 		sfx.play("buy")
@@ -970,7 +1029,16 @@ func _on_shop_reroll(shop: Node) -> void:
 
 
 ## Active button pressed during play.
+## The Active button. The first time any Active is used, the "how to use
+## it" line stops showing before serves.
 func _use_active() -> void:
+	_fire_active()
+	if active_cooldown > 0.0 and not save.data.get("active_taught", false):
+		save.data.active_taught = true
+		save.save_file()
+
+
+func _fire_active() -> void:
 	if active_id == "":
 		return
 	if active_cooldown > 0.0 or sabotaged.has(active_id) or usurped != "":
@@ -1195,6 +1263,7 @@ func _prepare_step() -> void:
 
 
 func _show_map() -> void:
+	_wipe()
 	state = State.MAP
 	balls.clear()
 	var map := RunMap.new()
@@ -1353,9 +1422,11 @@ func _move_ai(delta: float) -> void:
 	# the middle of its zone. (The Twins: each paddle only chases balls headed
 	# for its own half.)
 	var incoming := _first_incoming_ball()
-	if state == State.PLAYING and incoming != null and incoming.ghost_timer <= 0.0:
-		# A ghosted ball can't be seen: keep the old guess. A Decoy fools it.
-		ai_seen_y = incoming.decoy_pos().y if incoming.decoy_timer > 0.0 else incoming.pos.y
+	var smoke := incoming != null and incoming.ghost_timer > 0.0 and _combo("smoke_and_mirrors")
+	if state == State.PLAYING and incoming != null and (incoming.ghost_timer <= 0.0 or smoke):
+		# A ghosted ball can't be seen: keep the old guess. A Decoy fools it
+		# (Smoke and Mirrors: for as long as the ball is invisible).
+		ai_seen_y = incoming.decoy_pos().y if incoming.decoy_timer > 0.0 or smoke else incoming.pos.y
 	if opponent.has("blink_px"):
 		_move_blinker(incoming, delta)
 		_move_twins(1, delta)
@@ -1619,6 +1690,9 @@ func _move_ball(b: Ball, delta: float) -> void:
 		b.pos.y = squeeze + r if top else FIELD.y - squeeze - r
 		b.vel.y = absf(b.vel.y) if top else -absf(b.vel.y)
 		b.spin = -b.spin
+		if b.last_hitter == 0 and not b.banked and b.spin != 0.0 and _combo("bank_shot"):
+			b.spin *= 2.0          # Bank Shot: bends twice as hard off the wall
+			b.banked = true
 		b.traced = false           # Tracer: shown up to the first bounce
 		_apply_ricochet(b)
 		_on_wall_hit(b)
@@ -1729,7 +1803,10 @@ func _update_late_break(b: Ball, prev: Vector2) -> void:
 	var crossed := prev.x < mid and b.pos.x >= mid if b.late_side == 0 else prev.x >= mid and b.pos.x < mid
 	if not crossed:
 		return
-	b.vel *= 1.0 + Upgrades.LATE_BREAK_BONUS * side_stacks(b.late_side, "late_break")
+	var bonus := Upgrades.LATE_BREAK_BONUS * side_stacks(b.late_side, "late_break")
+	if b.late_side == 0 and b.late_slow and _combo("knuckleball"):
+		bonus = Upgrades.KNUCKLE_BONUS     # Knuckleball: the slow one breaks hard
+	b.vel *= 1.0 + bonus
 	b.late_side = -1
 	_spawn_sparks(b.pos, b.vel.normalized(), Upgrades.TYPE_COLORS["Ball"], 6)
 
@@ -1865,6 +1942,8 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 		b.pos.x = face_x + r * d
 		var angle := edge * SIDE_SAVE_ANGLE
 		b.vel = Vector2(cos(angle) * d, sin(angle)) * _return_speed(p.side)
+		if p.side == 0 and _combo("pinpoint"):
+			b.vel *= 1.0 + Upgrades.PINPOINT_BONUS
 		_after_hit(b, p.side, 0.0, d)
 		_on_side_save(b, p)
 		_spawn_afterimage(p)
@@ -1902,7 +1981,7 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	if p.side == 1 and opponent.get("aim_corners", false):
 		angle = _corner_shot_angle(b)
 	b.vel = Vector2(cos(angle) * out_dir, sin(angle)) * _return_speed(p.side)
-	if absf(b.pos.y - p.y) <= p.size.y / 6.0:
+	if absf(b.pos.y - p.y) <= p.size.y / 6.0 or (p.side == 0 and _combo("locked_in")):
 		b.vel *= 1.0 + Upgrades.SWEET_SPOT_BONUS * side_stacks(p.side, "sweet_spot")   # middle third
 	if p.side == 1:
 		b.vel *= _changeup_mult()
@@ -1910,8 +1989,8 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 	_on_paddle_hit(b, p, out_dir)
 	if p.afterimage:
 		_remove_afterimage(p)      # an afterimage returns one ball
-	elif p.is_main:
-		_spawn_afterimage(p)
+	elif p.is_main or (p.side == 0 and not p.drone and _combo("double_vision")):
+		_spawn_afterimage(p)       # Double Vision: the Twin Paddle leaves one too
 
 
 ## The Changeup: this return's speed multiplier (1 for everyone else).
@@ -2033,8 +2112,8 @@ func _edge_knock(b: Ball, p: Paddle, prev: Vector2) -> bool:
 func _spawn_afterimage(p: Paddle) -> void:
 	if side_stacks(p.side, "afterimage") == 0:
 		return
-	for old in afterimages.filter(func(a): return a.side == p.side):
-		_remove_afterimage(old)
+	for old in afterimages.filter(func(a): return a.side == p.side and a.x == p.x):
+		_remove_afterimage(old)    # one afterimage per paddle
 	var copy := Paddle.new(p.side, p.x, false)
 	copy.afterimage = true
 	copy.y = p.y
@@ -2065,8 +2144,10 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	if side_stacks(side, "recoil") > 0:
 		recoil_timers[side] = Upgrades.RECOIL_TIME
 	ray[1 - side] = minf(ray[1 - side] + Upgrades.SHRINK_RAY_BONUS * side_stacks(side, "shrink_ray"),
-			Upgrades.SHRINK_RAY_MAX)
+			Upgrades.WITHER_MAX if side == 0 and _combo("wither") else Upgrades.SHRINK_RAY_MAX)
 	b.late_side = side if side_stacks(side, "late_break") > 0 else -1
+	b.late_slow = side == 0 and side_stacks(0, "off_speed") > 0 and off_speed_count[0] % 2 == 1
+	b.banked = false
 	b.traced = side == 1 and stacks("tracer") > 0
 	b.decoy_timer = Upgrades.DECOY_TIME if side == 0 and stacks("decoy") > 0 else 0.0
 	b.decoy_y0 = b.pos.y
@@ -2127,8 +2208,11 @@ func _reset_ball() -> void:
 	bruise_timer = 0.0
 	squeeze = 0.0
 	rally_hits = 0
-	stretch_hits = [0, 0]
-	ray = [0.0, 0.0]
+	# Momentum: your Stretch growth survives a point you won. Wither: your
+	# Shrink Ray on the opponent lasts the whole match.
+	var keep_stretch := last_scorer == 0 and _combo("momentum")
+	stretch_hits = [stretch_hits[0] if keep_stretch else 0, 0]
+	ray = [0.0, ray[1] if _combo("wither") and scores != [0, 0] else 0.0]
 	recoil_timers = [0.0, 0.0]
 	for p in afterimages.duplicate():
 		_remove_afterimage(p)
@@ -2433,7 +2517,13 @@ func _score(side: int, b: Ball = null) -> void:
 	# Match Point: the first point of the match counts double.
 	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
 	hot_streak[side] += 1
-	hot_streak[1 - side] = 0
+	last_scorer = side
+	if side == 1 and _combo("heat_check") and not heat_check_used:
+		heat_check_used = true     # Heat Check: the first conceded point doesn't cool you
+	else:
+		hot_streak[1 - side] = 0
+	if side == 0 and _combo("bulwark") and shields[0] < side_stacks(0, "shield_wall"):
+		shields[0] += 1            # Bulwark: a block back
 	if side == 1:
 		coins += Upgrades.INSURANCE_COINS * stacks("insurance")
 	if side == 0:
@@ -2499,6 +2589,7 @@ func _score(side: int, b: Ball = null) -> void:
 				_after_match_delay(PICK_DELAY, _show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
 			second_wind_used = true
+			last_stand_next = _combo("last_stand")
 			state = State.SECOND_WIND
 			sfx.play("secondwind")
 			_after_match_delay(SECOND_WIND_DELAY, _start_match)
@@ -2518,9 +2609,15 @@ func _score(side: int, b: Ball = null) -> void:
 ## Starts the match against `opponent`. `resume` (a saved run's match) puts
 ## the score, shields, boss growth, phase and walls back as they were.
 func _start_match(resume := {}) -> void:
+	if not attract:
+		_wipe()
 	scores = [0, 0]
 	off_speed_count = [0, 0]
 	hot_streak[1] = 0              # a new opponent starts cold (yours carries over)
+	heat_check_used = false
+	last_scorer = -1
+	last_stand = last_stand_next
+	last_stand_next = false
 	ai_growth = 0.0
 	changeup_count = 0
 	pendulum_vel = 0.0
@@ -2566,7 +2663,11 @@ func _start_match(resume := {}) -> void:
 	for p in ai_mains:
 		p.y = (p.min_y + p.max_y) / 2.0
 	serve_dir = 1 if randf() < 0.5 else -1
+	ray = [0.0, 0.0]
+	if last_stand:
+		scores = [1, 0]            # Last Stand: the replay starts a point up
 	if not resume.is_empty():
+		last_stand = resume.get("last_stand", false)
 		scores = resume.scores.duplicate()
 		shields = resume.shields.duplicate()
 		ai_growth = resume.ai_growth
@@ -2805,7 +2906,7 @@ func _save_run(phase := "map") -> void:
 	if phase == "match":
 		run.match = {scores = scores, shields = shields, ai_growth = ai_growth, phase2 = phase2,
 				walls = walls.map(func(w): return {rect = w.rect, hp = w.hp, flash = 0.0}),
-				serve_dir = serve_dir, fortress = fortress}
+				serve_dir = serve_dir, fortress = fortress, last_stand = last_stand}
 	save.save_run(run.duplicate(true))
 
 
@@ -2923,11 +3024,257 @@ func _show_run_end_buttons(won: bool) -> void:
 	# A short delay, so Space / Enter held for the last rally can't skip the screen.
 	copy.disabled = true
 	go.disabled = true
+	row.modulate.a = 0.0
 	await get_tree().create_timer(RUN_END_INPUT_DELAY).timeout
-	if is_instance_valid(go):
-		copy.disabled = false
-		go.disabled = false
-		go.grab_focus()
+	if not is_instance_valid(go):
+		return
+	_show_results(won, run_end_layer, row)
+	copy.disabled = false
+	go.disabled = false
+	go.grab_focus()
+
+
+## The results panel after a run: a big title, who ended it (or who was
+## beaten), the build, then each unlock or reward on its own line, revealed
+## one at a time. A won run also gets fireworks in the floor's colour.
+func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
+	var accent: Color = _floor_tint() if won else COLOR_LOSE
+	var dim := ColorRect.new()
+	dim.color = Color(COLOR_BG, 0.55 if won else 0.8)
+	dim.size = FIELD
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(dim)
+	layer.move_child(dim, 0)
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 10)
+	col.position = Vector2(60, 40)
+	col.size = Vector2(FIELD.x - 120, FIELD.y - 150)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(col)
+	var add := func(text: String, size: int, color: Color) -> Label:
+		var l := UIStyle.label(text, size, color, true)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(l)
+		return l
+	var title := "SPRINT COMPLETE" if won and sprint else ("RUN COMPLETE" if won else "RUN OVER")
+	var lines: Array[Label] = []
+	lines.append(add.call(title, 64, accent))
+	if won:
+		lines.append(add.call("%s is beaten" % opponent.name, 24, UIStyle.COLOR_TEXT))
+	else:
+		lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
+				24, UIStyle.COLOR_TEXT))
+	lines.append(add.call("%d match%s won  ·  floor %d / %d  ·  heat %d" % [matches_won,
+			"" if matches_won == 1 else "es", floor_number, _final_floor(), heat], 18, UIStyle.COLOR_DIM))
+	var build := _upgrade_summary()
+	if build != "":
+		lines.append(add.call(build, 16, UIStyle.COLOR_DIM))
+	# Rewards and unlocks, one per line.
+	for part in run_end_note.replace("  ·  ", "\n").split("\n", false):
+		lines.append(add.call(part, 20, Color(1.0, 0.85, 0.3)))
+	for l in lines:
+		l.modulate.a = 0.0
+	var t := create_tween()
+	for i in lines.size():
+		t.tween_property(lines[i], "modulate:a", 1.0, 0.18)
+		if i >= 3:
+			t.tween_callback(sfx.play.bind("buy"))
+		t.tween_interval(0.12 if i < 3 else 0.3)
+	t.tween_property(buttons, "modulate:a", 1.0, 0.2)
+	if won:
+		_fireworks(accent)
+
+
+## Each opponent's paddle carries its own mark, so players learn who is who
+## by sight (names-only info shows no twists). Marks are cut into the paddle
+## in the background colour, or drawn in white; bosses also wear spikes on
+## their back edge. `alpha` follows the paddle (The Phantom fades).
+func _draw_mark(r: Rect2, id: String, alpha: float, boss: bool) -> void:
+	if r.size.x < 6.0 or r.size.y < 20.0:
+		return
+	var cut := Color(COLOR_BG, 0.9 * alpha)
+	var lit := Color(1, 1, 1, 0.85 * alpha)
+	var l := r.position.x                  # face side (the AI plays on the right)
+	var rt := r.end.x
+	var cx := r.get_center().x
+	var cy := r.get_center().y
+	var top := r.position.y
+	var h := r.size.y
+	var w := r.size.x
+	match id:
+		"wall":                            # bricks
+			var y := top + 12.0
+			while y < r.end.y - 4.0:
+				draw_line(Vector2(l, y), Vector2(rt, y), cut, 2.0)
+				y += 12.0
+		"sniper":                          # a scope
+			draw_arc(Vector2(cx, cy), w * 0.55, 0.0, TAU, 16, lit, 1.5)
+			draw_line(Vector2(cx, cy - w * 0.9), Vector2(cx, cy + w * 0.9), lit, 1.0)
+		"spinner":                         # spiral stripes
+			var y2 := top - w
+			while y2 < r.end.y:
+				draw_line(Vector2(l, maxf(y2 + w, top)), Vector2(rt, maxf(y2, top)), cut, 2.0)
+				y2 += 10.0
+		"changeup":                        # half bright, half dark
+			draw_rect(Rect2(l + 2.0, cy, w - 4.0, h / 2.0 - 3.0), cut)
+		"leech":                           # teeth on its face
+			for i in 6:
+				var ty := top + h * (i + 0.5) / 6.0
+				draw_colored_polygon(PackedVector2Array([Vector2(l, ty - 4.0), Vector2(l + 5.0, ty), Vector2(l, ty + 4.0)]), cut)
+		"pendulum":                        # a swinging weight
+			draw_circle(Vector2(cx, cy + sin(clock * 3.0) * (h * 0.38)), w * 0.32, cut)
+		"bounty":                          # a gold diamond
+			var d := w * 0.45
+			draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - d * 1.6), Vector2(cx + d, cy),
+					Vector2(cx, cy + d * 1.6), Vector2(cx - d, cy)]), Color(1.0, 0.85, 0.3, alpha))
+		"twins":                           # twin cores
+			draw_line(Vector2(l + w * 0.3, top + 4.0), Vector2(l + w * 0.3, r.end.y - 4.0), cut, 2.0)
+			draw_line(Vector2(l + w * 0.7, top + 4.0), Vector2(l + w * 0.7, r.end.y - 4.0), cut, 2.0)
+		"blinker":                         # dashed
+			var y3 := top + 8.0
+			while y3 < r.end.y - 8.0:
+				draw_rect(Rect2(l, y3, w, 4.0), cut)
+				y3 += 16.0
+		"tide":                            # a wave
+			var pts := PackedVector2Array()
+			for i in 13:
+				var t := float(i) / 12.0
+				pts.append(Vector2(cx + sin(t * TAU * 2.0 + clock * 2.0) * w * 0.3, top + 3.0 + t * (h - 6.0)))
+			draw_polyline(pts, cut, 2.0)
+		"shrinker":                        # arrows pointing in
+			for sgn in [-1.0, 1.0]:
+				var ay: float = cy + sgn * h * 0.3
+				draw_colored_polygon(PackedVector2Array([Vector2(l + 2.0, ay), Vector2(rt - 2.0, ay),
+						Vector2(cx, ay - sgn * w * 0.6)]), cut)
+		"lobber":                          # a column of dots
+			for i in 5:
+				draw_circle(Vector2(cx, top + h * (i + 0.5) / 5.0), w * 0.18, cut)
+		"bruiser":                         # knuckles on its back
+			for i in 4:
+				draw_rect(Rect2(rt - 5.0, top + h * (i * 2 + 1) / 8.0 - 3.0, 5.0, 6.0), cut)
+		"gambler":                         # dice pips
+			for p in [Vector2(-0.25, -0.12), Vector2(0.25, -0.04), Vector2(-0.25, 0.04), Vector2(0.25, 0.12)]:
+				draw_circle(Vector2(cx + p.x * w * 1.4, cy + p.y * h), w * 0.14, cut)
+		"mirror":                          # a bright mirrored face
+			draw_line(Vector2(l + 1.5, top + 2.0), Vector2(l + 1.5, r.end.y - 2.0), lit, 2.0)
+			draw_line(Vector2(rt - 1.5, top + 2.0), Vector2(rt - 1.5, r.end.y - 2.0), lit, 2.0)
+		"phantom":                         # hollow
+			draw_rect(r.grow(-3.0), cut)
+		"saboteur":                        # crosses
+			for i in 3:
+				var sy := top + h * (i + 0.5) / 3.0
+				var k := w * 0.35
+				draw_line(Vector2(cx - k, sy - k), Vector2(cx + k, sy + k), cut, 2.0)
+				draw_line(Vector2(cx - k, sy + k), Vector2(cx + k, sy - k), cut, 2.0)
+		"jammer":                          # zigzag
+			var zz := PackedVector2Array()
+			for i in 9:
+				zz.append(Vector2(cx + (w * 0.28 if i % 2 == 0 else -w * 0.28), top + 4.0 + (h - 8.0) * i / 8.0))
+			draw_polyline(zz, cut, 2.0)
+		"repeller":                        # spikes off its face
+			for i in 4:
+				var py := top + h * (i + 0.5) / 4.0
+				draw_colored_polygon(PackedVector2Array([Vector2(l, py - 5.0), Vector2(l - 6.0, py), Vector2(l, py + 5.0)]),
+						Color(1, 1, 1, 0.7 * alpha))
+		"squeeze":                         # brackets at both ends
+			draw_rect(Rect2(l, top + 6.0, w, 3.0), cut)
+			draw_rect(Rect2(l, r.end.y - 9.0, w, 3.0), cut)
+			draw_rect(Rect2(cx - 1.0, top + 6.0, 2.0, 10.0), cut)
+			draw_rect(Rect2(cx - 1.0, r.end.y - 16.0, 2.0, 10.0), cut)
+		# Bosses: their own mark, plus the crown below.
+		"champion":                        # a belt buckle
+			draw_rect(Rect2(l, cy - 7.0, w, 14.0), Color(1.0, 0.85, 0.3, alpha))
+			draw_rect(Rect2(cx - 2.0, cy - 4.0, 4.0, 8.0), cut)
+		"collector":                       # coins
+			for i in 3:
+				draw_arc(Vector2(cx, top + h * (i + 0.5) / 3.0), w * 0.32, 0.0, TAU, 12, Color(1.0, 0.85, 0.3, alpha), 2.0)
+		"eclipse":                         # a dark half
+			draw_rect(Rect2(cx, top + 2.0, w / 2.0 - 2.0, h - 4.0), cut)
+		"vortex":                          # a spiral
+			var sp := PackedVector2Array()
+			for i in 24:
+				var a2 := i * 0.55
+				sp.append(Vector2(cx, cy) + Vector2.RIGHT.rotated(a2 + clock * 3.0) * (1.0 + i * 0.28))
+			draw_polyline(sp, cut, 1.5)
+		"usurper":                         # an arrow stealing back
+			draw_colored_polygon(PackedVector2Array([Vector2(l + 2.0, cy), Vector2(rt - 2.0, cy - 8.0), Vector2(rt - 2.0, cy + 8.0)]), cut)
+		"hydra":                           # forked heads
+			for sgn in [-1.0, 0.0, 1.0]:
+				draw_line(Vector2(rt - 3.0, cy), Vector2(l + 2.0, cy + sgn * h * 0.3), cut, 2.0)
+		"conductor":                       # staff lines
+			for i in 5:
+				var cyy := cy - 12.0 + i * 6.0
+				draw_line(Vector2(l, cyy), Vector2(rt, cyy), cut, 1.5)
+		"gatekeeper":                      # a keyhole
+			draw_circle(Vector2(cx, cy - 4.0), w * 0.25, cut)
+			draw_colored_polygon(PackedVector2Array([Vector2(cx - 2.0, cy - 2.0), Vector2(cx + 2.0, cy - 2.0),
+					Vector2(cx + 4.0, cy + 10.0), Vector2(cx - 4.0, cy + 10.0)]), cut)
+		"fortress":                        # battlements on its face
+			for i in 5:
+				draw_rect(Rect2(l, top + h * (i * 2 + 1) / 10.0 - 4.0, 4.0, 8.0), cut)
+		"hive":                            # honeycomb
+			for i in 4:
+				var hc := Vector2(cx + (w * 0.15 if i % 2 == 0 else -w * 0.15), top + h * (i + 0.5) / 4.0)
+				var hex := PackedVector2Array()
+				for k in 7:
+					hex.append(hc + Vector2.RIGHT.rotated(TAU * k / 6.0) * w * 0.3)
+				draw_polyline(hex, cut, 1.5)
+		"juggler":                         # two balls
+			draw_circle(Vector2(cx, cy - h * 0.18), w * 0.28, Color(1, 1, 1, 0.85 * alpha))
+			draw_circle(Vector2(cx, cy + h * 0.18), w * 0.28, Color(1, 1, 1, 0.85 * alpha))
+		"architect":                       # a blueprint grid
+			draw_line(Vector2(cx, top + 4.0), Vector2(cx, r.end.y - 4.0), cut, 1.5)
+			for i in 4:
+				var gy := top + h * (i + 1) / 5.0
+				draw_line(Vector2(l + 2.0, gy), Vector2(rt - 2.0, gy), cut, 1.5)
+	if boss:                               # a crown of spikes on the back edge
+		for i in 5:
+			var by := top + h * (i + 0.5) / 5.0
+			draw_colored_polygon(PackedVector2Array([Vector2(rt, by - 5.0), Vector2(rt + 7.0, by), Vector2(rt, by + 5.0)]),
+					Color(1.0, 0.85, 0.3, 0.8 * alpha))
+
+
+## Screen change: a dark panel in the floor's colour sweeps off to the right,
+## uncovering the new screen behind a bright edge. Purely visual: the new
+## screen is already live underneath.
+func _wipe() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var panel := Control.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size = FIELD
+	var fill := ColorRect.new()
+	fill.color = _floor_tint().darkened(0.85)
+	fill.size = FIELD
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(fill)
+	var edge := ColorRect.new()
+	edge.color = _floor_tint()
+	edge.position = Vector2(-4.0, 0.0)
+	edge.size = Vector2(4.0, FIELD.y)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(edge)
+	layer.add_child(panel)
+	add_child(layer)
+	var t := layer.create_tween()
+	t.tween_property(panel, "position:x", FIELD.x + 8.0, WIPE_TIME) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_callback(layer.queue_free)
+
+
+## A few seconds of spark bursts across the field (a won run).
+func _fireworks(color: Color) -> void:
+	for i in 10:
+		var at := Vector2(randf_range(150.0, FIELD.x - 150.0), randf_range(90.0, FIELD.y - 200.0))
+		for d in 8:
+			_spawn_sparks(at, Vector2.RIGHT.rotated(TAU * d / 8.0), color.lerp(Color.WHITE, randf() * 0.4), 4)
+		rings.append({pos = at, life = 0.5, max_life = 0.5, radius = 90.0, color = color})
+		sfx.play("wallbreak")
+		await get_tree().create_timer(0.35).timeout
+		if state != State.RUN_WON:
+			return
 
 
 func _end_button(text: String, color: Color) -> Button:
@@ -2951,6 +3298,8 @@ func _upgrade_summary() -> String:
 		names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
 	if active_id != "":
 		names.append(Upgrades.ALL[active_id].name)
+	for c in Upgrades.combos_for(owned):
+		names.append("combo " + Upgrades.COMBOS[c].name)
 	return ", ".join(names)
 
 
@@ -3051,6 +3400,8 @@ func _update_labels() -> void:
 		if sabotaged.has(id):
 			text += " (OFF)"
 		names.append(text)
+	for c in Upgrades.combos_for(owned):
+		names.append("COMBO " + Upgrades.COMBOS[c].name)
 	upgrades_label.text = "  ·  ".join(names)
 
 	# The opponent's upgrades (Mirror / Gambler), under the coins.
@@ -3066,16 +3417,8 @@ func _update_labels() -> void:
 	match state:
 		State.MAP:
 			message_label.text = ""
-		State.RUN_OVER:
-			message_label.text = "RUN OVER — beaten by %s on floor %d\n%d match%s won · Press Enter or Space to continue" \
-					% [opponent.name, floor_number, matches_won, "" if matches_won == 1 else "es"]
-			if run_end_note != "":
-				message_label.text = run_end_note + "\n" + message_label.text
-		State.RUN_WON:
-			message_label.text = "%s %s is beaten.\nAll %d matches won · Press Enter or Space to continue" \
-					% ["SPRINT COMPLETE!" if sprint else "RUN COMPLETE!", opponent.name, matches_won]
-			if run_end_note != "":
-				message_label.text = run_end_note + "\n" + message_label.text
+		State.RUN_OVER, State.RUN_WON:
+			message_label.text = ""     # the results panel (_show_results) says it all
 		State.MATCH_WON:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
 			message_label.text = "%s\n+%d coin%s for winning %d–%d" \
@@ -3099,6 +3442,8 @@ func _update_labels() -> void:
 					hint += "\nEsc to pause · lose one match and the run is over"
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
+				if active_id != "" and not save.data.get("active_taught", false) and not versus:
+					hint += "\n" + _active_lesson()
 				if phase_banner != "":
 					hint += "\n" + phase_banner      # e.g. The Saboteur's first switch-off
 				message_label.text = hint
@@ -3143,6 +3488,13 @@ func _update_active_label() -> void:
 	else:
 		active_label.text = "%s  READY  [%s]" % [active_name, _active_key_name()]
 		active_label.modulate = Color.WHITE
+
+
+## How to use an Active, shown before serves until the first one is used.
+func _active_lesson() -> String:
+	var how := "tap with a second finger" if touch_seen else "press Space, left click or gamepad A"
+	return "NEW ACTIVE: %s to use %s · it recharges after each use (bottom right)" \
+			% [how, Upgrades.ALL[active_id].name]
 
 
 ## The button that fires the Active, for the HUD: whatever the player is
@@ -3376,6 +3728,8 @@ func _draw_scene() -> void:
 			_draw_curved_paddle(p, face, color, _flash_amount(p.flash))
 		else:
 			_draw_glow_rect(p.rect(), color, _flash_amount(p.flash))
+		if p.side == 1 and not p.afterimage and not versus and not attract:
+			_draw_mark(p.rect(), str(opponent.get("id", "")), color.a, opponent.get("boss", false))
 
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
