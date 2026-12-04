@@ -36,12 +36,12 @@ const ALL := {
 	"mountain": {
 		name = "Mountain Paddle", desc = "Bulging face: hits near the tips fly off at steeper angles",
 		face = "mountain",
-		unlock = "Unlock heat 1", unlock_heat = 1,
+		unlock = "Clear a run", unlock_heat = 1,
 	},
 	"bowl": {
 		name = "Bowl Paddle", desc = "Hollow face: off-centre hits bend back toward the middle",
 		face = "bowl",
-		unlock = "Unlock heat 2", unlock_heat = 2,
+		unlock = "Score %s in one game" % "100,000",
 	},
 }
 
@@ -52,7 +52,9 @@ const BOWL_SPOT_MULT := -0.6       # top half sends the ball down, bottom half u
 const FACE_CURVE := 6.0            # px the drawn face curves in or out
 
 
-## `unlocks` = the save's unlocked ids; `heat_unlocked` = highest heat unlocked.
+const BOWL_SCORE := 100000         # Bowl Paddle: score this much in one full game (not Sprint)
+
+## `unlocks` = the save's unlocked ids; `heat_unlocked` = best heat reached in one game.
 static func is_unlocked(id: String, unlocks: Array, heat_unlocked: int) -> bool:
 	var def: Dictionary = ALL[id]
 	if not def.has("unlock"):

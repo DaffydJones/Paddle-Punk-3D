@@ -17,11 +17,13 @@ const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 const Settings := preload("res://settings.gd")
+const Scoring := preload("res://scoring.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last run can't start the next
-const HISTORY_SHOWN := 3
+const HISTORY_SHOWN := 5
+const HIGH_SCORES_SHOWN := 10
 const LINE_WIDTH := 900.0          # long info lines wrap at this width
 const UNLOCKS_WIDTH := 1060.0      # the unlocks line (8 boss-locked upgrades) gets a little more
-const HISTORY_SHOWN_WITH_SAVE := 2
+const HISTORY_SHOWN_WITH_SAVE := 4
 const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
@@ -43,6 +45,8 @@ var _unlocks_label: Control
 var _meta := {}                    # {unlocked, sparks, on}: the meta shop, once a heat-2 win opens it
 var _meta_toggle: Button
 
+var _high_scores: Array = []       # full-run high-score table, best first
+var _high_scores_sprint: Array = []
 var _heat_label: Label
 var _tier_label: Label
 var _start_button: Button
@@ -62,6 +66,12 @@ func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any
 	_heat = clampi(heat, 0, _max_pickable())
 	_free_rerolls = free_rerolls
 	_history = history
+
+
+## The high-score tables (save.data), shown next to the recent games.
+func set_high_scores(full: Array, sprint_table: Array) -> void:
+	_high_scores = full
+	_high_scores_sprint = sprint_table
 
 
 func _ready() -> void:
@@ -88,6 +98,7 @@ func _ready() -> void:
 	var heat_row := HBoxContainer.new()
 	heat_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	heat_row.add_theme_constant_override("separation", 12)
+	heat_row.visible = _any_heat   # arcade loops: games start at heat 0; God Mode can still pick
 	column.add_child(heat_row)
 	heat_row.add_child(_v_center(UI.label("HEAT", 26, COLOR_HEAT)))
 	var down := _button("<", COLOR_HEAT, Vector2(44, 40))
@@ -101,6 +112,12 @@ func _ready() -> void:
 	up.pressed.connect(_step_heat.bind(1))
 	heat_row.add_child(up)
 
+	if not _any_heat:
+		var best := "Best: heat %d  ·  %s" % [_heat_unlocked, Scoring.format(_best_score())] \
+				if not _high_scores.is_empty() else "One life. Clear the run and it loops, one heat hotter."
+		var best_label := UI.label(best, 22, COLOR_HEAT)
+		best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(best_label)
 	_tier_label = UI.label("", 17, UI.COLOR_DIM)
 	_tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_tier_label)
@@ -127,7 +144,7 @@ func _ready() -> void:
 	column.add_child(_paddle_info)
 
 	var rerolls := "Free rerolls: %d on every upgrade pick and shop visit" % _free_rerolls \
-			if _free_rerolls > 0 else "Win a run to earn free rerolls"
+			if _free_rerolls > 0 else "Clear a run to earn free rerolls"
 	var reroll_label := UI.label(rerolls, 16, Color(0.45, 1.0, 0.5, 0.8))
 	reroll_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(reroll_label)
@@ -139,7 +156,7 @@ func _ready() -> void:
 		_continue_button = _button("Continue run", COLOR_WON, Vector2(220, 50))
 		_continue_button.pressed.connect(_on_continue)
 		start_row.add_child(_continue_button)
-	_start_button = _button("Start run", UI.COLOR_TEXT, Vector2(220, 50))
+	_start_button = _button("Start game", UI.COLOR_TEXT, Vector2(220, 50))
 	_start_button.pressed.connect(_on_start)
 	start_row.add_child(_start_button)
 	_sprint_button = _button("Sprint (3 floors)", COLOR_SPRINT, Vector2(220, 50))
@@ -181,7 +198,12 @@ func _ready() -> void:
 
 	_unlocks_label = _unlocks_line()
 	column.add_child(_unlocks_label)
-	column.add_child(_history_panel())
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override("separation", 16)
+	bottom.add_child(_high_score_panel())
+	bottom.add_child(_history_panel())
+	column.add_child(bottom)
 
 	_refresh()
 	await get_tree().create_timer(INPUT_DELAY).timeout
@@ -230,6 +252,8 @@ func _max_pickable() -> int:
 
 
 func _step_heat(amount: int) -> void:
+	if not _any_heat:
+		return                     # arcade loops: only God Mode picks a heat
 	_heat = clampi(_heat + amount, 0, _max_pickable())
 	_refresh()
 
@@ -258,7 +282,7 @@ func _refresh() -> void:
 	else:
 		_paddle_info.text = "LOCKED — %s\n%s" % [def.unlock, desc] if Settings.full_info else "LOCKED — ???"
 	_start_button.disabled = not open or _buttons[0].disabled
-	_start_button.text = "Start run" if open else "Locked"
+	_start_button.text = "Start game" if open else "Locked"
 	_sprint_button.disabled = _start_button.disabled
 	_sprint_button.text = "Sprint (3 floors)" if open else "Locked"
 
@@ -271,11 +295,13 @@ func _refresh() -> void:
 	var tiers := "AI: %s" % low if low == high else "AI: %s on floors 1–4, %s on floors 5–8" % [low, high]
 	if not Settings.full_info:
 		tiers = ""                 # hidden info: the heat number says enough
-	if _heat >= _max_pickable() and _heat < Opponents.MAX_HEAT:
-		tiers += "\nHeat %d unlocks when you win a run at heat %d" % [_heat + 1, _heat]
-	elif _any_heat and _heat > _heat_unlocked:
+	if not _any_heat:
+		tiers = ""                 # arcade loops: heat climbs in play, nothing to explain here
+	elif _heat > _heat_unlocked:
 		tiers += "\n(God Mode: heat %d isn't unlocked yet)" % _heat
 	_tier_label.text = tiers
+	_tier_label.visible = tiers != ""
+	_paddle_info.visible = _paddle_info.text != ""
 
 
 ## "UNLOCKS  Long Paddle ✓  ·  Split Shot: beat The Juggler  ·  …"
@@ -296,41 +322,71 @@ func _unlocks_line() -> Control:
 
 
 func _history_panel() -> Control:
-	var panel := UI.card_panel(Vector2(760, 0), UI.COLOR_DIM)
+	var panel := UI.card_panel(Vector2(540, 0), UI.COLOR_DIM)
 	var content: VBoxContainer = panel.get_meta("content")
 	content.add_theme_constant_override("separation", 4)
-	content.add_child(UI.label("RUN HISTORY", 18, UI.COLOR_TEXT))
+	content.add_child(UI.label("RECENT GAMES", 18, UI.COLOR_TEXT))
 	if _history.is_empty():
-		content.add_child(UI.label("No runs yet.", 15, UI.COLOR_DIM))
+		content.add_child(UI.label("No games yet.", 15, UI.COLOR_DIM))
 	# Fewer lines when the saved-run line and Continue button take room.
 	var shown := HISTORY_SHOWN if _saved_run == "" else HISTORY_SHOWN_WITH_SAVE
-	if _meta.get("unlocked", false):
-		shown -= 1                 # the meta shop's Sparks line in the info row
 	for entry in _history.slice(0, shown):
 		content.add_child(_history_line(entry))
-	if _history.size() > shown and shown >= HISTORY_SHOWN:
-		content.add_child(UI.label("…and %d older" % (_history.size() - shown), 14, UI.COLOR_DIM))
 	return panel
+
+
+## Best score first, Sprint (its own table) below. Each line: rank, score,
+## heat reached, paddle.
+func _high_score_panel() -> Control:
+	var panel := UI.card_panel(Vector2(540, 0), Color(1.0, 0.85, 0.3, 0.7))
+	var content: VBoxContainer = panel.get_meta("content")
+	content.add_theme_constant_override("separation", 4)
+	content.add_child(UI.label("HIGH SCORES", 18, Color(1.0, 0.85, 0.3)))
+	if _high_scores.is_empty():
+		content.add_child(UI.label("No games yet.", 14, UI.COLOR_DIM))
+	# Top 10 in two columns of 5 (1-5 left, 6-10 right), so it fits the screen.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 4)
+	content.add_child(grid)
+	for r in mini(_high_scores.size(), HIGH_SCORES_SHOWN / 2):
+		for c in 2:
+			var i := r + c * HIGH_SCORES_SHOWN / 2
+			grid.add_child(_score_line(i + 1, _high_scores[i]) if i < _high_scores.size() else Control.new())
+	if not _high_scores_sprint.is_empty():
+		content.add_child(UI.label("Sprint best:  " + _score_text(_high_scores_sprint[0]), 14,
+				Color(COLOR_SPRINT, 0.85)))
+	return panel
+
+
+func _score_line(rank: int, e: Dictionary) -> Control:
+	return UI.label("%2d.  %s" % [rank, _score_text(e)], 14,
+			UI.COLOR_TEXT if rank == 1 else UI.COLOR_DIM)
+
+
+func _score_text(e: Dictionary) -> String:
+	return "%s  ·  heat %d  ·  %s" % [Scoring.format(int(e.score)), int(e.get("heat", 0)),
+			str(e.get("paddle", "")).replace(" Paddle", "")]
+
+
+func _best_score() -> int:
+	return int(_high_scores[0].score) if not _high_scores.is_empty() else 0
 
 
 func _history_line(e: Dictionary) -> Control:
 	var won: bool = e.get("won", false)
 	var date := str(e.get("date", "")).substr(0, 16).replace("T", " ")
 	var result := ("SPRINT WON" if e.get("sprint", false) else "WON") if won else "LOST to %s, floor %d" % [e.get("beaten_by", "?"), int(e.get("floor", 1))]
-	var text := "%s  ·  heat %d  ·  %s  ·  %s  ·  %d match%s" % [date, int(e.get("heat", 0)),
-			e.get("paddle", "Standard Paddle"), result,
-			int(e.get("matches", 0)), "" if int(e.get("matches", 0)) == 1 else "es"]
+	if e.has("score"):             # arcade loops (Dec 4): every game ends in a loss, so lead with the score
+		result = "SCORE %s  ·  %s" % [Scoring.format(int(e.score)), result]
+	var text := "%s  ·  heat %d  ·  %s" % [date.substr(5), int(e.get("heat", 0)), result]
 	if e.get("sprint", false) and not won:
 		text += "  ·  sprint"
 	if e.get("god", false):
 		text += "  ·  GOD MODE"
-	var upgrades: String = e.get("upgrades", "")
-	var line := VBoxContainer.new()
-	line.add_theme_constant_override("separation", 0)
-	line.add_child(UI.label(text, 15, COLOR_WON if won else COLOR_LOST))
-	if upgrades != "":
-		line.add_child(UI.label("    " + upgrades, 13, UI.COLOR_DIM, true))
-	return line
+	# One line per game (the build is on the results screen and in the summary).
+	return UI.label(text, 14, COLOR_WON if won else Color(COLOR_LOST, 0.85))
 
 
 func _v_center(l: Label) -> Label:

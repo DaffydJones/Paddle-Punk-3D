@@ -8,8 +8,10 @@ extends Node2D
 ##
 ## Run flow (DESIGN.md "Run structure"): map -> choose 1 of 2 opponents ->
 ## match -> win -> pick 1 of 3 upgrades -> map ... 3 matches, then the floor
-## boss. Lose any match -> run over (unless Second Wind). Beat a boss -> next
-## floor; beat the floor 3 boss -> run won. Upgrades and coins last all run.
+## boss. Lose any match -> game over (unless Second Wind): one life. Beat a
+## boss -> next floor; beat the final boss -> the run is cleared and starts
+## over at floor 1, one heat hotter, with your build (arcade loops, Dec 4).
+## Every point and win adds to the arcade score (scoring.gd).
 ##
 ## Upgrade effects are looked up per side (side_stacks) so opponents can own
 ## upgrades too (The Mirror copies yours; The Gambler gets a random one).
@@ -28,6 +30,7 @@ const MetaShop := preload("res://meta_shop.gd")
 const VersusSetup := preload("res://versus_setup.gd")
 const SteamScript := preload("res://steam.gd")
 const Achievements := preload("res://achievements.gd")
+const Scoring := preload("res://scoring.gd")
 const Settings := preload("res://settings.gd")
 const TitleMenu := preload("res://title_menu.gd")
 const PauseMenu := preload("res://pause_menu.gd")
@@ -171,6 +174,12 @@ var map_node: Node = null          # the run map screen while it's open
 var save := SaveData.new()         # meta-progression (heat unlocks, run history)
 var shop_free_rerolls := 0         # free shop rerolls left at this step
 var run_end_note := ""             # unlocks earned by the run that just ended
+var run_score := 0                 # arcade score this game (scoring.gd)
+var score_streak := 0              # points you've won in a row, across matches (the multiplier's streak part)
+var loop_note := ""                # "RUN 1 CLEARED" banner for the pick after a final boss
+var loops_cleared := 0             # runs cleared this game (arcade loops)
+var run_sparks := 0                # Sparks earned this game (paid per loop)
+var score_rank := 0                # this game's place on the high-score table (0 = off it, or God Mode)
 var unlock_note := ""              # upgrades unlocked by the match just won
 var god_mode := false              # testing: a God Mode loadout is set (F1 on the map)
 ## Developer build: God Mode (F1) is available. On in the editor and debug
@@ -255,6 +264,7 @@ var coins_label: Label
 var upgrades_label: Label
 var active_label: Label
 var ai_upgrades_label: Label
+var score_label: Label
 
 
 func _ready() -> void:
@@ -291,6 +301,8 @@ func _ready() -> void:
 	upgrades_label = _make_label(16, Vector2(20, FIELD.y - 34), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
 	active_label = _make_label(16, Vector2(-20, FIELD.y - 34), Upgrades.TYPE_COLORS["Active"], HORIZONTAL_ALIGNMENT_RIGHT)
 	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
+	score_label = _make_label(18, Vector2(0, 100), Color(1.0, 0.85, 0.3, 0.8))
+	score_label.pivot_offset = score_label.size / 2.0
 	_build_paddles()
 	save.load_file()
 	add_child(steam)
@@ -854,6 +866,7 @@ func _check_unlocks() -> void:
 	if opponent_id == "wall" and save.unlock("brick"):
 		paddles_new.append("brick")
 	paddles_new.append_array(_check_coin_unlock())
+	paddles_new.append_array(_check_score_unlock())
 	if not paddles_new.is_empty():
 		var note := "UNLOCKED: %s — choose it on the pre-run screen" % ", ".join(
 				paddles_new.map(func(id): return Paddles.ALL[id].name))
@@ -865,12 +878,20 @@ func _check_unlocks() -> void:
 
 
 func _all_paddles_unlocked() -> bool:
-	return Paddles.ORDER.all(func(id): return Paddles.is_unlocked(id, save.data.unlocks, save.heat_unlocked()))
+	return Paddles.ORDER.all(func(id): return Paddles.is_unlocked(id, save.data.unlocks, save.best_heat()))
 
 
 func _check_paddle_achievement() -> void:
 	if _all_paddles_unlocked():
 		steam.unlock("ALL_PADDLES")
+
+
+## Bowl Paddle: unlocked by scoring Paddles.BOWL_SCORE in one full game (not
+## Sprint). Returns ["bowl"] if it just unlocked.
+func _check_score_unlock() -> Array:
+	if god_mode or sprint or run_score < Paddles.BOWL_SCORE or not save.unlock("bowl"):
+		return []
+	return ["bowl"]
 
 
 ## Gold Paddle: unlocked by holding 20 coins at once. Returns ["gold"] if it
@@ -909,7 +930,16 @@ func _on_upgrade_picked(id: String) -> void:
 	pending_pick = []
 	_grant_upgrade(id)
 	if _is_boss_step():
-		floor_number += 1          # boss beaten: on to the next floor
+		if floor_number >= _final_floor():
+			# Arcade loop: the run starts over from floor 1, one heat hotter,
+			# with your build and coins. Opponents and bosses can come back.
+			heat += 1
+			loops_cleared += 1
+			floor_number = 1
+			used.clear()
+			used_bosses.clear()
+		else:
+			floor_number += 1      # boss beaten: on to the next floor
 		step = 0
 		beaten.clear()
 		_start_floor()
@@ -2518,6 +2548,11 @@ func _score(side: int, b: Ball = null) -> void:
 	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
 	hot_streak[side] += 1
 	last_scorer = side
+	if side == 0:
+		score_streak += 1
+		_add_score(Scoring.POINT)
+	else:
+		score_streak = 0           # conceding breaks the streak (Second Wind doesn't save it)
 	if side == 1 and _combo("heat_check") and not heat_check_used:
 		heat_check_used = true     # Heat Check: the first conceded point doesn't cool you
 	else:
@@ -2571,22 +2606,29 @@ func _score(side: int, b: Ball = null) -> void:
 			if scores[1] == 0:
 				last_win_bonus += Upgrades.FLAWLESS_COINS * stacks("flawless")
 			coins += last_win_bonus
+			var base: int = Scoring.MARGIN * (scores[0] - scores[1])
+			if scores[1] == 0:
+				base += Scoring.FLAWLESS
+			if opponent.get("fork", false) or str(opponent.get("key", "")).begins_with("elite:"):
+				base += Scoring.ELITE
+			if opponent.get("boss", false):
+				base += Scoring.BOSS
+			_add_score(base)
 			beaten.append(opponent.name)
 			if not opponent.get("boss", false):
 				used.append(opponent.key)
 			matches_won += 1
 			sfx.play("win")
 			_check_unlocks()
+			loop_note = ""
 			if _is_boss_step() and floor_number >= _final_floor():
-				state = State.RUN_WON
-				_finish_run(true)
-			else:
-				state = State.MATCH_WON
-				# Roll the pick now, so quitting before it shows can't reroll it.
-				pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(),
-						opponent.get("fork", false))
-				_save_run("pick")
-				_after_match_delay(PICK_DELAY, _show_picker)
+				_loop_cleared()            # arcade loop: the pick, then floor 1 at heat + 1
+			state = State.MATCH_WON
+			# Roll the pick now, so quitting before it shows can't reroll it.
+			pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(),
+					opponent.get("fork", false))
+			_save_run("pick")
+			_after_match_delay(PICK_DELAY, _show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
 			second_wind_used = true
 			last_stand_next = _combo("last_stand")
@@ -2794,11 +2836,12 @@ func _show_run_setup() -> void:
 	balls.clear()
 	run_end_note = ""
 	unlock_note = ""
-	var start_heat: int = god_heat if god_mode else int(save.data.get("last_heat", 0))
+	var start_heat: int = god_heat if god_mode else 0   # arcade loops: every game starts at heat 0
 	var setup := RunSetup.new()
-	setup.setup(start_heat, save.heat_unlocked(), save.free_rerolls(), save.data.history, god_mode,
+	setup.setup(start_heat, save.best_heat(), save.free_rerolls(), save.data.history, god_mode,
 			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary(),
 			{unlocked = save.meta_unlocked(Meta.UNLOCK_HEAT), sparks = save.data.sparks, on = save.data.meta_on})
+	setup.set_high_scores(save.data.high_scores, save.data.high_scores_sprint)
 	setup.start.connect(_new_run)
 	setup.meta_shop_requested.connect(_open_meta_shop)
 	setup.meta_toggled.connect(func(on: bool):
@@ -2832,56 +2875,91 @@ func _open_meta_shop() -> void:
 	add_child(shop)
 
 
-## The run just ended: log it, unlock the next heat on a win (not in God
-## Mode), earn Sparks, and save.
-func _finish_run(won: bool) -> void:
+## Adds `base` x the multiplier to this game's score (not in the demo
+## rally or versus) and pops the score line.
+func _add_score(base: int) -> void:
+	if attract or versus:
+		return
+	run_score += Scoring.points(base, heat, score_streak)
+	if is_instance_valid(score_label):
+		_pop_label(score_label)
+
+
+## The final boss is beaten: the run is cleared. Pays the loop bonus, unlocks
+## what a won run used to (the next heat, its paddle, achievements; not in
+## God Mode or Sprint), and pays this loop's Sparks. The game goes on: after
+## the pick, _on_upgrade_picked starts floor 1 again at heat + 1.
+func _loop_cleared() -> void:
 	var shop_was_open := save.meta_unlocked(Meta.UNLOCK_HEAT)
-	save.clear_run()
-	if not won:
-		music.want("")             # a lost run fades to silence
-	_show_run_end_buttons(won)
-	run_end_note = ""
-	if not won and _check_coin_unlock().size() > 0:
-		run_end_note = "UNLOCKED: Gold Paddle"
-	if won and sprint:
-		run_end_note = "Sprint won! Win a full 8-floor run to unlock the next heat"
-	elif won and not god_mode:
+	_add_score(Scoring.LOOP)
+	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["SPRINT" if sprint else "RUN", heat + 1,
+			heat + 1, Scoring.format(Scoring.points(Scoring.LOOP, heat, score_streak))]
+	var notes := []
+	if not god_mode and not sprint:
 		steam.unlock("WIN_RUN")
-		steam.unlock(Achievements.for_heat(heat))
-		var unlocked := save.record_win(heat, Opponents.MAX_HEAT)
-		if unlocked >= 0:
-			run_end_note = "HEAT %d UNLOCKED!" % unlocked
+		steam.unlock(Achievements.for_heat(heat + 1))
+		var best := save.record_loop(heat)
+		if best >= 0:
+			notes.append("NEW BEST: HEAT %d" % best)
 			for id in Paddles.ORDER:
-				if Paddles.ALL[id].get("unlock_heat", -1) == unlocked:
-					run_end_note += "  ·  %s unlocked" % Paddles.ALL[id].name
-		if save.data.heats_won.size() == 1 and save.data.heats_won[0] == heat:
-			run_end_note += ("  ·  " if run_end_note != "" else "") + "Free rerolls: 1 per pick and shop"
-	if won and unlock_note != "":
-		run_end_note = unlock_note + ("\n" + run_end_note if run_end_note != "" else "")
-	var sparks := 0
+				if Paddles.ALL[id].get("unlock_heat", -1) == best:
+					notes.append("%s unlocked" % Paddles.ALL[id].name)
+			if best <= SaveData.FREE_REROLLS_MAX:
+				notes.append("Free rerolls: %d per pick and shop" % best)
+		_check_paddle_achievement()
+	notes.append_array(_pay_sparks(_final_floor(), not sprint, shop_was_open))
+	if not notes.is_empty():
+		loop_note += "\n" + "  ·  ".join(notes)
+	save.save_file()
+
+
+## Sparks for the floors cleared in this loop, at this loop's heat
+## (`win` adds the run-win bonus; `shop_was_open` = before this loop's
+## unlocks, for the "META SHOP UNLOCKED" note). Returns the note to show, if any.
+func _pay_sparks(cleared: int, win: bool, shop_was_open := true) -> Array:
+	if god_mode:
+		return []
+	var sparks := Meta.sparks_for_run(cleared, win, heat)
+	save.data.sparks += sparks
+	run_sparks += sparks
+	if not save.meta_unlocked(Meta.UNLOCK_HEAT):
+		return []                  # earned from the first run, shown once the shop is open
+	var note := "+%d Sparks (%d in all)" % [sparks, save.data.sparks]
+	if not shop_was_open:
+		note = "META SHOP UNLOCKED (on the pre-run screen)  ·  " + note
+	return [note]
+
+
+## The game is over (a lost match with no Second Wind): log it, pay the
+## Sparks for this loop's floors, enter the high-score table, and save.
+func _finish_run(_won := false) -> void:
+	save.clear_run()
+	music.want("")                 # a lost game fades to silence
+	run_end_note = ""
+	var paddles_new: Array = _check_coin_unlock() + _check_score_unlock()
+	if not paddles_new.is_empty():
+		run_end_note = "UNLOCKED: " + ", ".join(paddles_new.map(func(id): return Paddles.ALL[id].name))
+	var notes := _pay_sparks(floor_number - 1, false)
+	if not notes.is_empty():
+		run_end_note = notes[0] if run_end_note == "" else run_end_note + "\n" + notes[0]
+	score_rank = 0
 	if not god_mode:
-		# Sparks are earned from the first run, but only shown once the shop is open.
-		var cleared := floor_number if won else floor_number - 1
-		sparks = Meta.sparks_for_run(cleared, won and not sprint, heat)   # a Sprint win: floors only
-		save.data.sparks += sparks
-		var note := ""
-		if save.meta_unlocked(Meta.UNLOCK_HEAT):
-			note = "+%d Sparks (%d in all)" % [sparks, save.data.sparks]
-			if not shop_was_open:
-				note = "META SHOP UNLOCKED (on the pre-run screen)  ·  " + note
-		if note != "":
-			run_end_note = note if run_end_note == "" else run_end_note + "\n" + note
+		score_rank = save.add_high_score({
+			score = run_score, heat = heat, floor = floor_number, paddle = paddle_def.name, loops = loops_cleared,
+			date = Time.get_datetime_string_from_system(false, true),
+		}, sprint, Scoring.HIGH_SCORES_MAX)
 	save.add_history({
 		date = Time.get_datetime_string_from_system(false, true),
-		heat = heat, won = won, floor = floor_number, matches = matches_won,
+		heat = heat, won = false, floor = floor_number, matches = matches_won,
 		paddle = paddle_def.name,
-		beaten_by = "" if won else opponent.name,
-		upgrades = _upgrade_summary(), god = god_mode, sparks = sparks,
-		meta = not run_meta.is_empty(), sprint = sprint,
+		beaten_by = opponent.name,
+		upgrades = _upgrade_summary(), god = god_mode, sparks = run_sparks,
+		meta = not run_meta.is_empty(), sprint = sprint, score = run_score,
 	})
 	save.save_file()
+	_show_run_end_buttons(false)
 	if not god_mode:
-		_check_paddle_achievement()    # Gold (coins) and the heat paddles unlock here
+		_check_paddle_achievement()    # Gold (coins) unlocks here
 
 
 # --- Mid-run save -------------------------------------------------------------
@@ -2902,6 +2980,7 @@ func _save_run(phase := "map") -> void:
 		hot_streak = hot_streak[0], run_meta = run_meta, meta_rerolls = meta_rerolls,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight, sprint = sprint,
+		run_score = run_score, score_streak = score_streak, run_sparks = run_sparks, loops_cleared = loops_cleared,
 	}
 	if phase == "match":
 		run.match = {scores = scores, shields = shields, ai_growth = ai_growth, phase2 = phase2,
@@ -2919,9 +2998,10 @@ func _saved_run_summary() -> String:
 	var where: String = "mid-match vs %s %d–%d" % [run.opponent.name, run.match.scores[0],
 			run.match.scores[1]] if run.phase == "match" else "on the map"
 	var sprint_run: bool = run.get("sprint", false)
-	return "%sFloor %d/%d · heat %d · %s · %d coins · %s" % ["Sprint · " if sprint_run else "",
+	return "%sFloor %d/%d · heat %d · score %s · %s · %d coins · %s" % ["Sprint · " if sprint_run else "",
 			run.floor_number, SPRINT_FLOORS if sprint_run else Opponents.FINAL_FLOOR,
-			run.heat, Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
+			run.heat, Scoring.format(int(run.get("run_score", 0))),
+			Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
 
 
 ## Picks the saved run back up where it was left.
@@ -2963,6 +3043,11 @@ func _continue_run() -> void:
 	god_heat = run.god_heat
 	god_fight = run.god_fight
 	sprint = run.get("sprint", false)
+	run_score = int(run.get("run_score", 0))
+	score_streak = int(run.get("score_streak", 0))
+	run_sparks = int(run.get("run_sparks", 0))
+	loops_cleared = int(run.get("loops_cleared", 0))
+	loop_note = ""
 	ai_owned = {}
 	walls.clear()
 	scores = [0, 0]
@@ -2987,8 +3072,8 @@ func _run_summary(won: bool) -> String:
 				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
 				(" · GOD MODE" if god_mode else "") + (" · SPRINT" if sprint else "")]
 				+ (" · meta boosts %s" % str(run_meta) if not run_meta.is_empty() else ""),
-		"Result: %s" % ("WON the run" if won else "lost to %s on floor %d, %d–%d" % [opponent.name,
-				floor_number, scores[0], scores[1]]),
+		"Result: score %s · lost to %s on floor %d at heat %d, %d–%d" % [Scoring.format(run_score),
+				opponent.name, floor_number, heat, scores[0], scores[1]],
 		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, _final_floor(),
 				matches_won, coins],
 		"Upgrades: %s" % (_upgrade_summary() if _upgrade_summary() != "" else "none"),
@@ -3057,16 +3142,19 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(l)
 		return l
-	var title := "SPRINT COMPLETE" if won and sprint else ("RUN COMPLETE" if won else "RUN OVER")
 	var lines: Array[Label] = []
-	lines.append(add.call(title, 64, accent))
-	if won:
-		lines.append(add.call("%s is beaten" % opponent.name, 24, UIStyle.COLOR_TEXT))
-	else:
-		lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
-				24, UIStyle.COLOR_TEXT))
-	lines.append(add.call("%d match%s won  ·  floor %d / %d  ·  heat %d" % [matches_won,
-			"" if matches_won == 1 else "es", floor_number, _final_floor(), heat], 18, UIStyle.COLOR_DIM))
+	lines.append(add.call("GAME OVER", 64, accent))
+	lines.append(add.call("SCORE %s" % Scoring.format(run_score), 40, Color(1.0, 0.85, 0.3)))
+	if score_rank == 1:
+		lines.append(add.call("NEW HIGH SCORE!", 24, Color(1.0, 0.85, 0.3)))
+	elif score_rank > 1:
+		lines.append(add.call("#%d on the %shigh scores" % [score_rank, "Sprint " if sprint else ""],
+				20, Color(1.0, 0.85, 0.3)))
+	lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
+			24, UIStyle.COLOR_TEXT))
+	lines.append(add.call("%d run%s cleared  ·  heat %d  ·  floor %d / %d  ·  %d match%s won" % [loops_cleared,
+			"" if loops_cleared == 1 else "s", heat, floor_number, _final_floor(), matches_won,
+			"" if matches_won == 1 else "es"], 18, UIStyle.COLOR_DIM))
 	var build := _upgrade_summary()
 	if build != "":
 		lines.append(add.call(build, 16, UIStyle.COLOR_DIM))
@@ -3078,12 +3166,12 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	var t := create_tween()
 	for i in lines.size():
 		t.tween_property(lines[i], "modulate:a", 1.0, 0.18)
-		if i >= 3:
+		if i >= 4:
 			t.tween_callback(sfx.play.bind("buy"))
-		t.tween_interval(0.12 if i < 3 else 0.3)
+		t.tween_interval(0.12 if i < 4 else 0.3)
 	t.tween_property(buttons, "modulate:a", 1.0, 0.2)
-	if won:
-		_fireworks(accent)
+	if score_rank == 1:
+		_fireworks(accent)         # a new high score
 
 
 ## Each opponent's paddle carries its own mark, so players learn who is who
@@ -3273,7 +3361,7 @@ func _fireworks(color: Color) -> void:
 		rings.append({pos = at, life = 0.5, max_life = 0.5, radius = 90.0, color = color})
 		sfx.play("wallbreak")
 		await get_tree().create_timer(0.35).timeout
-		if state != State.RUN_WON:
+		if state != State.RUN_OVER:
 			return
 
 
@@ -3318,7 +3406,7 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 		active_id = god_active
 		god_heat = heat
 	else:
-		save.data.last_heat = heat
+		heat = 0                   # arcade loops: every game starts cold
 	save.data.last_paddle = paddle_id
 	save.save_file()
 	# The starting paddle's upgrades (on top of a God Mode loadout, capped).
@@ -3329,6 +3417,11 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 		owned[id] = mini(n, cap) if cap >= 0 else n
 	second_wind_used = false
 	hot_streak = [0, 0]
+	run_score = 0
+	score_streak = 0
+	run_sparks = 0
+	loops_cleared = 0
+	loop_note = ""
 	coins = paddle_def.get("start_coins", 0)
 	_apply_meta()
 	floor_number = 1
@@ -3374,8 +3467,9 @@ func _update_labels() -> void:
 			_pop_label(player_score_label if i == 0 else ai_score_label)
 	shown_scores = scores.duplicate()
 	for l in [player_score_label, ai_score_label, match_label, coins_label, upgrades_label,
-			active_label, ai_upgrades_label, message_label]:
+			active_label, ai_upgrades_label, message_label, score_label]:
 		l.visible = not attract    # the demo rally shows no game text
+	score_label.visible = not attract and not versus
 	if versus:
 		_update_versus_labels()
 		return
@@ -3390,6 +3484,7 @@ func _update_labels() -> void:
 	if god_mode:
 		match_label.text += "  ·  GOD MODE"
 	coins_label.text = "COINS %d" % coins
+	score_label.text = "SCORE %s   ×%.1f" % [Scoring.format(run_score), Scoring.multiplier(heat, score_streak)]
 
 	var names := []
 	for id in owned:
@@ -3421,6 +3516,8 @@ func _update_labels() -> void:
 			message_label.text = ""     # the results panel (_show_results) says it all
 		State.MATCH_WON:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
+			if loop_note != "":
+				title = loop_note
 			message_label.text = "%s\n+%d coin%s for winning %d–%d" \
 					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
 			if opponent.get("fork", false):
@@ -3437,9 +3534,9 @@ func _update_labels() -> void:
 				var hint := "VS %s" % opponent.name.to_upper()
 				if Settings.full_info:
 					hint += " — " + opponent.twist      # hidden info: just the name
-				if floor_number == 1 and step == 0:
+				if floor_number == 1 and step == 0 and matches_won == 0:
 					hint += "\nW/S, arrows, stick or mouse to move — first to %d" % _win_target(0)
-					hint += "\nEsc to pause · lose one match and the run is over"
+					hint += "\nEsc to pause · one life: lose a match and the game is over"
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
 				if active_id != "" and not save.data.get("active_taught", false) and not versus:

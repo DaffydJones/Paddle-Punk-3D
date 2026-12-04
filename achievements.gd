@@ -5,12 +5,12 @@ extends RefCounted
 ## unlocks them; nothing here needs Steam.
 
 const ALL := {
-	"WIN_RUN": {name = "Paddle Punk", desc = "Win a run"},
-	"WIN_HEAT_1": {name = "Warming Up", desc = "Win a run at heat 1"},
-	"WIN_HEAT_2": {name = "Getting Hot", desc = "Win a run at heat 2"},
-	"WIN_HEAT_3": {name = "Burning", desc = "Win a run at heat 3"},
-	"WIN_HEAT_4": {name = "Blazing", desc = "Win a run at heat 4"},
-	"WIN_HEAT_5": {name = "Meltdown", desc = "Win a run at heat 5"},
+	"WIN_RUN": {name = "Paddle Punk", desc = "Clear a run"},
+	"WIN_HEAT_1": {name = "Warming Up", desc = "Reach heat 1 in one game"},
+	"WIN_HEAT_2": {name = "Getting Hot", desc = "Reach heat 2 in one game"},
+	"WIN_HEAT_3": {name = "Burning", desc = "Reach heat 3 in one game"},
+	"WIN_HEAT_4": {name = "Blazing", desc = "Reach heat 4 in one game"},
+	"WIN_HEAT_5": {name = "Meltdown", desc = "Reach heat 5 in one game"},
 	"BEAT_GATEKEEPER": {name = "Gate Crasher", desc = "Beat The Gatekeeper"},
 	"BEAT_FORTRESS": {name = "Breach", desc = "Beat The Fortress"},
 	"BEAT_HIVE": {name = "Swatter", desc = "Beat The Hive"},
@@ -34,7 +34,8 @@ static func for_boss(id: String) -> String:
 	return key if ALL.has(key) else ""
 
 
-## The achievement for winning a run at `heat` (heat 0 has only WIN_RUN).
+## The achievement for reaching `heat` in one game (arcade loops; the API
+## names are from when they meant "win a run at heat N").
 static func for_heat(heat: int) -> String:
 	var key := "WIN_HEAT_%d" % heat
 	return key if ALL.has(key) else ""

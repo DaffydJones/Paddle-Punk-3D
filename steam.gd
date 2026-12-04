@@ -55,11 +55,11 @@ func unlock(id: String) -> void:
 func sync(save_data: Dictionary, unlocked_by: Dictionary, all_paddles: bool) -> void:
 	if not active:
 		return
-	var heats: Array = save_data.get("heats_won", [])
-	if not heats.is_empty():
+	var best := int(save_data.get("heat_unlocked", 0))   # best heat reached in one game
+	if best >= 1:
 		unlock("WIN_RUN")
-	for h in heats:
-		unlock(Achievements.for_heat(int(h)))
+	for h in range(1, best + 1):
+		unlock(Achievements.for_heat(h))
 	for id in save_data.get("unlocks", []):
 		if unlocked_by.has(id):
 			unlock(Achievements.for_boss(unlocked_by[id]))

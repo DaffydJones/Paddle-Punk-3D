@@ -13,6 +13,7 @@ extends RefCounted
 const PATH := "user://save.json"
 const VERSION := 1
 const HISTORY_MAX := 30            # runs kept in the history log, newest first
+const FREE_REROLLS_MAX := 5        # free rerolls per pick and shop visit, at most
 const RUN_VERSION := 1             # bump when the saved-run fields change; older runs are dropped
 
 var data := {}
@@ -31,14 +32,16 @@ func _init() -> void:
 static func _defaults() -> Dictionary:
 	return {
 		version = VERSION,
-		heat_unlocked = 0,         # highest heat you may pick (win at N unlocks N+1)
-		heats_won = [],            # distinct heats you've won a run at
+		heat_unlocked = 0,         # best heat reached in one game (arcade loops; before Dec 4: highest heat unlocked)
+		heats_won = [],            # distinct heats you've cleared a run at
 		unlocks = [],              # unlocked upgrade / paddle ids (milestone 7 parts 2-3)
 		history = [],              # one entry per finished run, newest first
 		sparks = 0,                # meta shop currency (earned from the first run, shown once the shop opens)
 		meta = {},                 # meta shop boost id -> level bought
 		meta_on = true,            # boosts apply to new runs (switch on the pre-run screen)
 		bosses_beaten = [],        # boss ids ever beaten (Steam achievements; not in God Mode)
+		high_scores = [],          # best games, highest first: {score, heat, floor, paddle, date}
+		high_scores_sprint = [],   # the same for Sprint games
 	}
 
 
@@ -56,6 +59,9 @@ func load_file() -> void:
 		data.sparks = int(data.sparks)
 		for id in data.meta:
 			data.meta[id] = int(data.meta[id])
+		# Before arcade loops (Dec 4) the Bowl Paddle came with heat 2; keep it.
+		if data.heat_unlocked >= 2 and not data.unlocks.has("bowl"):
+			data.unlocks.append("bowl")
 	else:
 		push_warning("Save file unreadable, starting fresh: " + path)
 
@@ -68,30 +74,37 @@ func save_file() -> void:
 	f.store_string(JSON.stringify(data, "\t"))
 
 
-func heat_unlocked() -> int:
+## The best heat reached in one game (arcade loops).
+func best_heat() -> int:
 	return data.heat_unlocked
 
 
-## Free rerolls on every upgrade pick and every shop visit: one per heat
-## you've won a run at.
+## Free rerolls on every upgrade pick and every shop visit: one per heat of
+## your best game, up to FREE_REROLLS_MAX.
 func free_rerolls() -> int:
-	return data.heats_won.size()
+	return mini(data.heat_unlocked, FREE_REROLLS_MAX)
 
 
-## Record a run won at `heat`. Returns the newly unlocked heat, or -1.
-func record_win(heat: int, max_heat: int) -> int:
+## Record a run cleared at `heat` (the game goes on at heat + 1). Returns
+## the new best heat if this game just beat the old best, or -1.
+func record_loop(heat: int) -> int:
 	if not data.heats_won.has(heat):
 		data.heats_won.append(heat)
-	var next := mini(heat + 1, max_heat)
-	if next > data.heat_unlocked:
-		data.heat_unlocked = next
-		return next
+	if heat + 1 > data.heat_unlocked:
+		data.heat_unlocked = heat + 1
+		return heat + 1
 	return -1
 
 
-## The meta shop opens once a run is won at `unlock_heat` or higher.
+## The meta shop opens once a game reaches heat `unlock_heat`.
 func meta_unlocked(unlock_heat: int) -> bool:
-	return data.heats_won.any(func(h): return h >= unlock_heat)
+	return data.heat_unlocked >= unlock_heat
+
+
+## The best score on the full-run high-score table (0 if none).
+func best_score(sprint := false) -> int:
+	var table: Array = data["high_scores_sprint" if sprint else "high_scores"]
+	return int(table[0].score) if not table.is_empty() else 0
 
 
 func meta_level(id: String) -> int:
@@ -108,6 +121,25 @@ func unlock(id: String) -> bool:
 		return false
 	data.unlocks.append(id)
 	return true
+
+
+## Enters a finished game on its high-score table (Sprint has its own).
+## Returns its place (1 = best), or 0 if it didn't make the table.
+func add_high_score(entry: Dictionary, sprint: bool, keep: int) -> int:
+	var key := "high_scores_sprint" if sprint else "high_scores"
+	var table: Array = data[key]
+	var at := table.size()
+	for i in table.size():
+		if int(entry.score) > int(table[i].score):
+			at = i
+			break
+	if at >= keep:
+		return 0
+	table.insert(at, entry)
+	if table.size() > keep:
+		table.resize(keep)
+	data[key] = table
+	return at + 1
 
 
 func add_history(entry: Dictionary) -> void:

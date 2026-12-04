@@ -75,10 +75,11 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `main.gd` | Game loop, ball physics, scoring, run flow, juice, applying upgrade effects |
 | `upgrades.gd` | Upgrade data, effect constants, rarity weights, shop prices, boss-locked upgrades |
 | `opponents.gd` | Opponents, bosses, heat tiers, floor scaling, extra twists |
+| `scoring.gd` | Arcade score: base values, multiplier, number format |
 | `paddles.gd` | Starting paddles and their unlocks |
-| `save_data.gd` | JSON save file (`user://save.json`): heat, unlocks, run history (last 30), Sparks and meta boosts |
+| `save_data.gd` | JSON save file (`user://save.json`): best heat, unlocks, high scores, run history (last 30), Sparks and meta boosts |
 | `meta.gd`, `meta_shop.gd` | Meta shop boosts and prices; its screen |
-| `run_setup.gd` | Pre-run screen: heat, starting paddle, unlocks, run history |
+| `run_setup.gd` | Pre-run screen: best heat and score, starting paddle, unlocks, high scores, recent games (heat picker in God Mode only) |
 | `run_map.gd` | Floor map (pick an opponent or a shop) |
 | `upgrade_picker.gd` | Pick 1 of 3 after a won match, with free rerolls |
 | `shop.gd` | Shop screen (buy, reroll, leave) |
@@ -119,6 +120,31 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 - **Lost match:** run over, or Second Wind replays it once.
 - **Mid-run save:** the run is saved at every map stop, after each shop purchase, between points (score, shields, walls included) and when a match is won (its upgrade choices are rolled then, so quitting can't reroll them). It's deleted when the run ends. Quitting mid-match resumes at the same score; a rally in progress is replayed from the serve. The pre-run screen shows "Continue run" when a saved run exists; starting a new run replaces it.
 - **Floor scaling:** +4% paddle speed and −6% aim error per floor past the first, bosses too (see "Difficulty ramp for 8 floors").
+
+## Arcade loops (Dec 4, built)
+
+**One life is one game. Every game starts at heat 0; beating the final boss clears the run, adds 1 heat and sends you back to floor 1 with your build, until you lose a match. The arcade score is what you chase.** Dave approved the structure and all 9 unlock moves on Dec 4 (proposal doc: https://claude.ai/artifact/6hi9nv4UHGfzp45ctmpy18). Built in `scoring.gd` and `main.gd`; smoke test `scripts/loop_test.gd`.
+
+- **Loop clear:** a "RUN N CLEARED · HEAT N NEXT" banner, the loop bonus, the usual upgrade pick, then floor 1 at heat + 1. Upgrades, coins, Active, combos and an unused Second Wind carry over. The no-repeat lists (opponents and bosses) reset each loop. Floor scaling starts over at floor 1; heat sets the tier as before.
+- **Past heat 5:** heat has no cap. Heat 6 plays Master on floors 1–4 and Grandmaster on 5–8, heat 7 Grandmaster/Legend, heat 8+ Legend all run (`HEAT_TIER_MAX` = 7).
+- **Score:** every event is its base × the multiplier. Multiplier = (1 + heat) + 0.1 per point won in a row (counting up to 10 points, so +1.0 at most). Conceding a point resets the streak; Second Wind doesn't save it. Coins are unchanged.
+
+  | Event | Base |
+  | --- | --- |
+  | Point you score | 100 |
+  | Match won | 100 per point of margin |
+  | Flawless match (3–0) | +200 |
+  | Elite beaten (fork's, or floors 5–8) | +300 |
+  | Boss beaten | 1,000 |
+  | Run (loop) cleared | 5,000 |
+
+  The bot test (every point won, so the streak always maxed) scores about 92,000–100,000 for the first full loop; real players will land lower. Numbers to tune after playtests.
+- **HUD:** "SCORE 12,340 ×2.4" under the point digits. **Game over** screen: GAME OVER, score, "NEW HIGH SCORE!" or its rank, who beat you, runs cleared and heat.
+- **High scores:** top 10 per mode (full games and Sprint kept apart, `high_scores` / `high_scores_sprint` in the save), not in God Mode. The pre-run screen shows the top 10 (two columns of 5), the Sprint best, and the last 5 games, one line each.
+- **Sprint** loops every 3 floors on its own table and still unlocks no heat, paddles by heat or score, shop or rerolls.
+- **Sparks** are paid per loop at that loop's heat (clearing pays the full run's floors, bosses and win bonus), and at game over for the floors cleared in the loop you lost on.
+- **Mid-run save** also keeps the score, streak, Sparks so far and runs cleared.
+- **Open, to decide after playtests (Dec 4):** whether later loops should be shorter than 8 floors; whether the build should carry over or each loop start fresh; the score values and streak bonus.
 
 ## Upgrades
 
@@ -241,7 +267,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
 ## Meta-progression (built)
 
-**Up to heat 2, progress between runs unlocks variety, not raw power, so skill stays the main way to win. Past heat 2, a small, capped meta shop lets players buy permanent stat boosts so high heat stays winnable (Nov 30, see "Meta shop").**
+**Changed Dec 4 by arcade loops: heat is no longer picked; it counts runs cleared in one game. Unlocks below that say "heat" now mean the best heat reached in one game.** Up to heat 2, progress between runs unlocks variety, not raw power, so skill stays the main way to win. Past heat 2, a small, capped meta shop lets players buy permanent stat boosts so high heat stays winnable (Nov 30, see "Meta shop").**
 
 - **Save file:** heat unlocked, heats won, unlocked upgrades and paddles, run history (last 30 runs).
 - **Pre-run screen:** choose heat and starting paddle, see unlocks and the last 5 runs.
@@ -254,10 +280,10 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   | Glass | Starts with 2× Heavy Hit; 20% shorter | Win a match without conceding a point |
   | Brick | 40% taller; 20% slower | Beat The Wall |
   | Gold | Starts with Lucky Coin and 5 coins | Hold 20 coins at once |
-  | Mountain | Bulging face: tip hits fly off steeper (×1.6 tilt, up to ~66°) | Unlock heat 1 |
-  | Bowl | Hollow face: off-centre hits bend back to the middle (tilt reversed, ×0.6) | Unlock heat 2 |
+  | Mountain | Bulging face: tip hits fly off steeper (×1.6 tilt, up to ~66°) | Clear a run (was: unlock heat 1) |
+  | Bowl | Hollow face: off-centre hits bend back to the middle (tilt reversed, ×0.6) | Score 100,000 in one full game (was: unlock heat 2; old saves that had heat 2 keep it) |
 
-- **Heat 0–5:** winning a run at heat N unlocks heat N+1; each distinct heat won gives one free reroll per pick and shop visit. Heat sets the AI difficulty tier:
+- **Heat 0–5 (arcade loops since Dec 4):** heat starts at 0 every game and goes up 1 per run cleared (God Mode can still pick it). Free rerolls per pick and shop visit = the best heat you've reached in one game, at most 5 (was: one per heat won). Steam achievements WIN_HEAT_N now mean "reach heat N in one game"; WIN_RUN means "clear a run". Heat sets the AI difficulty tier:
 
   | Tier | Paddle speed | Aim error | Misreads | Heat |
   | --- | --- | --- | --- | --- |
@@ -276,7 +302,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
 
 ### Meta shop (Nov 30, approved for playtest, built Dec 1)
 
-**A permanent stat shop, unlocked by winning a run at heat 2** (the same win that unlocks heat 3), just before the expected difficulty wall at heat 3–4. Open to change after playtests.
+**A permanent stat shop, unlocked by clearing your first run (reaching heat 1 in a game; Dec 4, was: winning a run at heat 2)** (the same win that unlocks heat 3), just before the expected difficulty wall at heat 3–4. Open to change after playtests.
 
 - **Meta currency (working name: Sparks):** earned on every run, win or lose: 1 per floor cleared, 2 per boss beaten, 5 for winning, all × (1 + heat ÷ 2). A heat-2 win pays about 58. Sparks are earned from the first run but stay hidden until the shop unlocks, so the first visit already has some to spend.
 - **Stat boosts, 5 levels each, costing 20 / 40 / 70 / 110 / 160 Sparks:**
@@ -687,6 +713,7 @@ Notes:
 - **Nov 25 (second pass): mid-run save, 8-floor ramp, Elite scaling, 2% shop card and the "Pro" tier rename approved to build. 6 stops per floor kept until playtested. Elite versions count separately for no-repeat. The Bounty gets made-up tiers above Master (Grandmaster, Legend), to playtest. The Eclipse never affects your paddle. Boss-locked upgrades depend on the boss draw. More upgrades needed for 8 floors.**
 - **Nov 30 (after playtesting): economy rework: base payout is the win margin only; Lucky Coin is the per-point upgrade, capped at 3 stacks. 15 more upgrades approved (44 in all). Meta shop with permanent stat boosts, bought with Sparks and unlocked by a heat-2 win, approved for playtest. The progression pillar is amended: variety up to heat 2, small capped stat boosts after. The AI is not changed for now.**
 - **Dec 3: upgrade combos.** 12 pairs, each approved by Dave, switch on a new rule once you hold both halves at max stacks (player only; a Saboteur switch-off of either half turns it off). A banner names the combo when it switches on (plus its effect with design info on), the HUD build line and run summary list it, and discovered combos are kept in the save (`combos_found`) for a future compendium. No picker marks for combo pieces yet. Table in `upgrades.gd` (`COMBOS`): Bank Shot, Bulwark, Pinpoint, Smoke and Mirrors, Wither, Momentum, Knuckleball, Compound Interest, Double Vision, Last Stand, Locked In, Heat Check.
+- **Dec 4: arcade loops.** One life = one game; clearing the run loops to floor 1 at heat + 1 with your build; score × (1 + heat + streak) is the chase, with high-score tables. Heat picker removed. Moved unlocks: Mountain = clear a run, Bowl = 100,000 in one game, meta shop = first cleared run, free rerolls = best heat (max 5), Sparks per loop, heat achievements = reach heat N, Sprint loops on its own table. Loop length, build carry-over and score numbers to be tested before a final call.
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
 ## Open questions

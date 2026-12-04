@@ -314,7 +314,8 @@ const FLOOR_AIM_BONUS := 0.06      # -6% aim error per floor
 # a chance to misread the ball. A run's heat picks the tiers: heat 0 is
 # Rookie and heat 1 Intermediate all run; from heat 2, floors 1-4 play the
 # tier below the heat and floors 5-8 the tier equal to it. Grandmaster and
-# Legend are only reached through tier_bonus (The Bounty, not built yet).
+# Legend are reached by The Bounty's tier_bonus, and by arcade loops past
+# heat 5 (heat keeps climbing with no cap; the tier stops at Legend).
 const TIERS := [
 	{name = "Rookie", speed_mult = 0.85, aim_mult = 1.5, misread = 0.25},
 	{name = "Intermediate", speed_mult = 0.92, aim_mult = 1.25, misread = 0.12},
@@ -326,7 +327,7 @@ const TIERS := [
 	{name = "Legend", speed_mult = 1.45, aim_mult = 0.15, misread = 0.0},
 ]
 const MAX_HEAT := 5
-const HEAT_TIER_MAX := 5           # heat alone never goes past Master
+const HEAT_TIER_MAX := 7           # arcade loops past heat 5 reach Grandmaster (heat 6) and Legend (heat 7+)
 
 # The Leech: paddle growth per coin stolen this match, and its cap.
 const LEECH_GROWTH := 0.1

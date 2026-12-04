@@ -1,14 +1,15 @@
 extends RefCounted
 ## Meta shop (DESIGN.md "Meta shop"): permanent, capped boosts bought with
 ## Sparks, a currency earned on every run, win or lose. The shop unlocks
-## with a run won at heat 2; Sparks are earned (and saved) from the first run
-## but stay hidden until then. Data only: main.gd applies the boosts and
+## after your first cleared run (reaching heat 1, arcade loops); Sparks are
+## earned (and saved) from the first game but stay hidden until then. Data only: main.gd applies the boosts and
 ## meta_shop.gd is the screen. Numbers are first guesses, to tune in playtests.
 
-const UNLOCK_HEAT := 2             # win a run at this heat (or higher) to open the shop
+const UNLOCK_HEAT := 1             # reach this heat in a game to open the shop (was: win at heat 2)
 
-# Sparks for a run: per floor cleared, per boss beaten, for winning, all
-# x (1 + heat / 2). A heat-2 win pays (8 + 16 + 5) x 2 = 58.
+# Sparks for a loop: per floor cleared, per boss beaten, for clearing the
+# run, all x (1 + heat / 2) at the heat that loop was played at. Paid at
+# each loop clear and at game over. Clearing heat 2 pays (8 + 16 + 5) x 2 = 58.
 const SPARKS_PER_FLOOR := 1
 const SPARKS_PER_BOSS := 2
 const SPARKS_FOR_WIN := 5
