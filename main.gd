@@ -39,6 +39,10 @@ const Sfx := preload("res://sfx.gd")
 const Music := preload("res://music.gd")
 const Marks := preload("res://marks.gd")
 const Compendium := preload("res://compendium.gd")
+const Twists := preload("res://twists.gd")
+const TwistPicker := preload("res://twist_picker.gd")
+const Events := preload("res://events.gd")
+const EventScreen := preload("res://event_screen.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
 		reduce_flashing = false}
 const Ball := preload("res://ball.gd")
@@ -247,7 +251,20 @@ var daily := false                 # Daily run: today's seeded Sprint, the same 
 var daily_date := ""               # …its UTC date, which seeds every draw
 var daily_scored := false          # …the day's one scored try (later tries are practice)
 var daily_draws := {}
-var daily_note := ""               # …the game-over line about today's daily              # …draws made at this map stop, per kind (seeds each one)
+var daily_note := ""
+var twists: Array = []             # loop twists held this game (twists.gd), in the order picked
+var cold_serve := false
+var pending_twists: Array = []
+var event_stop := -1               # map events: this floor's match stop that offers the "?" card
+var used_events: Array = []        # …events seen this loop (none repeats in a loop)
+var wager := 0                     # Wager: coins riding on the next match (paid double on a flawless win)
+var blood_pacts := 0               # Blood Pact: each one leaves your paddle 10% shorter
+var rival_id := ""                 # The Rival: the opponent it plays like, drawn once a game
+var rival_meetings := 0            # …times met this game
+var rival_wins := 0                # …times beaten this game
+var slot_pulls := 0                # Slot Machine: pulls at this machine
+var cabinet_time := 0.0            # Arcade Cabinet: seconds left in its rally
+var event_node: Node = null        # the event screen while open     # twists offered after a loop clear, until one is picked (or skipped)            # Cold Start: the next serve is the match's first               # …the game-over line about today's daily              # …draws made at this map stop, per kind (seeds each one)
 var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
 var pointer_y := 324.0             # …the pointer's height on the field
 var last_scorer := -1              # side that won the last point (-1 = none yet this match)
@@ -387,8 +404,10 @@ func _physics_process(delta: float) -> void:
 		_reset_ball()
 
 	clock += delta
+	_tick_cabinet(delta)
 	music.in_play = state == State.SERVING or state == State.PLAYING
-	active_cooldown = maxf(active_cooldown - delta * opponent.get("jam_rate", 1.0), 0.0)   # The Jammer slows it
+	active_cooldown = maxf(active_cooldown - delta * opponent.get("jam_rate", 1.0)    # The Jammer slows it
+			/ (Twists.LOCKDOWN if _twist("lockdown") else 1.0), 0.0)                # …and Lockdown
 	dash_timer = maxf(dash_timer - delta, 0.0)
 	bruise_timer = maxf(bruise_timer - delta, 0.0)
 	ai_dash_timer = maxf(ai_dash_timer - delta, 0.0)
@@ -584,6 +603,8 @@ func _start_attract() -> void:
 	attract = true
 	sfx.quiet = true
 	owned = {}
+	twists = []                    # the game is over: no twists in the demo rally
+	_sync_twists()
 	ai_owned = {}
 	active_id = ""
 	opponent = Opponents.make(ATTRACT_OPPONENT, "", 3, 3)
@@ -773,8 +794,13 @@ func _paddle_size(side: int) -> Vector2:
 	if side == 0:
 		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
 		h *= 1.0 + Meta.value("paddle_size", run_meta.get("paddle_size", 0))
+		if _twist("cramped"):
+			h *= 1.0 - Twists.CRAMPED
+		h *= pow(1.0 - Events.BLOOD_PACT_SHRINK, blood_pacts)
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
+		if _twist("big_guns"):
+			h *= 1.0 + Twists.BIG_GUNS
 		if opponent.has("hydra_start") and ai_mains.size() > 1:
 			h *= opponent.hydra_height     # The Hydra's pieces
 	return Vector2(PADDLE_SIZE.x, h)
@@ -795,6 +821,8 @@ func _paddle_speed(side: int) -> float:
 		speed *= 1.0 - opponent.bruise_slow    # The Bruiser (Dash ignores it)
 	if side == 1 and phase2:
 		speed *= opponent.get("phase2_speed_mult", 1.0)   # The Gatekeeper
+	if side == 1 and _twist("fast_hands"):
+		speed *= 1.0 + Twists.FAST_HANDS
 	if side == 1 and ai_dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
 	return speed
@@ -813,11 +841,13 @@ func _comeback(side: int) -> bool:
 ## compounding, so the bonus stays the same size all rally long.
 ## Hot Streak and Off-Speed scale it too (Off-Speed counts every return).
 func _return_speed(side: int) -> float:
-	rally_speed = minf(rally_speed * BALL_SPEEDUP, BALL_MAX_SPEED)
+	rally_speed = minf(rally_speed * BALL_SPEEDUP, _max_rally_speed())
 	var speed := rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit")) \
 			* (1.0 - Upgrades.DRAG_BONUS * side_stacks(1 - side, "drag"))
 	if side == 0:
 		speed *= 1.0 + Meta.value("return_speed", run_meta.get("return_speed", 0))
+		if _twist("headwind"):
+			speed *= 1.0 - Twists.HEADWIND
 	speed *= 1.0 + Upgrades.HOT_STREAK_BONUS * side_stacks(side, "hot_streak") \
 			* mini(hot_streak[side], Upgrades.HOT_STREAK_MAX)
 	var off := side_stacks(side, "off_speed")
@@ -839,11 +869,39 @@ func _coin_mult() -> int:
 	return opponent.get("coin_mult", 1)
 
 
-## Points a side needs to win the match (Overtime lowers yours).
+## Points a side needs to win the match (Overtime lowers yours; the Long
+## Game twist adds one for both sides).
 func _win_target(side: int) -> int:
 	if versus:
 		return versus_target
-	return maxi(1, WIN_SCORE - side_stacks(side, "overtime"))
+	return maxi(1, WIN_SCORE + (1 if _twist("long_game") else 0) - side_stacks(side, "overtime"))
+
+
+## Has `side` won the match? Deuce (twist): only with a 2-point lead.
+func _match_won(side: int) -> bool:
+	if scores[side] < _win_target(side):
+		return false
+	return not _twist("deuce") or scores[side] - scores[1 - side] >= 2
+
+
+func _twist(id: String) -> bool:
+	return twists.has(id)
+
+
+## Loop twists' share of the score multiplier.
+func _twist_mult() -> float:
+	return Twists.MULT * twists.size()
+
+
+## Inflation's shop prices follow the twists held.
+func _sync_twists() -> void:
+	Upgrades.price_bump = Twists.INFLATION_PRICE if _twist("inflation") else 0
+	Upgrades.reroll_bump = Twists.INFLATION_REROLL if _twist("inflation") else 0
+
+
+## Rally speed cap (Redline raises it).
+func _max_rally_speed() -> float:
+	return Twists.REDLINE_MAX if _twist("redline") else BALL_MAX_SPEED
 
 
 ## Daily run: seeds the next draw of kind `tag` (map cards, boss, upgrade
@@ -864,9 +922,9 @@ func _daily_unseed() -> void:
 
 
 ## Upgrade picks roll the same way everywhere: seeded on a daily run.
-func _roll_pick(rare: bool) -> Array:
+func _roll_pick(rare: bool, legendary := false) -> Array:
 	_daily_seed("pick")
-	var out := Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+	var out := Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare, legendary)
 	_daily_unseed()
 	return out
 
@@ -961,9 +1019,10 @@ func _show_picker() -> void:
 	_wipe()
 	var picker := UpgradePicker.new()
 	# The fork's Elite pays a Rare-or-better pick.
-	var rare: bool = opponent.get("fork", false)
+	var rare := _rare_pick()
+	var legendary := _legendary_pick()
 	if pending_pick.is_empty():
-		pending_pick = _roll_pick(rare)
+		pending_pick = _roll_pick(rare, legendary)
 	# Free rerolls: this pick's own first, then the meta shop's run-wide ones.
 	var free := _free_rerolls()
 	var used := [0]
@@ -971,7 +1030,7 @@ func _show_picker() -> void:
 		used[0] += 1
 		if used[0] > free:
 			meta_rerolls -= 1
-		pending_pick = _roll_pick(rare)
+		pending_pick = _roll_pick(rare, legendary)
 		_save_run("pick")
 		return pending_pick
 	picker.setup(pending_pick, owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
@@ -993,8 +1052,21 @@ func _on_upgrade_picked(id: String) -> void:
 			floor_number = 1
 			used.clear()
 			used_bosses.clear()
-		else:
-			floor_number += 1      # boss beaten: on to the next floor
+			used_events.clear()
+			step = 0
+			beaten.clear()
+			_start_floor()
+			_prepare_step()
+			# Loop twist: pick 1 of 3 before floor 1 starts again.
+			_daily_seed("twist")
+			pending_twists = Twists.roll(twists)
+			_daily_unseed()
+			if not pending_twists.is_empty():
+				_show_twist_picker()
+				return
+			_show_map()
+			return
+		floor_number += 1          # boss beaten: on to the next floor
 		step = 0
 		beaten.clear()
 		_start_floor()
@@ -1002,6 +1074,26 @@ func _on_upgrade_picked(id: String) -> void:
 		step += 1
 	_prepare_step()
 	_show_map()
+
+
+## The loop twist pick (pending_twists), saved so quitting can't reroll it.
+func _show_twist_picker() -> void:
+	_save_run("twist")
+	_wipe()
+	state = State.MAP
+	var picker := TwistPicker.new()
+	picker.setup(pending_twists, twists)
+	picker.picked.connect(func(id: String):
+		pending_twists = []
+		if id != "":
+			twists.append(id)
+			run_log.append("twist: %s" % Twists.ALL[id].name)
+			_sync_twists()
+			if _twist("bodyguard") and _is_boss_step():
+				_prepare_step()
+		_show_map())
+	add_child(picker)
+	_update_labels()
 
 
 ## Compendium counts (save_data.gd codex_add), saved at once. Not in God Mode.
@@ -1058,6 +1150,350 @@ func _announce_combo(id: String) -> void:
 	t.tween_interval(2.6)
 	t.tween_property(col, "modulate:a", 0.0, 0.4)
 	t.tween_callback(layer.queue_free)
+
+
+# --- Map events (events.gd) ---------------------------------------------------
+
+## The "?" card's event for this stop: one not seen this loop whose
+## conditions hold, or "" if none fits. Called inside the map's seeded draw.
+func _roll_event() -> String:
+	var pool := Events.ALL.keys().filter(func(id): return not used_events.has(id) and _event_fits(id))
+	return pool.pick_random() if not pool.is_empty() else ""
+
+
+func _event_fits(id: String) -> bool:
+	match id:
+		"repair":
+			return second_wind_used and stacks("second_wind") > 0
+		"rematch":
+			return not _rematch_bosses().is_empty()
+		"back_alley", "scrapyard":
+			return not _held_stacks().is_empty()
+		"workshop":
+			return not _workshop_ids().is_empty()
+		"blood_pact":
+			return not _legendaries().is_empty()
+		"mystery":
+			return not _mystery_ids().is_empty()
+	return true
+
+
+## Bosses beaten earlier in this loop (this floor's isn't beaten yet).
+func _rematch_bosses() -> Array:
+	return used_bosses.filter(func(id): return id != floor_boss)
+
+
+## Upgrade ids you could give up or sell: each stack held, and your Active.
+func _held_stacks() -> Array:
+	var ids := owned.keys().filter(func(id): return owned[id] > 0)
+	if active_id != "":
+		ids.append(active_id)
+	return ids
+
+
+func _workshop_ids() -> Array:
+	return owned.keys().filter(func(id): return owned[id] > 0 and not Upgrades.is_maxed(id, owned[id]))
+
+
+func _legendaries() -> Array:
+	var ex := _excluded_upgrades()
+	return Upgrades.POOL.filter(func(id): return Upgrades.ALL[id].rarity == "Legendary" \
+			and not Upgrades.is_maxed(id, owned.get(id, 0)) and not ex.has(id))
+
+
+func _mystery_ids() -> Array:
+	return Opponents.ALL.keys().filter(func(id): return not Opponents.ALL[id].get("boss", false) \
+			and Opponents.ALL[id].has("elite") and not used.has(Opponents.key_of(id, true)))
+
+
+func _rare_pick() -> bool:
+	return opponent.get("fork", false) or opponent.get("rare_pick", false)
+
+
+func _legendary_pick() -> bool:
+	return opponent.get("legendary_pick", false)
+
+
+func _open_event(id: String) -> void:
+	used_events.append(id)
+	run_log.append("event: %s" % Events.ALL[id].name)
+	if id == "training":
+		_training_room()
+		return
+	_wipe()
+	slot_pulls = 0
+	var screen := EventScreen.new()
+	event_node = screen
+	screen.setup(Events.ALL[id].name, Events.ALL[id].text, _event_options(id))
+	screen.chosen.connect(_on_event_choice.bind(id))
+	add_child(screen)
+	_update_labels()
+
+
+func _walk_option(label := "Walk away") -> Dictionary:
+	return {id = "walk", label = label}
+
+
+## The first step's choices for event `id`.
+func _event_options(id: String) -> Array:
+	var opts := []
+	match id:
+		"back_alley", "scrapyard":
+			opts.append({id = "list", label = "Choose an upgrade"})
+		"workshop":
+			opts.append({id = "list", label = "Choose an upgrade  ·  %d coins" % Events.WORKSHOP_COST,
+					enabled = coins >= Events.WORKSHOP_COST})
+		"wager":
+			for bet in Events.WAGER_BETS:
+				opts.append({id = "bet:%d" % bet, label = "Bet %d coins" % bet, enabled = coins >= bet})
+			opts.append({id = "bet:all", label = "Bet everything (%d coins)" % coins, enabled = coins > 0})
+		"slots":
+			opts.append({id = "pull", label = "Pull  ·  %d coins" % Events.SLOT_COST, enabled = coins >= Events.SLOT_COST})
+		"blood_pact":
+			opts.append({id = "accept", label = "Take the pact", color = UIStyle.COLOR_BOSS})
+		"rematch", "mystery", "rival":
+			opts.append({id = "fight", label = "Fight", color = UIStyle.COLOR_BOSS})
+		"repair":
+			opts.append({id = "accept", label = "Repair Second Wind  ·  %d coins" % Events.REPAIR_COST,
+					enabled = coins >= Events.REPAIR_COST})
+		"cabinet":
+			opts.append({id = "play", label = "Play"})
+	opts.append(_walk_option())
+	return opts
+
+
+## A list of upgrades to choose from (Back-alley, Scrapyard, Workshop).
+func _upgrade_options(ids: Array, verb: String) -> Array:
+	var opts := []
+	for id in ids:
+		var def: Dictionary = Upgrades.ALL[id]
+		var n: int = owned.get(id, 1)
+		var label: String = def.name + (" x%d" % n if n > 1 else "")
+		if verb != "":
+			label += "  ·  " + verb % Upgrades.PRICES[def.rarity] if verb.contains("%") else "  ·  " + verb
+		opts.append({id = "up:" + id, label = label, color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE)})
+	opts.append(_walk_option())
+	return opts
+
+
+func _on_event_choice(choice: String, id: String) -> void:
+	var screen: Node = event_node
+	if choice == "walk" or choice == "done":
+		_finish_event()
+		return
+	match id:
+		"back_alley":
+			if choice == "list":
+				screen.refresh("Which one do you hand over?", _upgrade_options(_held_stacks(), ""))
+			else:
+				var given := choice.trim_prefix("up:")
+				_remove_stack(given)
+				var got := _upgrade_above(Upgrades.ALL[given].rarity, given)
+				if got != "":
+					_grant_upgrade(got)
+					_codex_add("taken", got)
+				sfx.play("buy")
+				_event_done(screen, "You gave up %s and got %s." % [Upgrades.ALL[given].name,
+						Upgrades.ALL[got].name if got != "" else "nothing (the rack was empty)"])
+		"scrapyard":
+			if choice == "list":
+				screen.refresh("Which one do you sell?", _upgrade_options(_held_stacks(), "%d coins"))
+			else:
+				var sold := choice.trim_prefix("up:")
+				var paid: int = Upgrades.PRICES[Upgrades.ALL[sold].rarity]
+				_remove_stack(sold)
+				coins += paid
+				sfx.play("buy")
+				_event_done(screen, "Sold %s for %d coins." % [Upgrades.ALL[sold].name, paid])
+		"workshop":
+			if choice == "list":
+				screen.refresh("Which one gets a stack?", _upgrade_options(_workshop_ids(), "+1"))
+			elif coins >= Events.WORKSHOP_COST:
+				var up := choice.trim_prefix("up:")
+				coins -= Events.WORKSHOP_COST
+				_grant_upgrade(up)
+				_codex_add("taken", up)
+				sfx.play("buy")
+				_event_done(screen, "%s is now x%d." % [Upgrades.ALL[up].name, owned.get(up, 1)])
+		"wager":
+			var bet := coins if choice == "bet:all" else int(choice.trim_prefix("bet:"))
+			bet = mini(bet, coins)
+			coins -= bet
+			wager += bet
+			sfx.play("buy")
+			_event_done(screen, "%d coins riding on your next match. Win it without conceding." % bet)
+		"slots":
+			if coins < Events.SLOT_COST:
+				return
+			coins -= Events.SLOT_COST
+			var won := randf() < Events.slot_chance(slot_pulls)
+			slot_pulls += 1
+			var text := "Nothing. The machine hums."
+			if won:
+				var got := Upgrades.roll_choices(1, owned, _excluded_upgrades())
+				if not got.is_empty():
+					_grant_upgrade(got[0])
+					_codex_add("taken", got[0])
+					text = "Jackpot: %s!" % Upgrades.ALL[got[0]].name
+					sfx.play("win")
+			if not won:
+				sfx.play("denied")
+			screen.refresh(text + "  ·  %d coins" % coins, _event_options("slots"))
+			_update_labels()
+		"blood_pact":
+			var legend: Array = _legendaries()
+			if not legend.is_empty():
+				var got: String = legend.pick_random()
+				_grant_upgrade(got)
+				_codex_add("taken", got)
+				blood_pacts += 1
+				sfx.play("phase")
+				_event_done(screen, "%s is yours. Your paddle feels shorter." % Upgrades.ALL[got].name)
+		"repair":
+			if coins >= Events.REPAIR_COST:
+				coins -= Events.REPAIR_COST
+				second_wind_used = false
+				sfx.play("secondwind")
+				_event_done(screen, "Second Wind is ready again.")
+		"rematch", "mystery", "rival":
+			_close_event()
+			_event_fight(id)
+		"cabinet":
+			_close_event()
+			_start_cabinet()
+
+
+## An event's result line, with one Continue button.
+func _event_done(screen: Node, text: String) -> void:
+	_update_labels()
+	screen.refresh(text, [{id = "done", label = "Continue"}])
+
+
+func _close_event() -> void:
+	if is_instance_valid(event_node):
+		event_node.queue_free()
+	event_node = null
+
+
+## The event is over: the "?" stop counts as passed.
+func _finish_event() -> void:
+	_close_event()
+	beaten.append("event")
+	step += 1
+	_prepare_step()
+	_show_map()
+
+
+## Takes one stack of `id` away (or your Active).
+func _remove_stack(id: String) -> void:
+	if id == active_id:
+		active_id = ""
+	elif owned.has(id):
+		owned[id] -= 1
+		if owned[id] <= 0:
+			owned.erase(id)
+	_update_labels()
+
+
+## A random upgrade of the rarity above `rarity` (Legendary stays Legendary).
+func _upgrade_above(rarity: String, not_id: String) -> String:
+	var order := ["Common", "Uncommon", "Rare", "Legendary"]
+	var want: String = order[mini(order.find(rarity) + 1, order.size() - 1)]
+	var ex := _excluded_upgrades() + [not_id]
+	var pool := Upgrades.POOL.filter(func(u): return Upgrades.ALL[u].rarity == want \
+			and not Upgrades.is_maxed(u, owned.get(u, 0)) and not ex.has(u))
+	return pool.pick_random() if not pool.is_empty() else ""
+
+
+## Training Room: a free upgrade pick, no match.
+func _training_room() -> void:
+	_wipe()
+	var picker := UpgradePicker.new()
+	var picks := _roll_pick(false)
+	var free := _free_rerolls()
+	var used_n := [0]
+	var roll := func():
+		used_n[0] += 1
+		if used_n[0] > free:
+			meta_rerolls -= 1
+		return _roll_pick(false)
+	picker.setup(picks, owned, "Training Room: pick an upgrade", active_id, free + meta_rerolls, roll)
+	picker.picked.connect(func(id: String):
+		_grant_upgrade(id)
+		_codex_add("taken", id)
+		_finish_event())
+	add_child(picker)
+
+
+## Rematch, Mystery Opponent and The Rival: a fight with its own reward.
+func _event_fight(id: String) -> void:
+	_daily_seed("event_fight")
+	var o := {}
+	match id:
+		"rematch":
+			o = Opponents.make_boss(_rematch_bosses().pick_random(), floor_number, heat)
+			o.rare_pick = true
+			o.bonus_coins = Events.REMATCH_COINS
+		"mystery":
+			o = Opponents.make(_mystery_ids().pick_random(), "elite", floor_number, heat)
+			o.rare_pick = true
+			o.coin_mult = 2
+		"rival":
+			rival_meetings += 1
+			o = Opponents.make(rival_id, "", floor_number, heat)
+			o.name = "The Rival"
+			o.color = Events.RIVAL_COLOR
+			o.key = "rival"
+			o.rival = true
+			var ups: Dictionary = o.get("upgrades", {}).duplicate()
+			for i in rival_meetings:   # one more upgrade every meeting
+				var u: String = Opponents.GAMBLER_POOL.pick_random()
+				ups[u] = ups.get(u, 0) + 1
+			o.upgrades = ups
+			o.coin_mult = rival_meetings
+			o.legendary_pick = rival_wins + 1 == Events.RIVAL_LEGENDARY_WIN
+	_daily_unseed()
+	_on_opponent_chosen(o)
+
+
+## Wager: settles at the end of the next match (`flawless` = won without
+## conceding). Returns the coins it pays (added to the win's coins).
+func _settle_wager(flawless: bool) -> int:
+	var paid := wager * 2 if flawless else 0
+	if wager > 0:
+		run_log.append("wager %s" % ("won" if flawless else "lost"))
+	wager = 0
+	return paid
+
+
+## Arcade Cabinet: a CABINET_TIME rally against a wall that returns
+## everything. Each of your returns scores; a miss just serves again.
+func _start_cabinet() -> void:
+	var o := Opponents.make("wall", "", floor_number, 0)
+	o.id = "cabinet"
+	o.key = ""                     # not in the compendium
+	o.name = "Arcade Cabinet"
+	o.cabinet = true
+	o.height = 6.2
+	o.speed = 3000.0
+	o.aim_error = 0.0
+	o.misread = 0.0
+	o.upgrades = {}
+	o.color = Events.COLOR
+	cabinet_time = Events.CABINET_TIME
+	_on_opponent_chosen(o)
+
+
+func _tick_cabinet(delta: float) -> void:
+	if not opponent.get("cabinet", false) or not (state == State.SERVING or state == State.PLAYING):
+		return
+	cabinet_time -= delta
+	match_label.text = "ARCADE CABINET  ·  %d s" % ceili(maxf(cabinet_time, 0.0))
+	if cabinet_time <= 0.0:
+		balls.clear()
+		state = State.MAP
+		sfx.play("win")
+		_finish_event()
 
 
 # --- Shop ------------------------------------------------------------------
@@ -1316,6 +1752,7 @@ func _stop_title() -> String:
 func _start_floor() -> void:
 	_daily_seed("boss")
 	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
+	event_stop = Events.EVENT_STOPS.pick_random()   # map events: one "?" a floor
 	_daily_unseed()
 	used_bosses.append(floor_boss)
 	coins += Upgrades.ALLOWANCE_COINS * owned.get("allowance", 0)
@@ -1337,6 +1774,12 @@ func _prepare_step() -> void:
 	match _stop():
 		"boss":
 			map_choices = [Opponents.make_boss(floor_boss, floor_number, heat)]
+			if _twist("bodyguard"):
+				# Bodyguard (twist): one more upgrade, like an Elite's.
+				var ups: Dictionary = map_choices[0].get("upgrades", {}).duplicate()
+				var id: String = Opponents.GAMBLER_POOL.pick_random()
+				ups[id] = ups.get(id, 0) + 1
+				map_choices[0].upgrades = ups
 		"shop":
 			map_choices = [{shop = true}]      # the shop right before the boss
 		"fork":
@@ -1355,6 +1798,14 @@ func _prepare_step() -> void:
 			# Now and then a shop shows up in place of an opponent.
 			if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
 				map_choices[-1] = {shop = true}
+			# Map events: this floor's "?" card, in place of the second card.
+			if step == event_stop:
+				var ev := _roll_event()
+				if ev != "":
+					if map_choices.size() > 1:
+						map_choices[-1] = {event = ev}
+					else:
+						map_choices.append({event = ev})
 	_daily_unseed()
 	shop_stock = _roll_shop()
 	shop_free_rerolls = _free_rerolls()   # per step, so leaving the shop doesn't refill them
@@ -1377,7 +1828,9 @@ func _show_map() -> void:
 
 ## A card picked on the map: an opponent, or a shop.
 func _on_map_pick(choice) -> void:
-	if choice is Dictionary and choice.get("shop", false):
+	if choice is Dictionary and choice.has("event"):
+		_open_event(choice.event)
+	elif choice is Dictionary and choice.get("shop", false):
 		_open_shop()
 	else:
 		_on_opponent_chosen(choice)
@@ -1763,6 +2216,8 @@ func _move_ball(b: Ball, delta: float) -> void:
 	_apply_vortices(b, delta)
 	if opponent.has("tide"):
 		b.vel.y += tide_dir * opponent.tide * delta
+	if _twist("wobble") and state == State.PLAYING:
+		b.pos.y += cos(clock * Twists.WOBBLE_RATE + b.get_instance_id() % 7) * Twists.WOBBLE_SPEED * delta
 
 	# Rewind keeps a short history; [0] stays the newest entry at least
 	# REWIND_TIME old.
@@ -2086,6 +2541,8 @@ func _paddle_return(b: Ball, p: Paddle, out_dir: int) -> void:
 		b.vel *= _changeup_mult()
 	_after_hit(b, p.side, motion, out_dir)
 	_on_paddle_hit(b, p, out_dir)
+	if p.side == 0 and opponent.get("cabinet", false):
+		_add_score(Events.CABINET_POINTS)   # Arcade Cabinet: every return scores
 	if p.afterimage:
 		_remove_afterimage(p)      # an afterimage returns one ball
 	elif p.is_main or (p.side == 0 and not p.drone and _combo("double_vision")):
@@ -2331,27 +2788,36 @@ func _reset_ball() -> void:
 
 
 func _serve_ball_count() -> int:
+	var extra := 1 if _twist("double_trouble") else 0
 	if phase2 and opponent.has("phase2_serve_balls"):
-		return opponent.phase2_serve_balls
-	return opponent.get("serve_balls", 1)
+		return opponent.phase2_serve_balls + extra
+	return opponent.get("serve_balls", 1) + extra
 
 
 ## Serve every waiting ball: the first towards whoever lost the last point,
 ## extra ones (The Juggler) alternate directions so both sides are busy.
 ## Serve Control: you serve every point, aimed by how you're moving.
 func _launch_ball() -> void:
-	rally_speed = BALL_START_SPEED
+	var start := Twists.OVERCLOCK_SPEED if _twist("overclock") else BALL_START_SPEED
+	rally_speed = start
 	if balls.is_empty():
 		balls = [Ball.new(FIELD / 2.0)]
 	var controlled := stacks("serve_control") > 0
 	if controlled:
 		serve_dir = 1
+	# Cold Start: the match's first serve comes at you, at rally speed.
+	var cold := cold_serve and _twist("cold_start")
+	cold_serve = false
+	if cold:
+		serve_dir = -1
+		controlled = false
+		start = Twists.COLD_START_SPEED
 	for i in balls.size():
 		var angle := randf_range(-0.45, 0.45)
 		if controlled and i == 0:
 			angle = clampf(player_paddle.vel / PLAYER_SPEED, -1.0, 1.0) * Upgrades.SERVE_AIM
 		var dir := serve_dir if i % 2 == 0 else -serve_dir
-		balls[i].vel = Vector2(cos(angle) * dir, sin(angle)) * BALL_START_SPEED
+		balls[i].vel = Vector2(cos(angle) * dir, sin(angle)) * start
 	_roll_ai_offset()
 	state = State.PLAYING
 	phase_banner = ""
@@ -2613,6 +3079,13 @@ func _score(side: int, b: Ball = null) -> void:
 	if versus:
 		_versus_score(side, b)
 		return
+	if opponent.get("cabinet", false):
+		_on_goal(side, b)              # Arcade Cabinet: a miss costs nothing, serve again
+		serve_dir = 1
+		state = State.SERVING
+		serve_timer = INF
+		reset_pending = true
+		return
 	# Match Point: the first point of the match counts double.
 	scores[side] += 2 if scores[side] == 0 and side_stacks(side, "match_point") > 0 else 1
 	hot_streak[side] += 1
@@ -2630,6 +3103,8 @@ func _score(side: int, b: Ball = null) -> void:
 		shields[0] += 1            # Bulwark: a block back
 	if side == 1:
 		coins += Upgrades.INSURANCE_COINS * stacks("insurance")
+		if _twist("tax_man"):
+			coins = maxi(coins - Twists.TAX_MAN_COINS, 0)
 	if side == 0:
 		coins += _coins_per_point()
 		if rally_hits >= Upgrades.RALLY_PAY_HITS:
@@ -2656,7 +3131,8 @@ func _score(side: int, b: Ball = null) -> void:
 	# Serve towards whoever just lost the point.
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
-	if scores[side] >= _win_target(side):
+	if _match_won(side):
+		var wager_paid := _settle_wager(side == 0 and scores[1] == 0)
 		run_log.append("F%d %s%s %d–%d %s" % [floor_number, opponent.name,
 				" (fork)" if opponent.get("fork", false) else "", scores[0], scores[1],
 				"won" if side == 0 else "lost"])
@@ -2674,6 +3150,11 @@ func _score(side: int, b: Ball = null) -> void:
 				last_win_bonus += Upgrades.BOUNTY_HUNTER_COINS * stacks("bounty_hunter")
 			if scores[1] == 0:
 				last_win_bonus += Upgrades.FLAWLESS_COINS * stacks("flawless")
+			# Map event fights: Mystery doubles, the Rival multiplies, Rematch adds.
+			last_win_bonus = last_win_bonus * int(opponent.get("coin_mult", 1)) + int(opponent.get("bonus_coins", 0))
+			if opponent.get("rival", false):
+				rival_wins += 1
+			last_win_bonus += wager_paid   # Wager: double back on a flawless win
 			coins += last_win_bonus
 			var base: int = Scoring.MARGIN * (scores[0] - scores[1])
 			if scores[1] == 0:
@@ -2695,7 +3176,7 @@ func _score(side: int, b: Ball = null) -> void:
 				_loop_cleared()            # arcade loop: the pick, then floor 1 at heat + 1
 			state = State.MATCH_WON
 			# Roll the pick now, so quitting before it shows can't reroll it.
-			pending_pick = _roll_pick(opponent.get("fork", false))
+			pending_pick = _roll_pick(_rare_pick(), _legendary_pick())
 			_save_run("pick")
 			_after_match_delay(PICK_DELAY, _show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
@@ -2776,6 +3257,7 @@ func _start_match(resume := {}) -> void:
 	for p in ai_mains:
 		p.y = (p.min_y + p.max_y) / 2.0
 	serve_dir = 1 if randf() < 0.5 else -1
+	cold_serve = resume.is_empty()     # Cold Start (twist): only a fresh match's first serve
 	ray = [0.0, 0.0]
 	if last_stand:
 		scores = [1, 0]            # Last Stand: the replay starts a point up
@@ -2835,6 +3317,8 @@ func _start_versus(target: int) -> void:
 	versus_target = target
 	# Run state is only in memory here: a saved run reloads from its file.
 	owned = {}
+	twists = []
+	_sync_twists()
 	ai_owned = {}
 	active_id = ""
 	run_meta = {}
@@ -2956,7 +3440,7 @@ func _open_meta_shop() -> void:
 func _add_score(base: int) -> void:
 	if attract or versus:
 		return
-	run_score += Scoring.points(base, heat, score_streak)
+	run_score += Scoring.points(base, heat, score_streak, _twist_mult())
 	if is_instance_valid(score_label):
 		_pop_label(score_label)
 
@@ -2969,7 +3453,7 @@ func _loop_cleared() -> void:
 	var shop_was_open := save.meta_unlocked(Meta.UNLOCK_HEAT)
 	_add_score(Scoring.LOOP)
 	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["DAILY" if daily else ("SPRINT" if sprint else "RUN"), heat + 1,
-			heat + 1, Scoring.format(Scoring.points(Scoring.LOOP, heat, score_streak))]
+			heat + 1, Scoring.format(Scoring.points(Scoring.LOOP, heat, score_streak, _twist_mult()))]
 	var notes := []
 	if not god_mode and not sprint:
 		steam.unlock("WIN_RUN")
@@ -3066,6 +3550,9 @@ func _save_run(phase := "map") -> void:
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight, sprint = sprint,
 		daily = daily, daily_date = daily_date, daily_scored = daily_scored, daily_draws = daily_draws,
+		twists = twists, pending_twists = pending_twists,
+		event_stop = event_stop, used_events = used_events, wager = wager, blood_pacts = blood_pacts,
+		rival_id = rival_id, rival_meetings = rival_meetings, rival_wins = rival_wins,
 		run_score = run_score, score_streak = score_streak, run_sparks = run_sparks, loops_cleared = loops_cleared,
 	}
 	if phase == "match":
@@ -3134,6 +3621,16 @@ func _continue_run() -> void:
 	daily_date = str(run.get("daily_date", ""))
 	daily_scored = run.get("daily_scored", false)
 	daily_draws = run.get("daily_draws", {})
+	twists = run.get("twists", [])
+	pending_twists = run.get("pending_twists", [])
+	event_stop = int(run.get("event_stop", -1))
+	used_events = run.get("used_events", [])
+	wager = int(run.get("wager", 0))
+	blood_pacts = int(run.get("blood_pacts", 0))
+	rival_id = str(run.get("rival_id", "wall"))
+	rival_meetings = int(run.get("rival_meetings", 0))
+	rival_wins = int(run.get("rival_wins", 0))
+	_sync_twists()
 	run_score = int(run.get("run_score", 0))
 	score_streak = int(run.get("score_streak", 0))
 	run_sparks = int(run.get("run_sparks", 0))
@@ -3151,6 +3648,8 @@ func _continue_run() -> void:
 			state = State.MAP          # nothing in play behind the picker
 			_update_labels()
 			_show_picker()
+		"twist":
+			_show_twist_picker()
 		_:
 			_show_map()
 
@@ -3332,6 +3831,8 @@ func _upgrade_summary() -> String:
 		names.append(Upgrades.ALL[active_id].name)
 	for c in Upgrades.combos_for(owned):
 		names.append("combo " + Upgrades.COMBOS[c].name)
+	for t in twists:
+		names.append("twist " + Twists.ALL[t].name)
 	return ", ".join(names)
 
 
@@ -3370,6 +3871,17 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 		var cap := Upgrades.max_stacks(id)
 		owned[id] = mini(n, cap) if cap >= 0 else n
 	second_wind_used = false
+	twists = []
+	pending_twists = []
+	_sync_twists()
+	used_events = []
+	wager = 0
+	blood_pacts = 0
+	rival_meetings = 0
+	rival_wins = 0
+	_daily_seed("rival")
+	rival_id = Opponents.ALL.keys().filter(func(id): return not Opponents.ALL[id].get("boss", false)).pick_random()
+	_daily_unseed()
 	hot_streak = [0, 0]
 	run_score = 0
 	score_streak = 0
@@ -3442,7 +3954,7 @@ func _update_labels() -> void:
 	if god_mode:
 		match_label.text += "  ·  GOD MODE"
 	coins_label.text = "COINS %d" % coins
-	score_label.text = "SCORE %s   ×%.1f" % [Scoring.format(run_score), Scoring.multiplier(heat, score_streak)]
+	score_label.text = "SCORE %s   ×%.1f" % [Scoring.format(run_score), Scoring.multiplier(heat, score_streak, _twist_mult())]
 
 	var names := []
 	for id in owned:
@@ -3455,6 +3967,8 @@ func _update_labels() -> void:
 		names.append(text)
 	for c in Upgrades.combos_for(owned):
 		names.append("COMBO " + Upgrades.COMBOS[c].name)
+	for t in twists:
+		names.append("TWIST " + Twists.ALL[t].name)
 	upgrades_label.text = "  ·  ".join(names)
 
 	# The opponent's upgrades (Mirror / Gambler), under the coins.

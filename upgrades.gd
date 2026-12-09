@@ -184,9 +184,15 @@ const UNLOCKED_BY := {
 ## Pick up to `count` different upgrades, weighted by rarity. Skips upgrades
 ## at their stack cap and anything in `excluded` (e.g. the Active you hold).
 ## `rare_or_better` (the fork's Elite reward) offers Rare and Legendary
-## upgrades first, filling any slots left over from the whole pool.
-static func roll_choices(count: int, owned: Dictionary, excluded: Array, rare_or_better := false) -> Array:
+## upgrades first, filling any slots left over from the whole pool;
+## `legendary` offers Legendaries first, then Rare-or-better.
+static func roll_choices(count: int, owned: Dictionary, excluded: Array, rare_or_better := false,
+		legendary := false) -> Array:
 	var pool := POOL.filter(func(id): return not is_maxed(id, owned.get(id, 0)) and not excluded.has(id))
+	if legendary:                  # The Rival's third defeat: Legendaries first
+		var top := pool.filter(func(id): return ALL[id].rarity == "Legendary")
+		var got := _weighted(count, top)
+		return got + roll_choices(count - got.size(), owned, excluded + got, true)
 	if rare_or_better:
 		var rare := pool.filter(func(id): return ALL[id].rarity in ["Rare", "Legendary"])
 		var picks := _weighted(count, rare)
@@ -279,14 +285,20 @@ static func combos_for(held: Dictionary) -> Array:
 	return out
 
 
+## Inflation (loop twist): added to every shop price and reroll; main.gd
+## keeps these current.
+static var price_bump := 0
+static var reroll_bump := 0
+
+
 ## Shop price; Bargain takes 1 coin off per stack (never below 2).
 static func price(id: String, bargain := 0) -> int:
-	return maxi(PRICES[ALL[id].rarity] - bargain, mini(2, PRICES[ALL[id].rarity]))
+	return maxi(PRICES[ALL[id].rarity] - bargain, mini(2, PRICES[ALL[id].rarity])) + price_bump
 
 
 ## Paid reroll cost; Bargain takes 1 coin off per stack.
 static func reroll_cost(bargain := 0) -> int:
-	return maxi(SHOP_REROLL_COST - bargain, 0)
+	return maxi(SHOP_REROLL_COST - bargain, 0) + reroll_bump
 
 
 ## What an upgrade does (design info). With info HIDDEN there's no text:

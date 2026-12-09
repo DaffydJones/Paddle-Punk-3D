@@ -18,6 +18,7 @@ const CARD_SIZE := Vector2(150, 140)
 const CARD_PADDING := 32.0         # card_button's margins, top + bottom
 const COLOR_OPPONENT := Color(1.0, 0.25, 0.75)
 const COLOR_COINS := Color(0.45, 1.0, 0.5)
+const Events := preload("res://events.gd")
 
 var _floor: int
 var _step: int                     # index into Opponents.STOPS
@@ -106,6 +107,9 @@ func _make_step(i: int) -> Control:
 		if passed == "shop":
 			content.add_child(UI.label("Shop", 20, Color(1, 1, 1, 0.45)))
 			content.add_child(UI.label("Visited", 15, Color(COLOR_COINS, 0.7)))
+		elif passed == "event":
+			content.add_child(UI.label("?", 20, Color(1, 1, 1, 0.45)))
+			content.add_child(UI.label("Visited", 15, Color(Events.COLOR, 0.7)))
 		else:
 			content.add_child(UI.label(passed if passed != "" else "—", 20, Color(1, 1, 1, 0.45), true))
 			content.add_child(UI.label("Beaten", 15, Color(0.45, 1.0, 0.5, 0.7)))
@@ -144,6 +148,8 @@ func _make_step(i: int) -> Control:
 
 func _make_choice(def: Dictionary, index: int) -> Button:
 	var shop: bool = def.get("shop", false)
+	if def.has("event"):
+		return _event_card(index)
 	var color: Color = COLOR_COINS if shop else UI.COLOR_BOSS if def.get("boss", false) \
 			else def.get("color", COLOR_OPPONENT)
 	var card := UI.card_button(CARD_SIZE, color)
@@ -165,6 +171,18 @@ func _make_choice(def: Dictionary, index: int) -> Button:
 	# Buttons don't grow with their text: Elite cards (longer twists) grow here.
 	content.minimum_size_changed.connect(func():
 		card.custom_minimum_size.y = maxf(CARD_SIZE.y, content.get_combined_minimum_size().y + CARD_PADDING))
+	card.pressed.connect(_on_pressed.bind(index))
+	_buttons.append(card)
+	return card
+
+
+## Map event: just a "?" (the event screen says what it is).
+func _event_card(index: int) -> Button:
+	var card := UI.card_button(CARD_SIZE, Events.COLOR)
+	card.disabled = true
+	var q := UI.label("?", 48, Events.COLOR)
+	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.get_meta("content").add_child(q)
 	card.pressed.connect(_on_pressed.bind(index))
 	_buttons.append(card)
 	return card

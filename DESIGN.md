@@ -84,6 +84,8 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `upgrade_picker.gd` | Pick 1 of 3 after a won match, with free rerolls |
 | `compendium.gd` | Compendium screen (title screen) |
 | `marks.gd` | Opponent paddle marks, drawn in matches and in the compendium |
+| `twists.gd`, `twist_picker.gd` | Loop twists and their pick screen |
+| `events.gd`, `event_screen.gd` | Map events and their screen |
 | `shop.gd` | Shop screen (buy, reroll, leave) |
 | `god_mode.gd` | Testing tool |
 | `ball.gd`, `paddle.gd` | Ball and paddle objects |
@@ -147,6 +149,51 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 - **Sparks** are paid per loop at that loop's heat (clearing pays the full run's floors, bosses and win bonus), and at game over for the floors cleared in the loop you lost on.
 - **Mid-run save** also keeps the score, streak, Sparks so far and runs cleared.
 - **Open, to decide after playtests (Dec 4):** whether later loops should be shorter than 8 floors; whether the build should carry over or each loop start fresh; the score values and streak bonus.
+
+## Loop twists (Dec 9, built)
+
+**Each loop clear offers 1 of 3 twists, or Skip. A twist lasts the rest of the game, only makes it harder, and adds +0.5 to the score multiplier.** Dave approved all 15 and the rules on Dec 9 (doc "Paddle Punk loop twists and map events", https://claude.ai/artifact/Gk2sEE2mHUzsBcKyJMc67N): names only on the cards (design info shows the line), skippable, offered from the first clear on. Data in `twists.gd`, picker `twist_picker.gd`; held twists show on the HUD build line, in the run summary and the saved run.
+
+| Twist | Effect |
+| --- | --- |
+| Double Trouble | Every serve launches one more ball; the first one in scores |
+| Overclock | Serves at 600 px/s instead of 420 |
+| Redline | Rally speed cap 1,150 instead of 950 |
+| Deuce | Matches must be won by 2 |
+| Long Game | First to 4 (Overtime makes it 3) |
+| Big Guns | Opponent paddles 15% taller |
+| Fast Hands | Opponent paddles 15% faster |
+| Headwind | Your returns 10% slower |
+| Cramped | Your paddle 10% shorter |
+| Inflation | Shop prices +2, rerolls +1 |
+| Tax Man | Each point conceded costs 1 coin |
+| Bodyguard | Every boss gets one extra AI upgrade |
+| Wobble | The ball's path wobbles gently up and down |
+| Cold Start | Each match's first serve comes at you at 700 px/s |
+| Lockdown | Your Active's cooldown is 50% longer |
+
+**Double Trouble check (Dave asked):** bot sweep (`PP_TWISTS=double_trouble scripts/balance_sweep.gd`, 30 matches each, average bot, 17 opponents) won 22% of matches with it against 28% without, and matches got about 35% shorter. Hardest hit were bosses: The Gatekeeper 33% to 10%, The Hydra 13% to 0%. Harder, not broken; it's the strongest twist, so watch it in playtests.
+
+## Map events (Dec 9, built)
+
+**Once per floor, one of the three match stops (chosen at random) shows a "?" card in place of its second card. Picking it skips that match and its upgrade pick for an event; no event repeats in a loop.** All 12 approved by Dave on Dec 9, one "?" per floor to start. The card says only "?"; the event screen says what each choice does. Every event has Walk away. Data in `events.gd`, screen `event_screen.gd`.
+
+| Event | What happens |
+| --- | --- |
+| Training Room | A free upgrade pick (1 of 3) |
+| Back-alley Deal | Give up one upgrade stack (or your Active); get a random upgrade one rarity higher |
+| Scrapyard | Sell one stack for its base shop price |
+| Workshop | +1 stack to an upgrade you hold that isn't maxed, 3 coins |
+| Wager | Bet 3, 6 or all your coins; win the next match without conceding for double back |
+| Slot Machine | 3 coins a pull for a random upgrade. The first pull wins 75% of the time, each pull after 10 points less (down to 5%); reset at each machine (Dave's note) |
+| Blood Pact | A random Legendary now; your paddle 10% shorter for the rest of the game (stacks) |
+| Rematch | A boss beaten earlier this loop, at this floor's scaling: Rare-or-better pick + 3 coins |
+| Mystery Opponent | A random Elite from any band you haven't fought this loop: double coins + Rare-or-better pick |
+| The Rival | Plays like one opponent drawn at the start of each game, named "The Rival", in gold. Each meeting adds an AI upgrade and multiplies its coins by the meetings so far; the third win pays a Legendary-first pick |
+| Repair Bay | Only when Second Wind is used: 12 coins to get it back |
+| Arcade Cabinet | A 20 s rally against a wall that returns everything: each return scores 50 × the multiplier; misses cost nothing |
+
+Fights from events are normal matches: losing one ends the game. Conditions: Repair Bay needs a used Second Wind, Rematch a boss beaten this loop, Back-alley and Scrapyard something to give, Workshop something below its cap, Blood Pact a Legendary left. On a daily run the "?" stop and event are seeded like everything else. Smoke test: `scripts/events_test.gd`.
 
 ## Daily run (Dec 9, built)
 
@@ -731,6 +778,7 @@ Notes:
 - **Nov 30 (after playtesting): economy rework: base payout is the win margin only; Lucky Coin is the per-point upgrade, capped at 3 stacks. 15 more upgrades approved (44 in all). Meta shop with permanent stat boosts, bought with Sparks and unlocked by a heat-2 win, approved for playtest. The progression pillar is amended: variety up to heat 2, small capped stat boosts after. The AI is not changed for now.**
 - **Dec 3: upgrade combos.** 12 pairs, each approved by Dave, switch on a new rule once you hold both halves at max stacks (player only; a Saboteur switch-off of either half turns it off). A banner names the combo when it switches on (plus its effect with design info on), the HUD build line and run summary list it, and discovered combos are kept in the save (`combos_found`) for a future compendium. No picker marks for combo pieces yet. Table in `upgrades.gd` (`COMBOS`): Bank Shot, Bulwark, Pinpoint, Smoke and Mirrors, Wither, Momentum, Knuckleball, Compound Interest, Double Vision, Last Stand, Locked In, Heat Check.
 - **Dec 4: arcade loops.** One life = one game; clearing the run loops to floor 1 at heat + 1 with your build; score × (1 + heat + streak) is the chase, with high-score tables. Heat picker removed. Moved unlocks: Mountain = clear a run, Bowl = 100,000 in one game, meta shop = first cleared run, free rerolls = best heat (max 5), Sparks per loop, heat achievements = reach heat N, Sprint loops on its own table. Loop length, build carry-over and score numbers to be tested before a final call.
+- **Dec 9: all 15 loop twists and 12 map events approved** (names-only twist cards, skippable, from the first clear; one "?" per floor to start; Slot Machine odds start at 75% and fall each pull). Double Trouble to watch in playtests.
 - **Dec 9: compendium, combo marks and daily run approved** (Dave picked all four of the "what to build next" doc's top picks; loop twists and map events wait for his approval of their lists).
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 

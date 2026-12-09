@@ -20,7 +20,7 @@ func check(ok: bool, what: String) -> void:
 func win_step() -> void:
 	var choice = null
 	for c in main.map_choices:
-		if not c.get("shop", false):
+		if not c.get("shop", false) and not c.has("event"):
 			choice = c
 			break
 	if choice == null:
@@ -67,13 +67,13 @@ func _run():
 	check(main.run_score > before, "heat 1 points pay")
 	var choice = null
 	for c in main.map_choices:
-		if not c.get("shop", false):
+		if not c.get("shop", false) and not c.has("event"):
 			choice = c
 			break
 	if choice == null:
 		main._on_shop_left()
 		for c in main.map_choices:
-			if not c.get("shop", false):
+			if not c.get("shop", false) and not c.has("event"):
 				choice = c
 				break
 	main._on_opponent_chosen(choice)

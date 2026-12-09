@@ -1,6 +1,7 @@
 extends SceneTree
 ## Bot-vs-AI difficulty sweep (docs/BALANCE-1.0.md). Run headless:
 ##   godot --headless --path . --fixed-fps 60 --audio-driver Dummy -s scripts/balance_sweep.gd -- <matches> <aim error px> <out.csv> [ids,comma,separated]
+## Set PP_TWISTS=double_trouble,overclock to play with loop twists on.
 ## The bot steers the paddle like a mouse player: it predicts where an incoming
 ## ball crosses its paddle (wall bounces, no spin) and misses by a random
 ## error with the given spread. It never aims its returns.
@@ -50,6 +51,10 @@ func _physics_process(_d):
 
 func play(opp: Dictionary, floor_n: int) -> Array:
 	main._new_run(0, "standard", false)
+	var tw := OS.get_environment("PP_TWISTS")
+	if tw != "":
+		main.twists = Array(tw.split(","))
+		main._sync_twists()
 	main.floor_number = floor_n
 	main.opponent = opp
 	main.opponent_id = opp.id

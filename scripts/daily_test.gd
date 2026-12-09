@@ -19,7 +19,7 @@ func check(ok: bool, what: String) -> void:
 		fails += 1
 
 func _names(cards: Array) -> Array:
-	return cards.map(func(c): return "shop" if c.get("shop", false) else c.key)
+	return cards.map(func(c): return "shop" if c.get("shop", false) else ("event:" + c.event if c.has("event") else c.key))
 
 ## Plays `matches` stops of a daily run, always taking the first opponent and
 ## the first upgrade. Returns a log of everything drawn.
@@ -30,7 +30,7 @@ func play_daily(matches: int) -> Array:
 		log.append(["boss", main.floor_boss, "map", _names(main.map_choices), "shop", main.shop_stock.duplicate()])
 		var choice = null
 		for c in main.map_choices:
-			if not c.get("shop", false):
+			if not c.get("shop", false) and not c.has("event"):
 				choice = c
 				break
 		if choice == null:
@@ -48,7 +48,7 @@ func play_daily(matches: int) -> Array:
 func lose() -> void:
 	var choice = null
 	for c in main.map_choices:
-		if not c.get("shop", false):
+		if not c.get("shop", false) and not c.has("event"):
 			choice = c
 			break
 	if choice == null:

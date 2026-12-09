@@ -16,14 +16,15 @@ const STREAK_MAX := 10             # …counting at most this many points (+1.0)
 const HIGH_SCORES_MAX := 10        # entries kept per high-score table
 
 
-## The score multiplier at `heat` with `streak` points won in a row.
-static func multiplier(heat: int, streak: int) -> float:
-	return 1.0 + heat + STREAK_STEP * mini(streak, STREAK_MAX)
+## The score multiplier at `heat` with `streak` points won in a row, plus
+## `extra` (loop twists add 0.5 each).
+static func multiplier(heat: int, streak: int, extra := 0.0) -> float:
+	return 1.0 + heat + STREAK_STEP * mini(streak, STREAK_MAX) + extra
 
 
 ## `base` scored at this multiplier, rounded.
-static func points(base: int, heat: int, streak: int) -> int:
-	return roundi(base * multiplier(heat, streak))
+static func points(base: int, heat: int, streak: int, extra := 0.0) -> int:
+	return roundi(base * multiplier(heat, streak, extra))
 
 
 ## "1,234,567"
