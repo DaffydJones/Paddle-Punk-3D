@@ -85,6 +85,8 @@ const REWIND_COOLDOWN := 14.0
 # One colour per upgrade type (DESIGN.md "Art, audio and feel").
 const Settings := preload("res://settings.gd")
 
+const COLOR_COMBO := Color(1.0, 0.85, 0.3)   # combo banner and the combo marks on upgrade cards
+
 const TYPE_COLORS := {
 	"Paddle": Color(0.2, 0.95, 1.0),       # cyan
 	"Ball": Color(1.0, 0.95, 0.55),        # yellow
@@ -254,6 +256,20 @@ const PINPOINT_BONUS := 0.25        # Pinpoint: edge saves this much faster
 
 
 ## Combo ids that `held` (id -> stacks) switches on: both halves at max.
+## Combos the player has found in any game (save.data.combos_found); main.gd
+## keeps it current. Upgrade cards mark the halves of found combos.
+static var combos_found: Array = []
+
+
+## Names of the found combos that `id` is half of (for the card marks).
+static func known_combos_with(id: String) -> Array:
+	var out := []
+	for c in combos_found:
+		if COMBOS.has(c) and (COMBOS[c].a == id or COMBOS[c].b == id):
+			out.append(COMBOS[c].name)
+	return out
+
+
 static func combos_for(held: Dictionary) -> Array:
 	var out := []
 	for id in COMBOS:

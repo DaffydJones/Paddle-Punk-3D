@@ -126,6 +126,8 @@ func _make_card(id: String) -> Button:
 	if cap > 0:
 		info += " · %d/%d" % [_owned.get(id, 0), cap]
 	content.add_child(UI.label(info, 15, UI.COLOR_DIM))
+	for combo in Upgrades.known_combos_with(id):
+		content.add_child(UI.label("◆ " + combo, 16, Upgrades.COLOR_COMBO))
 	if Upgrades.describe(id) != "":
 		content.add_child(UI.label(Upgrades.describe(id), 17, UI.COLOR_TEXT, true))
 	if Upgrades.is_active(id):

@@ -7,6 +7,7 @@ extends CanvasLayer
 
 signal start(heat: int, paddle_id: String, sprint: bool)   # sprint: 3 floors instead of 8
 signal continue_run
+signal daily_start                 # today's daily run (a seeded Sprint, the same for everyone)
 signal info_changed(full: bool)
 signal back                        # Esc: back to the title
 signal meta_shop_requested         # open the meta shop (this screen closes; main.gd reopens it after)
@@ -28,6 +29,7 @@ const COLOR_HEAT := Color(1.0, 0.45, 0.2)
 const COLOR_WON := Color(0.45, 1.0, 0.5)
 const COLOR_LOST := Color(1.0, 0.4, 0.4)
 const COLOR_SPRINT := Color(1.0, 0.85, 0.3)
+const COLOR_DAILY := Color(1.0, 0.45, 0.85)
 
 var _heat := 0
 var _heat_unlocked := 0
@@ -51,6 +53,8 @@ var _heat_label: Label
 var _tier_label: Label
 var _start_button: Button
 var _sprint_button: Button         # a 3-floor run
+var _daily_button: Button
+var _daily := {}                   # {date, played, score (-1 = none yet), streak, best (score or -1)}
 var _buttons: Array[Button] = []
 
 
@@ -66,6 +70,11 @@ func setup(heat: int, heat_unlocked: int, free_rerolls: int, history: Array, any
 	_heat = clampi(heat, 0, _max_pickable())
 	_free_rerolls = free_rerolls
 	_history = history
+
+
+## Today's daily run, for its button and line.
+func set_daily(info: Dictionary) -> void:
+	_daily = info
 
 
 ## The high-score tables (save.data), shown next to the recent games.
@@ -162,7 +171,14 @@ func _ready() -> void:
 	_sprint_button = _button("Sprint (3 floors)", COLOR_SPRINT, Vector2(220, 50))
 	_sprint_button.pressed.connect(_on_start.bind(true))
 	start_row.add_child(_sprint_button)
+	var played: bool = _daily.get("played", false)
+	_daily_button = _button("Daily (practice)" if played else "Daily run", COLOR_DAILY, Vector2(220, 50))
+	_daily_button.pressed.connect(_on_daily)
+	start_row.add_child(_daily_button)
 	column.add_child(start_row)
+	var daily_line := UI.label(_daily_text(), 15, Color(COLOR_DAILY, 0.85))
+	daily_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(daily_line)
 	if _is_new_player():
 		var tip := UI.label("New here? Try a Sprint first: 3 floors instead of 8.", 16, COLOR_SPRINT)
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -381,7 +397,9 @@ func _history_line(e: Dictionary) -> Control:
 	if e.has("score"):             # arcade loops (Dec 4): every game ends in a loss, so lead with the score
 		result = "SCORE %s  ·  %s" % [Scoring.format(int(e.score)), result]
 	var text := "%s  ·  heat %d  ·  %s" % [date.substr(5), int(e.get("heat", 0)), result]
-	if e.get("sprint", false) and not won:
+	if e.get("daily", false):
+		text += "  ·  daily"
+	elif e.get("sprint", false) and not won:
 		text += "  ·  sprint"
 	if e.get("god", false):
 		text += "  ·  GOD MODE"
@@ -438,6 +456,28 @@ func _on_continue() -> void:
 	for b in _buttons:
 		b.disabled = true
 	continue_run.emit()
+	queue_free()
+
+
+## "Daily · today 12,340 · day streak 3 · best 20,100", or what the daily is.
+func _daily_text() -> String:
+	var parts := []
+	if _daily.get("played", false):
+		var today := int(_daily.get("score", -1))
+		parts.append("Daily: today's score %s" % (Scoring.format(today) if today >= 0 else "in progress"))
+	else:
+		parts.append("Daily: today's Sprint, the same for everyone. One scored try, Standard Paddle, no boosts")
+	if int(_daily.get("streak", 0)) > 0:
+		parts.append("day streak %d" % _daily.streak)
+	if int(_daily.get("best", -1)) >= 0:
+		parts.append("best %s" % Scoring.format(_daily.best))
+	return "  ·  ".join(parts)
+
+
+func _on_daily() -> void:
+	for b in _buttons:
+		b.disabled = true
+	daily_start.emit()
 	queue_free()
 
 

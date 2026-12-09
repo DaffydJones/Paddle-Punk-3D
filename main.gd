@@ -37,6 +37,8 @@ const PauseMenu := preload("res://pause_menu.gd")
 const SettingsMenu := preload("res://settings_menu.gd")
 const Sfx := preload("res://sfx.gd")
 const Music := preload("res://music.gd")
+const Marks := preload("res://marks.gd")
+const Compendium := preload("res://compendium.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
 		reduce_flashing = false}
 const Ball := preload("res://ball.gd")
@@ -241,6 +243,11 @@ var run_meta := {}                 # meta shop boost id -> level, fixed for this
 var meta_rerolls := 0              # the meta shop's free rerolls left this run (after the per-step ones)
 var versus := false                # local 2-player versus (bonus mode): the right paddle is player 2
 var sprint := false                # Sprint: a short run of SPRINT_FLOORS floors (no heat unlocks)
+var daily := false                 # Daily run: today's seeded Sprint, the same for everyone (also sets sprint)
+var daily_date := ""               # …its UTC date, which seeds every draw
+var daily_scored := false          # …the day's one scored try (later tries are practice)
+var daily_draws := {}
+var daily_note := ""               # …the game-over line about today's daily              # …draws made at this map stop, per kind (seeds each one)
 var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
 var pointer_y := 324.0             # …the pointer's height on the field
 var last_scorer := -1              # side that won the last point (-1 = none yet this match)
@@ -305,6 +312,9 @@ func _ready() -> void:
 	score_label.pivot_offset = score_label.size / 2.0
 	_build_paddles()
 	save.load_file()
+	if not save.data.has("combos_found"):
+		save.data.combos_found = []
+	Upgrades.combos_found = save.data.combos_found   # the same array: found combos show at once
 	add_child(steam)
 	steam.sync(save.data, Upgrades.UNLOCKED_BY, _all_paddles_unlocked())
 	Settings.release = (not OS.is_debug_build() and not OS.has_feature("playtest")) \
@@ -552,6 +562,12 @@ func _show_title() -> void:
 	title.versus.connect(func():
 		title.queue_free()
 		_show_versus_setup())
+	title.compendium.connect(func():
+		title.queue_free()
+		var book := Compendium.new()
+		book.setup(save.data)
+		book.closed.connect(_show_title)
+		add_child(book))
 	title.settings_requested.connect(_open_settings.bind(title))
 	title.quit_game.connect(func(): get_tree().quit())
 	add_child(title)
@@ -705,7 +721,7 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -
 		_prepare_step()            # re-roll this step's opponents at the new heat
 	god_heat = heat
 	god_mode = not god_loadout.is_empty() or god_active != "" or god_heat != 0
-	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	shop_stock = _roll_shop()
 	_build_paddles()               # adds / removes the Twin Paddle
 	if fight.is_empty():
 		_show_map()
@@ -830,6 +846,44 @@ func _win_target(side: int) -> int:
 	return maxi(1, WIN_SCORE - side_stacks(side, "overtime"))
 
 
+## Daily run: seeds the next draw of kind `tag` (map cards, boss, upgrade
+## picks, shop stock) from the date and where you are in the game, so every
+## player gets the same choices for the same path. Undo with _daily_unseed.
+## Match play itself (serves, AI aim) stays random.
+func _daily_seed(tag: String) -> void:
+	if not daily:
+		return
+	var n: int = daily_draws.get(tag, 0)
+	daily_draws[tag] = n + 1
+	seed(hash(["paddle-punk-daily", daily_date, loops_cleared, floor_number, step, tag, n]))
+
+
+func _daily_unseed() -> void:
+	if daily:
+		randomize()
+
+
+## Upgrade picks roll the same way everywhere: seeded on a daily run.
+func _roll_pick(rare: bool) -> Array:
+	_daily_seed("pick")
+	var out := Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+	_daily_unseed()
+	return out
+
+
+func _roll_shop() -> Array:
+	_daily_seed("shop")
+	var out := Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	_daily_unseed()
+	return out
+
+
+## Free rerolls per pick and shop visit: from your best heat, none on a
+## daily run (everyone plays it on equal terms).
+func _free_rerolls() -> int:
+	return 0 if daily else save.free_rerolls()
+
+
 ## Upgrades that can't be offered right now: the Active you already hold,
 ## and Second Wind once it's been used. (Maxed-out ones are skipped too.)
 func _excluded_upgrades() -> Array:
@@ -837,8 +891,8 @@ func _excluded_upgrades() -> Array:
 	if second_wind_used:
 		excluded.append("second_wind")
 	for id in Upgrades.UNLOCKED_BY:
-		if not save.is_unlocked(id):
-			excluded.append(id)    # still locked (beat its boss to unlock)
+		if not save.is_unlocked(id) and not daily:
+			excluded.append(id)    # still locked (beat its boss to unlock); a daily run has them all
 	return excluded
 
 
@@ -909,15 +963,15 @@ func _show_picker() -> void:
 	# The fork's Elite pays a Rare-or-better pick.
 	var rare: bool = opponent.get("fork", false)
 	if pending_pick.is_empty():
-		pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+		pending_pick = _roll_pick(rare)
 	# Free rerolls: this pick's own first, then the meta shop's run-wide ones.
-	var free := save.free_rerolls()
+	var free := _free_rerolls()
 	var used := [0]
 	var roll := func():
 		used[0] += 1
 		if used[0] > free:
 			meta_rerolls -= 1
-		pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare)
+		pending_pick = _roll_pick(rare)
 		_save_run("pick")
 		return pending_pick
 	picker.setup(pending_pick, owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
@@ -928,6 +982,7 @@ func _show_picker() -> void:
 
 func _on_upgrade_picked(id: String) -> void:
 	pending_pick = []
+	_codex_add("taken", id)
 	_grant_upgrade(id)
 	if _is_boss_step():
 		if floor_number >= _final_floor():
@@ -947,6 +1002,14 @@ func _on_upgrade_picked(id: String) -> void:
 		step += 1
 	_prepare_step()
 	_show_map()
+
+
+## Compendium counts (save_data.gd codex_add), saved at once. Not in God Mode.
+func _codex_add(what: String, key: String) -> void:
+	if god_mode or key == "":
+		return
+	save.codex_add(what, key)
+	save.save_file()
 
 
 func _grant_upgrade(id: String) -> void:
@@ -1036,6 +1099,7 @@ func _on_shop_buy(id: String, shop: Node) -> void:
 	coins -= cost
 	shop_stock[slot] = ""          # sold
 	_grant_upgrade(id)
+	_codex_add("taken", id)
 	sfx.play("buy")
 	_save_run()
 	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
@@ -1051,7 +1115,7 @@ func _on_shop_reroll(shop: Node) -> void:
 	else:
 		sfx.play("denied")
 		return
-	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
+	shop_stock = _roll_shop()
 	sfx.play("reroll")
 	_save_run()
 	_update_labels()
@@ -1250,7 +1314,9 @@ func _stop_title() -> String:
 ## A new floor: draw its boss now, so the map can show it from the start.
 ## Allowance pays here.
 func _start_floor() -> void:
+	_daily_seed("boss")
 	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
+	_daily_unseed()
 	used_bosses.append(floor_boss)
 	coins += Upgrades.ALLOWANCE_COINS * owned.get("allowance", 0)
 	_floor_music()
@@ -1266,6 +1332,8 @@ func _floor_music() -> void:
 ## New step on the map: roll its opponent choices and shop stock once, so
 ## leaving and re-opening the map or shop doesn't reroll them.
 func _prepare_step() -> void:
+	daily_draws = {}
+	_daily_seed("map")
 	match _stop():
 		"boss":
 			map_choices = [Opponents.make_boss(floor_boss, floor_number, heat)]
@@ -1287,8 +1355,9 @@ func _prepare_step() -> void:
 			# Now and then a shop shows up in place of an opponent.
 			if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
 				map_choices[-1] = {shop = true}
-	shop_stock = Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
-	shop_free_rerolls = save.free_rerolls()   # per step, so leaving the shop doesn't refill them
+	_daily_unseed()
+	shop_stock = _roll_shop()
+	shop_free_rerolls = _free_rerolls()   # per step, so leaving the shop doesn't refill them
 	interest_paid = false
 
 
@@ -2615,6 +2684,7 @@ func _score(side: int, b: Ball = null) -> void:
 				base += Scoring.BOSS
 			_add_score(base)
 			beaten.append(opponent.name)
+			_codex_add("beaten", opponent.key)
 			if not opponent.get("boss", false):
 				used.append(opponent.key)
 			matches_won += 1
@@ -2625,17 +2695,18 @@ func _score(side: int, b: Ball = null) -> void:
 				_loop_cleared()            # arcade loop: the pick, then floor 1 at heat + 1
 			state = State.MATCH_WON
 			# Roll the pick now, so quitting before it shows can't reroll it.
-			pending_pick = Upgrades.roll_choices(3, owned, _excluded_upgrades(),
-					opponent.get("fork", false))
+			pending_pick = _roll_pick(opponent.get("fork", false))
 			_save_run("pick")
 			_after_match_delay(PICK_DELAY, _show_picker)
 		elif stacks("second_wind") > 0 and not second_wind_used:
+			_codex_add("lost", opponent.key)
 			second_wind_used = true
 			last_stand_next = _combo("last_stand")
 			state = State.SECOND_WIND
 			sfx.play("secondwind")
 			_after_match_delay(SECOND_WIND_DELAY, _start_match)
 		else:
+			_codex_add("lost", opponent.key)
 			state = State.RUN_OVER
 			_finish_run(false)
 			sfx.play("lose")
@@ -2843,6 +2914,11 @@ func _show_run_setup() -> void:
 			{unlocked = save.meta_unlocked(Meta.UNLOCK_HEAT), sparks = save.data.sparks, on = save.data.meta_on})
 	setup.set_high_scores(save.data.high_scores, save.data.high_scores_sprint)
 	setup.start.connect(_new_run)
+	var today := SaveData.daily_today()
+	var best := save.daily_best()
+	setup.set_daily({date = today, played = save.daily_played(today), score = save.daily_score(today),
+			streak = save.daily_streak(today), best = int(best.score) if not best.is_empty() else -1})
+	setup.daily_start.connect(func(): _new_run(0, "standard", true, true))
 	setup.meta_shop_requested.connect(_open_meta_shop)
 	setup.meta_toggled.connect(func(on: bool):
 		save.data.meta_on = on
@@ -2892,7 +2968,7 @@ func _add_score(base: int) -> void:
 func _loop_cleared() -> void:
 	var shop_was_open := save.meta_unlocked(Meta.UNLOCK_HEAT)
 	_add_score(Scoring.LOOP)
-	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["SPRINT" if sprint else "RUN", heat + 1,
+	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["DAILY" if daily else ("SPRINT" if sprint else "RUN"), heat + 1,
 			heat + 1, Scoring.format(Scoring.points(Scoring.LOOP, heat, score_streak))]
 	var notes := []
 	if not god_mode and not sprint:
@@ -2943,7 +3019,16 @@ func _finish_run(_won := false) -> void:
 	if not notes.is_empty():
 		run_end_note = notes[0] if run_end_note == "" else run_end_note + "\n" + notes[0]
 	score_rank = 0
-	if not god_mode:
+	daily_note = ""
+	if daily:
+		# The daily keeps its own record: one scored try a day, no high-score table.
+		if daily_scored:
+			var best := save.add_daily_score({date = daily_date, score = run_score, heat = heat, floor = floor_number})
+			daily_note = "DAILY %s  ·  day streak %d%s" % [daily_date, save.daily_streak(daily_date),
+					"  ·  BEST DAILY YET!" if best else ""]
+		else:
+			daily_note = "Daily practice  ·  today's scored try: %s" % Scoring.format(maxi(save.daily_score(daily_date), 0))
+	elif not god_mode:
 		score_rank = save.add_high_score({
 			score = run_score, heat = heat, floor = floor_number, paddle = paddle_def.name, loops = loops_cleared,
 			date = Time.get_datetime_string_from_system(false, true),
@@ -2954,7 +3039,7 @@ func _finish_run(_won := false) -> void:
 		paddle = paddle_def.name,
 		beaten_by = opponent.name,
 		upgrades = _upgrade_summary(), god = god_mode, sparks = run_sparks,
-		meta = not run_meta.is_empty(), sprint = sprint, score = run_score,
+		meta = not run_meta.is_empty(), sprint = sprint, score = run_score, daily = daily,
 	})
 	save.save_file()
 	_show_run_end_buttons(false)
@@ -2980,6 +3065,7 @@ func _save_run(phase := "map") -> void:
 		hot_streak = hot_streak[0], run_meta = run_meta, meta_rerolls = meta_rerolls,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
 		god_heat = god_heat, god_fight = god_fight, sprint = sprint,
+		daily = daily, daily_date = daily_date, daily_scored = daily_scored, daily_draws = daily_draws,
 		run_score = run_score, score_streak = score_streak, run_sparks = run_sparks, loops_cleared = loops_cleared,
 	}
 	if phase == "match":
@@ -2998,7 +3084,8 @@ func _saved_run_summary() -> String:
 	var where: String = "mid-match vs %s %d–%d" % [run.opponent.name, run.match.scores[0],
 			run.match.scores[1]] if run.phase == "match" else "on the map"
 	var sprint_run: bool = run.get("sprint", false)
-	return "%sFloor %d/%d · heat %d · score %s · %s · %d coins · %s" % ["Sprint · " if sprint_run else "",
+	var mode := "Daily · " if run.get("daily", false) else ("Sprint · " if sprint_run else "")
+	return "%sFloor %d/%d · heat %d · score %s · %s · %d coins · %s" % [mode,
 			run.floor_number, SPRINT_FLOORS if sprint_run else Opponents.FINAL_FLOOR,
 			run.heat, Scoring.format(int(run.get("run_score", 0))),
 			Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
@@ -3043,6 +3130,10 @@ func _continue_run() -> void:
 	god_heat = run.god_heat
 	god_fight = run.god_fight
 	sprint = run.get("sprint", false)
+	daily = run.get("daily", false)
+	daily_date = str(run.get("daily_date", ""))
+	daily_scored = run.get("daily_scored", false)
+	daily_draws = run.get("daily_draws", {})
 	run_score = int(run.get("run_score", 0))
 	score_streak = int(run.get("score_streak", 0))
 	run_sparks = int(run.get("run_sparks", 0))
@@ -3070,7 +3161,7 @@ func _run_summary(won: bool) -> String:
 		"Paddle Punk run summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
 		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
 				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
-				(" · GOD MODE" if god_mode else "") + (" · SPRINT" if sprint else "")]
+				(" · GOD MODE" if god_mode else "") + (" · DAILY " + daily_date if daily else (" · SPRINT" if sprint else ""))]
 				+ (" · meta boosts %s" % str(run_meta) if not run_meta.is_empty() else ""),
 		"Result: score %s · lost to %s on floor %d at heat %d, %d–%d" % [Scoring.format(run_score),
 				opponent.name, floor_number, heat, scores[0], scores[1]],
@@ -3145,6 +3236,8 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	var lines: Array[Label] = []
 	lines.append(add.call("GAME OVER", 64, accent))
 	lines.append(add.call("SCORE %s" % Scoring.format(run_score), 40, Color(1.0, 0.85, 0.3)))
+	if daily_note != "":
+		lines.append(add.call(daily_note, 22, Color(1.0, 0.85, 0.3)))
 	if score_rank == 1:
 		lines.append(add.call("NEW HIGH SCORE!", 24, Color(1.0, 0.85, 0.3)))
 	elif score_rank > 1:
@@ -3172,155 +3265,6 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	t.tween_property(buttons, "modulate:a", 1.0, 0.2)
 	if score_rank == 1:
 		_fireworks(accent)         # a new high score
-
-
-## Each opponent's paddle carries its own mark, so players learn who is who
-## by sight (names-only info shows no twists). Marks are cut into the paddle
-## in the background colour, or drawn in white; bosses also wear spikes on
-## their back edge. `alpha` follows the paddle (The Phantom fades).
-func _draw_mark(r: Rect2, id: String, alpha: float, boss: bool) -> void:
-	if r.size.x < 6.0 or r.size.y < 20.0:
-		return
-	var cut := Color(COLOR_BG, 0.9 * alpha)
-	var lit := Color(1, 1, 1, 0.85 * alpha)
-	var l := r.position.x                  # face side (the AI plays on the right)
-	var rt := r.end.x
-	var cx := r.get_center().x
-	var cy := r.get_center().y
-	var top := r.position.y
-	var h := r.size.y
-	var w := r.size.x
-	match id:
-		"wall":                            # bricks
-			var y := top + 12.0
-			while y < r.end.y - 4.0:
-				draw_line(Vector2(l, y), Vector2(rt, y), cut, 2.0)
-				y += 12.0
-		"sniper":                          # a scope
-			draw_arc(Vector2(cx, cy), w * 0.55, 0.0, TAU, 16, lit, 1.5)
-			draw_line(Vector2(cx, cy - w * 0.9), Vector2(cx, cy + w * 0.9), lit, 1.0)
-		"spinner":                         # spiral stripes
-			var y2 := top - w
-			while y2 < r.end.y:
-				draw_line(Vector2(l, maxf(y2 + w, top)), Vector2(rt, maxf(y2, top)), cut, 2.0)
-				y2 += 10.0
-		"changeup":                        # half bright, half dark
-			draw_rect(Rect2(l + 2.0, cy, w - 4.0, h / 2.0 - 3.0), cut)
-		"leech":                           # teeth on its face
-			for i in 6:
-				var ty := top + h * (i + 0.5) / 6.0
-				draw_colored_polygon(PackedVector2Array([Vector2(l, ty - 4.0), Vector2(l + 5.0, ty), Vector2(l, ty + 4.0)]), cut)
-		"pendulum":                        # a swinging weight
-			draw_circle(Vector2(cx, cy + sin(clock * 3.0) * (h * 0.38)), w * 0.32, cut)
-		"bounty":                          # a gold diamond
-			var d := w * 0.45
-			draw_colored_polygon(PackedVector2Array([Vector2(cx, cy - d * 1.6), Vector2(cx + d, cy),
-					Vector2(cx, cy + d * 1.6), Vector2(cx - d, cy)]), Color(1.0, 0.85, 0.3, alpha))
-		"twins":                           # twin cores
-			draw_line(Vector2(l + w * 0.3, top + 4.0), Vector2(l + w * 0.3, r.end.y - 4.0), cut, 2.0)
-			draw_line(Vector2(l + w * 0.7, top + 4.0), Vector2(l + w * 0.7, r.end.y - 4.0), cut, 2.0)
-		"blinker":                         # dashed
-			var y3 := top + 8.0
-			while y3 < r.end.y - 8.0:
-				draw_rect(Rect2(l, y3, w, 4.0), cut)
-				y3 += 16.0
-		"tide":                            # a wave
-			var pts := PackedVector2Array()
-			for i in 13:
-				var t := float(i) / 12.0
-				pts.append(Vector2(cx + sin(t * TAU * 2.0 + clock * 2.0) * w * 0.3, top + 3.0 + t * (h - 6.0)))
-			draw_polyline(pts, cut, 2.0)
-		"shrinker":                        # arrows pointing in
-			for sgn in [-1.0, 1.0]:
-				var ay: float = cy + sgn * h * 0.3
-				draw_colored_polygon(PackedVector2Array([Vector2(l + 2.0, ay), Vector2(rt - 2.0, ay),
-						Vector2(cx, ay - sgn * w * 0.6)]), cut)
-		"lobber":                          # a column of dots
-			for i in 5:
-				draw_circle(Vector2(cx, top + h * (i + 0.5) / 5.0), w * 0.18, cut)
-		"bruiser":                         # knuckles on its back
-			for i in 4:
-				draw_rect(Rect2(rt - 5.0, top + h * (i * 2 + 1) / 8.0 - 3.0, 5.0, 6.0), cut)
-		"gambler":                         # dice pips
-			for p in [Vector2(-0.25, -0.12), Vector2(0.25, -0.04), Vector2(-0.25, 0.04), Vector2(0.25, 0.12)]:
-				draw_circle(Vector2(cx + p.x * w * 1.4, cy + p.y * h), w * 0.14, cut)
-		"mirror":                          # a bright mirrored face
-			draw_line(Vector2(l + 1.5, top + 2.0), Vector2(l + 1.5, r.end.y - 2.0), lit, 2.0)
-			draw_line(Vector2(rt - 1.5, top + 2.0), Vector2(rt - 1.5, r.end.y - 2.0), lit, 2.0)
-		"phantom":                         # hollow
-			draw_rect(r.grow(-3.0), cut)
-		"saboteur":                        # crosses
-			for i in 3:
-				var sy := top + h * (i + 0.5) / 3.0
-				var k := w * 0.35
-				draw_line(Vector2(cx - k, sy - k), Vector2(cx + k, sy + k), cut, 2.0)
-				draw_line(Vector2(cx - k, sy + k), Vector2(cx + k, sy - k), cut, 2.0)
-		"jammer":                          # zigzag
-			var zz := PackedVector2Array()
-			for i in 9:
-				zz.append(Vector2(cx + (w * 0.28 if i % 2 == 0 else -w * 0.28), top + 4.0 + (h - 8.0) * i / 8.0))
-			draw_polyline(zz, cut, 2.0)
-		"repeller":                        # spikes off its face
-			for i in 4:
-				var py := top + h * (i + 0.5) / 4.0
-				draw_colored_polygon(PackedVector2Array([Vector2(l, py - 5.0), Vector2(l - 6.0, py), Vector2(l, py + 5.0)]),
-						Color(1, 1, 1, 0.7 * alpha))
-		"squeeze":                         # brackets at both ends
-			draw_rect(Rect2(l, top + 6.0, w, 3.0), cut)
-			draw_rect(Rect2(l, r.end.y - 9.0, w, 3.0), cut)
-			draw_rect(Rect2(cx - 1.0, top + 6.0, 2.0, 10.0), cut)
-			draw_rect(Rect2(cx - 1.0, r.end.y - 16.0, 2.0, 10.0), cut)
-		# Bosses: their own mark, plus the crown below.
-		"champion":                        # a belt buckle
-			draw_rect(Rect2(l, cy - 7.0, w, 14.0), Color(1.0, 0.85, 0.3, alpha))
-			draw_rect(Rect2(cx - 2.0, cy - 4.0, 4.0, 8.0), cut)
-		"collector":                       # coins
-			for i in 3:
-				draw_arc(Vector2(cx, top + h * (i + 0.5) / 3.0), w * 0.32, 0.0, TAU, 12, Color(1.0, 0.85, 0.3, alpha), 2.0)
-		"eclipse":                         # a dark half
-			draw_rect(Rect2(cx, top + 2.0, w / 2.0 - 2.0, h - 4.0), cut)
-		"vortex":                          # a spiral
-			var sp := PackedVector2Array()
-			for i in 24:
-				var a2 := i * 0.55
-				sp.append(Vector2(cx, cy) + Vector2.RIGHT.rotated(a2 + clock * 3.0) * (1.0 + i * 0.28))
-			draw_polyline(sp, cut, 1.5)
-		"usurper":                         # an arrow stealing back
-			draw_colored_polygon(PackedVector2Array([Vector2(l + 2.0, cy), Vector2(rt - 2.0, cy - 8.0), Vector2(rt - 2.0, cy + 8.0)]), cut)
-		"hydra":                           # forked heads
-			for sgn in [-1.0, 0.0, 1.0]:
-				draw_line(Vector2(rt - 3.0, cy), Vector2(l + 2.0, cy + sgn * h * 0.3), cut, 2.0)
-		"conductor":                       # staff lines
-			for i in 5:
-				var cyy := cy - 12.0 + i * 6.0
-				draw_line(Vector2(l, cyy), Vector2(rt, cyy), cut, 1.5)
-		"gatekeeper":                      # a keyhole
-			draw_circle(Vector2(cx, cy - 4.0), w * 0.25, cut)
-			draw_colored_polygon(PackedVector2Array([Vector2(cx - 2.0, cy - 2.0), Vector2(cx + 2.0, cy - 2.0),
-					Vector2(cx + 4.0, cy + 10.0), Vector2(cx - 4.0, cy + 10.0)]), cut)
-		"fortress":                        # battlements on its face
-			for i in 5:
-				draw_rect(Rect2(l, top + h * (i * 2 + 1) / 10.0 - 4.0, 4.0, 8.0), cut)
-		"hive":                            # honeycomb
-			for i in 4:
-				var hc := Vector2(cx + (w * 0.15 if i % 2 == 0 else -w * 0.15), top + h * (i + 0.5) / 4.0)
-				var hex := PackedVector2Array()
-				for k in 7:
-					hex.append(hc + Vector2.RIGHT.rotated(TAU * k / 6.0) * w * 0.3)
-				draw_polyline(hex, cut, 1.5)
-		"juggler":                         # two balls
-			draw_circle(Vector2(cx, cy - h * 0.18), w * 0.28, Color(1, 1, 1, 0.85 * alpha))
-			draw_circle(Vector2(cx, cy + h * 0.18), w * 0.28, Color(1, 1, 1, 0.85 * alpha))
-		"architect":                       # a blueprint grid
-			draw_line(Vector2(cx, top + 4.0), Vector2(cx, r.end.y - 4.0), cut, 1.5)
-			for i in 4:
-				var gy := top + h * (i + 1) / 5.0
-				draw_line(Vector2(l + 2.0, gy), Vector2(rt - 2.0, gy), cut, 1.5)
-	if boss:                               # a crown of spikes on the back edge
-		for i in 5:
-			var by := top + h * (i + 0.5) / 5.0
-			draw_colored_polygon(PackedVector2Array([Vector2(rt, by - 5.0), Vector2(rt + 7.0, by), Vector2(rt, by + 5.0)]),
-					Color(1.0, 0.85, 0.3, 0.8 * alpha))
 
 
 ## Screen change: a dark panel in the floor's colour sweeps off to the right,
@@ -3391,10 +3335,19 @@ func _upgrade_summary() -> String:
 	return ", ".join(names)
 
 
-func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := false) -> void:
+func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := false,
+		chosen_daily := false) -> void:
 	_stop_attract()
 	versus = false
-	sprint = chosen_sprint
+	daily = chosen_daily
+	daily_draws = {}
+	sprint = chosen_sprint or daily    # a daily run is a Sprint
+	if daily:
+		chosen_paddle = "standard"     # everyone on equal terms
+		daily_date = SaveData.daily_today()
+		daily_scored = not god_mode and not save.daily_played(daily_date)
+		if daily_scored:
+			save.start_daily(daily_date)   # the try counts from the start: quitting doesn't give another
 	owned.clear()
 	ai_owned.clear()
 	active_id = ""
@@ -3407,7 +3360,8 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 		god_heat = heat
 	else:
 		heat = 0                   # arcade loops: every game starts cold
-	save.data.last_paddle = paddle_id
+	if not daily:
+		save.data.last_paddle = paddle_id
 	save.save_file()
 	# The starting paddle's upgrades (on top of a God Mode loadout, capped).
 	var start: Dictionary = paddle_def.get("start_upgrades", {})
@@ -3423,7 +3377,11 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 	loops_cleared = 0
 	loop_note = ""
 	coins = paddle_def.get("start_coins", 0)
-	_apply_meta()
+	if daily:
+		run_meta = {}              # no meta boosts on a daily run
+		meta_rerolls = 0
+	else:
+		_apply_meta()
 	floor_number = 1
 	step = 0
 	beaten.clear()
@@ -3473,7 +3431,7 @@ func _update_labels() -> void:
 	if versus:
 		_update_versus_labels()
 		return
-	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["SPRINT  ·  " if sprint else "", floor_number,
+	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["DAILY  ·  " if daily else ("SPRINT  ·  " if sprint else ""), floor_number,
 			_final_floor(), _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
@@ -3826,7 +3784,7 @@ func _draw_scene() -> void:
 		else:
 			_draw_glow_rect(p.rect(), color, _flash_amount(p.flash))
 		if p.side == 1 and not p.afterimage and not versus and not attract:
-			_draw_mark(p.rect(), str(opponent.get("id", "")), color.a, opponent.get("boss", false))
+			Marks.draw(self, p.rect(), str(opponent.get("id", "")), color.a, opponent.get("boss", false), clock)
 
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:

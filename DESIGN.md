@@ -82,6 +82,8 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `run_setup.gd` | Pre-run screen: best heat and score, starting paddle, unlocks, high scores, recent games (heat picker in God Mode only) |
 | `run_map.gd` | Floor map (pick an opponent or a shop) |
 | `upgrade_picker.gd` | Pick 1 of 3 after a won match, with free rerolls |
+| `compendium.gd` | Compendium screen (title screen) |
+| `marks.gd` | Opponent paddle marks, drawn in matches and in the compendium |
 | `shop.gd` | Shop screen (buy, reroll, leave) |
 | `god_mode.gd` | Testing tool |
 | `ball.gd`, `paddle.gd` | Ball and paddle objects |
@@ -145,6 +147,21 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 - **Sparks** are paid per loop at that loop's heat (clearing pays the full run's floors, bosses and win bonus), and at game over for the floors cleared in the loop you lost on.
 - **Mid-run save** also keeps the score, streak, Sparks so far and runs cleared.
 - **Open, to decide after playtests (Dec 4):** whether later loops should be shorter than 8 floors; whether the build should carry over or each loop start fresh; the score values and streak bonus.
+
+## Daily run (Dec 9, built)
+
+**One seeded game a day, the same for everyone: a Sprint (3-floor loops) on the Standard Paddle with no meta boosts, no free rerolls and every boss-locked upgrade in the pool.** "Daily run" on the pre-run screen. Dave picked it from the Dec 9 "what to build next" doc.
+
+- **Seeding:** the UTC date seeds every content draw (map cards, the boss, upgrade picks, shop stock and rerolls), keyed by loop, floor, map stop and draw number, so the same path gives the same choices to every player. Match play (serves, AI aim, twists) stays random. Smoke test: `scripts/daily_test.gd`.
+- **One scored try a day**, counted from the start (quitting doesn't give another); later tries that day are practice. The scored game is kept in `save.data.daily` (last 30 days), not on the high-score tables. A day streak counts days in a row with a scored try.
+- **Like a Sprint** it unlocks no heat, paddles by heat or score, meta shop or rerolls; boss unlocks, combos and the compendium still count. Pays Sparks like a Sprint.
+- **Later (Steam):** a daily leaderboard through GodotSteam.
+
+## Compendium (Dec 9, built)
+
+**A "Compendium" on the title screen remembers everything met, taken, found and unlocked**, in five tabs: opponents (each with its Elite version), bosses, upgrades, combos and paddles, with "N% discovered". Unseen entries are "???". Seen ones show the name and counts (beaten / lost for opponents, times taken for upgrades), opponents and bosses with their paddle mark; combos show their two halves once found. **No descriptions**: info stays names-only, the compendium only remembers what you've seen. Counts live in `save.data.codex`; old saves start with the bosses already beaten. God Mode doesn't count.
+
+**Combo marks (Dec 9):** upgrade cards in the picker and shop show "◆ Combo name" in gold for every combo you've already found that the upgrade is half of.
 
 ## Upgrades
 
@@ -714,6 +731,7 @@ Notes:
 - **Nov 30 (after playtesting): economy rework: base payout is the win margin only; Lucky Coin is the per-point upgrade, capped at 3 stacks. 15 more upgrades approved (44 in all). Meta shop with permanent stat boosts, bought with Sparks and unlocked by a heat-2 win, approved for playtest. The progression pillar is amended: variety up to heat 2, small capped stat boosts after. The AI is not changed for now.**
 - **Dec 3: upgrade combos.** 12 pairs, each approved by Dave, switch on a new rule once you hold both halves at max stacks (player only; a Saboteur switch-off of either half turns it off). A banner names the combo when it switches on (plus its effect with design info on), the HUD build line and run summary list it, and discovered combos are kept in the save (`combos_found`) for a future compendium. No picker marks for combo pieces yet. Table in `upgrades.gd` (`COMBOS`): Bank Shot, Bulwark, Pinpoint, Smoke and Mirrors, Wither, Momentum, Knuckleball, Compound Interest, Double Vision, Last Stand, Locked In, Heat Check.
 - **Dec 4: arcade loops.** One life = one game; clearing the run loops to floor 1 at heat + 1 with your build; score × (1 + heat + streak) is the chase, with high-score tables. Heat picker removed. Moved unlocks: Mountain = clear a run, Bowl = 100,000 in one game, meta shop = first cleared run, free rerolls = best heat (max 5), Sparks per loop, heat achievements = reach heat N, Sprint loops on its own table. Loop length, build carry-over and score numbers to be tested before a final call.
+- **Dec 9: compendium, combo marks and daily run approved** (Dave picked all four of the "what to build next" doc's top picks; loop twists and map events wait for his approval of their lists).
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
 ## Open questions

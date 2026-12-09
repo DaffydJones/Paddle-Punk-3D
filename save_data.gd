@@ -42,6 +42,8 @@ static func _defaults() -> Dictionary:
 		bosses_beaten = [],        # boss ids ever beaten (Steam achievements; not in God Mode)
 		high_scores = [],          # best games, highest first: {score, heat, floor, paddle, date}
 		high_scores_sprint = [],   # the same for Sprint games
+		daily = {},                # daily run: {last (UTC date of the last scored try), streak, scores: [{date, score, heat, floor}] newest first}
+		codex = {},                # compendium counts: {beaten, lost: opponent key -> n; taken: upgrade id -> n}
 	}
 
 
@@ -59,11 +61,23 @@ func load_file() -> void:
 		data.sparks = int(data.sparks)
 		for id in data.meta:
 			data.meta[id] = int(data.meta[id])
+		if not data.codex is Dictionary:
+			data.codex = {}
+		# Saves from before the compendium (Dec 9): bosses already beaten
+		# count once, so it doesn't start empty.
+		if not data.codex.has("beaten"):
+			_seed_codex()
 		# Before arcade loops (Dec 4) the Bowl Paddle came with heat 2; keep it.
 		if data.heat_unlocked >= 2 and not data.unlocks.has("bowl"):
 			data.unlocks.append("bowl")
 	else:
 		push_warning("Save file unreadable, starting fresh: " + path)
+
+
+func _seed_codex() -> void:
+	data.codex.beaten = {}
+	for id in data.bosses_beaten:
+		data.codex.beaten[id] = 1
 
 
 func save_file() -> void:
@@ -72,6 +86,91 @@ func save_file() -> void:
 		push_warning("Couldn't write save file: %s (%s)" % [path, FileAccess.get_open_error()])
 		return
 	f.store_string(JSON.stringify(data, "\t"))
+
+
+## Compendium (DESIGN.md "Compendium"): adds 1 to `what` ("beaten", "lost"
+## or "taken") for `key` (an opponent key such as "elite:wall", or an
+## upgrade id). Not saved here; the caller's next save_file keeps it.
+func codex_add(what: String, key: String) -> void:
+	var codex: Dictionary = data.codex
+	if not codex.has(what):
+		codex[what] = {}
+	codex[what][key] = int(codex[what].get(key, 0)) + 1
+
+
+func codex_count(what: String, key: String) -> int:
+	return int(data.codex.get(what, {}).get(key, 0))
+
+
+## --- Daily run (DESIGN.md "Daily run") ------------------------------------
+
+const DAILY_KEEP := 30             # daily scores kept, newest first
+
+
+## Today's date in UTC ("2026-12-09"), so everyone shares the same daily game.
+static func daily_today() -> String:
+	return Time.get_date_string_from_system(true)
+
+
+static func _day_before(date: String) -> String:
+	return Time.get_date_string_from_unix_time(Time.get_unix_time_from_datetime_string(date) - 86400)
+
+
+func _daily() -> Dictionary:
+	if not data.daily is Dictionary:
+		data.daily = {}
+	return data.daily
+
+
+## True once today's scored try has been started.
+func daily_played(date: String) -> bool:
+	return str(_daily().get("last", "")) == date
+
+
+## Starts today's scored try: counts the day streak. Returns the streak.
+func start_daily(date: String) -> int:
+	var d := _daily()
+	var last := str(d.get("last", ""))
+	d.streak = int(d.get("streak", 0)) + 1 if last == _day_before(date) else 1
+	d.last = date
+	return d.streak
+
+
+## Days in a row with a scored daily try, still alive today (0 if the run of
+## days has been broken).
+func daily_streak(date: String) -> int:
+	var d := _daily()
+	var last := str(d.get("last", ""))
+	return int(d.get("streak", 0)) if last == date or last == _day_before(date) else 0
+
+
+## Records a scored daily game. Returns true if it's the best daily yet.
+func add_daily_score(entry: Dictionary) -> bool:
+	var d := _daily()
+	var scores: Array = d.get("scores", [])
+	var best := daily_best()
+	scores.push_front(entry)
+	if scores.size() > DAILY_KEEP:
+		scores.resize(DAILY_KEEP)
+	d.scores = scores
+	return best.is_empty() or int(entry.score) > int(best.score)
+
+
+## The best daily game kept ({} if none).
+func daily_best() -> Dictionary:
+	var best := {}
+	for e in _daily().get("scores", []):
+		if best.is_empty() or int(e.score) > int(best.score):
+			best = e
+	return best
+
+
+## The score of the scored try on `date` (-1 if none yet).
+func daily_score(date: String) -> int:
+	for e in _daily().get("scores", []):
+		if e.date == date:
+			return int(e.score)
+	return -1
 
 
 ## The best heat reached in one game (arcade loops).
