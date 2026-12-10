@@ -5,8 +5,9 @@ extends CanvasLayer
 ## from (opponents, now and then a shop; shop or Elite at the fork; one card
 ## for the shop and boss); later matches are hidden, but the fork, the shop
 ## and the boss are always shown so you know what's coming. Each card has a
-## picture (map_icon.gd): the opponent's paddle, or a coin, star or crown.
-## With hidden info, cards show names only and every paddle looks plain.
+## picture (map_icon.gd): a live preview of the opponent, or a coin, star or
+## check. With hidden info, cards show names only (the preview stays: it's
+## what you'd see in the match).
 ## Emits `chosen(index)` (into the choices it was given) once and then
 ## removes itself.
 
@@ -141,7 +142,7 @@ func _make_step(i: int) -> Control:
 		# Bosses are announced in advance.
 		var p := UI.card_panel(CARD_SIZE, UI.COLOR_BOSS)
 		var content := _content(p)
-		content.add_child(MapIcon.paddle(_boss, UI.COLOR_BOSS, Settings.full_info))
+		content.add_child(MapIcon.paddle(_boss))
 		content.add_child(_name(_boss.name, UI.COLOR_BOSS))
 		if Settings.full_info:     # hidden info: just the name
 			content.add_child(_note(_boss.twist))
@@ -171,7 +172,7 @@ func _make_choice(def: Dictionary, index: int) -> Button:
 					if kind == "fork" else "Skip this match to shop"
 			content.add_child(_note(note, UI.COLOR_TEXT))
 	else:
-		content.add_child(_small(MapIcon.paddle(def, color, Settings.full_info)))
+		content.add_child(MapIcon.paddle(def))
 		content.add_child(_name(def.name, color))
 		if Settings.full_info:     # hidden info: just the name
 			if def.get("fork", false):
