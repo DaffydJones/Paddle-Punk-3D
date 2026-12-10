@@ -73,6 +73,20 @@ static func display(c: Control, size: int) -> void:
 		c.add_theme_font_override("font", _display)
 
 
+## A centred title in the display font with a neon glow in its own colour
+## (map card names, step headers). Orbitron at any size, unlike label().
+static func neon_label(text: String, size: int, color: Color, glow := 6, wrap := true) -> Label:
+	var l := label(text, size, color, wrap)
+	if _display != null:
+		l.add_theme_font_override("font", _display)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_shadow_color", Color(color, 0.22 * color.a))
+	l.add_theme_constant_override("shadow_outline_size", glow)
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", 0)
+	return l
+
+
 static func label(text: String, size: int, color: Color, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
