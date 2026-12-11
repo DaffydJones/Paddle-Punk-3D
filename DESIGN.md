@@ -2,9 +2,36 @@
 
 Nov 19, 2026 · @Dave · updated Nov 25, 2026 (status refreshed Nov 30; economy rework, third batch of upgrades and meta shop added Nov 30): milestone 7 status, information-visibility rules, pre-polish design (8 floors, Shop-or-Elite fork, 20-opponent bank, boss pools, difficulty ramp); second pass with approvals and a draft of new upgrades. Working title was "Rogue Pong"; renamed to **Paddle Punk** because Pong is an Atari trademark.
 
+**2.0 (Dec 11, 2026) changes the game's shape: read "2.0: incremental redesign" first.** Sections below it describe 1.x; where they disagree, 2.0 wins. Map, shop, between-match picks, map events and the meta shop are gone.
+
+## 2.0: incremental redesign (Dec 11, approved by Dave, built)
+
+Dave's call (Dec 11): less roguelike, much more incremental. Proposal doc with his answers: https://claude.ai/artifact/Y7AvxwFGtASbdPsExuXnJz.
+
+**One game.** One life, arcade loops and the score chase stay (see "Arcade loops"). Each loop is **3 floors**; each floor is **2 normal matches, 1 Elite, 1 boss** (12 matches a loop). Clearing floor 3's boss loops to floor 1 at heat + 1, with a loop twist pick as before. Floor bands: floor 1 = group A, floor 2 = groups B, floor 3 = group C; boss pools: floor 1 batch I, floor 2 batches II–III (The Fortress can only be a floor 2 boss), floor 3 batch IV. Elite bosses: heat 4 on floor 3, heat 5 everywhere.
+
+**The wheel** (`wheel.gd`) replaces the map. Each stop shows a horizontal reel of 6 cards (the Elite stop its Elite versions; the boss stop the floor's boss pool). It spins on its own; press Space / Enter / click to stop it (it rolls at least 2 more cards and slows down), or it stops by itself after **7 seconds** (Dave). Then Fight. Respin (charges from the tree, per game) spins again; Nudge (tree, once a floor) moves it one card left or right. The Rival (from the second loop, 20% a normal stop, once a floor) and the Arcade Cabinet (12% a normal stop, once a loop) survive as wheel cards. No pickups between matches.
+
+**Two currencies, both kept between games:**
+- **Coins**, the old Spark formula: 1 per match won, 3 per floor cleared, 5 per loop cleared, all × (1 + heat / 2). Lucky Coin +10% a level; The Bounty and the Gold Paddle pay more; The Leech and Tax Man take some. Banked as you earn them. Coins buy most tree levels.
+- **Sparks**, from bosses only: 3 / 5 / 8 on floors 1 / 2 / 3, × (1 + heat / 2), × 1.5 for an Elite boss, +10 the first time you ever beat that boss; Boss Hunter +10% a level. Sparks buy the biggest nodes (Rare techniques, Split Shot / Stasis / Rewind, slots 5–6, the Legend slot and Legendaries, Boss Hunter, combos).
+- Old saves: unspent Sparks plus the Sparks spent in the old meta shop come back as coins; 1.x high scores are archived (`high_scores_v1`) because 2.0 scores aren't comparable.
+
+**The skill tree** (`tree.gd` data, `skill_tree.gd` screen; Dave's rule): every permanent upgrade, slot and combo is one tree. A new save shows **one node, Long Paddle**. Buying levels reveals children (a node appears when its parent reaches a level and its gate is met); nodes you can't buy yet are never shown. 7 branches: Paddle, Ball, Economy and loadout (open from the start); Defense and Actives (beat a boss); Tricks (clear a loop); Legends (reach heat 2). Some nodes also need a specific boss beaten (Split Shot = The Juggler, Barrier = The Fortress, Stasis = The Conductor, Rewind = The Collector, Match Point = The Champion, Twin Paddle = The Architect, Afterimage = The Hydra, Magnet = a floor 2 boss).
+- **Basics** (always on, player only): Long Paddle +4% height, Quick Feet +4% speed, Heavy Hit +3% return speed (10 levels each), Edge Master +0.01 s side-save window (5), Wide Angle (3).
+- **Techniques** need a slot: 2 to start, slots 3–6 in the tree. A technique's level = its stacks in the match. **Actives**: one slot; level 1 unlocks it, each level after cuts its cooldown 10%. **Legendaries** (Second Wind, Match Point, Twin Paddle, Overtime) need the Legend slot.
+- **Combos** are tree nodes (Sparks): one appears when both halves are at max level; it's on in a game when you own it and both halves are equipped. Compound Interest is gone with the coin upgrades.
+- Cut (no longer fit): Rally Pay, Interest, Bounty Hunter, Insurance, Allowance, Flawless, the Inflation twist, map events except the Rival and Arcade Cabinet, the meta shop, free rerolls, Sprint (every game is now 3-floor loops).
+
+**Menus (Dave):** after a game, **Restart** (a new game at once with the same loadout) or **Menu**. The title and the pre-game screen have a **Skill tree** button with two tabs: Upgrades (the tree) and Loadout (Active, techniques, Legendary, starting paddle). A technique, Active or Legendary bought for the first time goes into the loadout if there's room.
+
+**Daily run (2.0):** one seeded loop, the same for everyone that day: the wheel's landing is seeded, and the day gives a fixed loadout (basics at level 3, one random Active, three random techniques at max level, every combo on). It ends after the loop's floor 3 boss. One scored try a day, off the high-score table, as before.
+
+Tests: `scripts/loop_test.gd` (tree, one loop, coins and Sparks), `scripts/daily_test.gd`. Length target (Dave: "seems right"): about 40–50 games to fill the tree.
+
 ## Pitch and pillars
 
-**Paddle Punk is classic paddle-and-ball where every match won earns an upgrade, and one lost match ends the run.** Runs of 8 floors, about 50–70 minutes, with mid-run saves, simple controls, and build-crafting depth come from stacking upgrades that change how the ball and paddle behave.
+**Paddle Punk is classic paddle-and-ball where one lost match ends the game, and every game feeds a permanent skill tree (2.0).** Before 2.0: every match won earned an upgrade, runs of 8 floors, about 50–70 minutes, with mid-run saves, simple controls, and build-crafting depth from stacking upgrades that change how the ball and paddle behave.
 
 - **Readable chaos.** Upgrades can stack into wild effects, but the player always sees where the ball is going.
 - **Every point is a choice.** Points and matches feed decisions: which upgrade, which path, which risk.
@@ -65,6 +92,8 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 **Hook pass (Dec 3):** every opponent and boss has its own paddle mark (bricks for The Wall, a scope for The Sniper, teeth for The Leech, a keyhole for The Gatekeeper…; bosses also wear gold spikes on their back edge), so players learn who is who by sight while info stays names-only. Screen changes (map, shop, upgrade pick, match) uncover the new screen with a quick wipe in the floor's colour. Run over / run won is a results panel: big title, who ended the run (or was beaten), floor, matches, heat and build, then each unlock and reward revealed on its own line; a won run adds fireworks. Until the player first uses an Active, each match opens with how to use it ("press Space, left click or gamepad A… it recharges after each use"). The Fortress is never the floor 1 boss (it can still be floor 2's), because it was the hardest first boss in the bot sweep.
 
 **Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, design info (FULL/HIDDEN) and a controls list, all saved. Esc on the pre-run screen goes back to the title.
+
+**1.3.1 map polish (Dec 10, PR 13):** names-only map cards with live opponent previews (`map_icon.gd`); 2.0 reuses the previews on the wheel's cards.
 
 **Testing tool:** God Mode (F1 on the run map; 4 columns since the third batch) sets any upgrade loadout and heat and starts a match against any opponent or boss, on any floor (1–8), base or Elite. The loadout carries into new runs until cleared; the header shows GOD MODE. God Mode runs don't unlock anything.
 
@@ -780,16 +809,15 @@ Notes:
 - **Dec 4: arcade loops.** One life = one game; clearing the run loops to floor 1 at heat + 1 with your build; score × (1 + heat + streak) is the chase, with high-score tables. Heat picker removed. Moved unlocks: Mountain = clear a run, Bowl = 100,000 in one game, meta shop = first cleared run, free rerolls = best heat (max 5), Sparks per loop, heat achievements = reach heat N, Sprint loops on its own table. Loop length, build carry-over and score numbers to be tested before a final call.
 - **Dec 9: all 15 loop twists and 12 map events approved** (names-only twist cards, skippable, from the first clear; one "?" per floor to start; Slot Machine odds start at 75% and fall each pull). Double Trouble to watch in playtests.
 - **Dec 9: compendium, combo marks and daily run approved** (Dave picked all four of the "what to build next" doc's top picks; loop twists and map events wait for his approval of their lists).
+- **Dec 11: 2.0 incremental redesign** (see its section): no map, shop or between-match picks; spinning wheel; 3 floors of 2 normal, Elite, boss; coins (old Spark formula) and boss-only Sparks; one skill tree starting at Long Paddle with hidden, gated branches and combos as nodes; Restart or Menu after a game; Skill tree button with Upgrades and Loadout tabs.
 - Name "Paddle Punk" checked Nov 19 on Steam, CIPO and USPTO: no conflicts.
 
 ## Open questions
 
-- Is first-to-3 with one-loss runs too hard? Needs a playtest.
-- 6 or 7 map stops per floor? Decide after playtest round 1.
+- 2.0: are the tree prices and the coin / Spark payouts right for about 40–50 games to fill the tree? Needs playtesting.
+- 2.0: is the wheel's spin and stop timing fun, or should it land faster?
+- 2.0: does a loop of 12 matches feel too short or too long with no pickups between matches?
+- Is first-to-3 with one-loss games too hard?
 - Are the Grandmaster and Legend tiers (The Bounty only) too much? Needs a playtest.
-- Do the 14 new upgrades' numbers feel right? (See "New upgrades".)
 - Which stack counts and numbers, if any, stay visible in the finished game?
-- Is the margin-only payout too stingy or about right? (Target: 12–14 purchases a run.)
-- Do Interest, Bargain and the Gold Paddle unlock need retuning after the economy change?
-- Meta shop: are the Sparks payout, boost sizes and prices right? Is "Sparks" the final name?
-- If heat 4–5 is still unwinnable with meta boosts, does the AI need a hard limit?
+- If heat 4–5 is still unwinnable with a full tree, does the AI need a hard limit?

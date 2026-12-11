@@ -14,8 +14,6 @@ const BIG_GUNS := 0.15             # opponent paddles taller
 const FAST_HANDS := 0.15           # opponent paddles faster
 const HEADWIND := 0.1              # your returns slower
 const CRAMPED := 0.1               # your paddle shorter
-const INFLATION_PRICE := 2         # shop prices up
-const INFLATION_REROLL := 1        # shop rerolls up
 const TAX_MAN_COINS := 1           # coins lost per point conceded
 const WOBBLE_SPEED := 40.0         # px/s of up-and-down drift at the peak
 const WOBBLE_RATE := 7.0           # rad/s
@@ -32,8 +30,7 @@ const ALL := {
 	"fast_hands": {name = "Fast Hands", desc = "Opponent paddles move 15% faster"},
 	"headwind": {name = "Headwind", desc = "Your returns are 10% slower"},
 	"cramped": {name = "Cramped", desc = "Your paddle is 10% shorter"},
-	"inflation": {name = "Inflation", desc = "Shop prices +2, rerolls +1"},
-	"tax_man": {name = "Tax Man", desc = "Each point you concede costs 1 coin"},
+	"tax_man": {name = "Tax Man", desc = "Each point you concede takes 1 coin from this game's earnings"},
 	"bodyguard": {name = "Bodyguard", desc = "Every boss gets one extra upgrade"},
 	"wobble": {name = "Wobble", desc = "The ball's path wobbles gently up and down"},
 	"cold_start": {name = "Cold Start", desc = "The first serve of every match comes at you, fast"},

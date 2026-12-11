@@ -1,9 +1,10 @@
 extends SceneTree
-## Arcade-loop smoke test (DESIGN.md "Arcade loops"). Run headless with a
-## throwaway save:
-##   PADDLE_PUNK_SAVE=/tmp/pp_test.json godot --headless --path . --audio-driver Dummy -s scripts/loop_test.gd -- [sprint]
-## Wins every match by forcing points, through one whole loop and into the
-## next, checks heat, floor and score, then loses and checks the high scores.
+## 2.0 loop smoke test (DESIGN.md "Floors and the wheel"). Run headless with
+## a throwaway save:
+##   PADDLE_PUNK_SAVE=/tmp/pp_test.json godot --headless --path . --audio-driver Dummy -s scripts/loop_test.gd
+## Buys a few tree nodes, wins every match by forcing points through one
+## whole loop (3 floors of 2 matches, Elite, boss) and into the next, checks
+## coins, boss Sparks, heat and score, then loses and checks game over.
 var main
 var fails := 0
 
@@ -17,77 +18,102 @@ func check(ok: bool, what: String) -> void:
 	if not ok:
 		fails += 1
 
-func win_step() -> void:
-	var choice = null
-	for c in main.map_choices:
-		if not c.get("shop", false) and not c.has("event"):
-			choice = c
-			break
-	if choice == null:
-		main._on_shop_left()
-		return
-	main._on_opponent_chosen(choice)
+## The first card on the wheel that isn't the Arcade Cabinet.
+func pick() -> Dictionary:
+	for c in main.spin_cards:
+		if not c.get("cabinet", false):
+			return c
+	return main.spin_cards[0]
+
+func play(card: Dictionary) -> void:
+	if is_instance_valid(main.map_node):
+		main.map_node.queue_free()
+	main._on_wheel_chosen(card)
 	main.second_wind_used = true
+
+func win_step() -> String:
+	var stop: String = main._stop()
+	var card := pick()
+	play(card)
 	while main.state != main.State.MATCH_WON:
 		main._score(0)
-	main.end_timer = null          # skip the picker screen: pick straight away
-	main._on_upgrade_picked(main.pending_pick[0])
+	main.end_timer = null          # skip the pause: on to the next stop now
+	main._after_win()
+	if not main.pending_twists.is_empty():
+		for c in main.get_children():
+			if c is CanvasLayer and c.has_signal("picked"):
+				c.queue_free()
+		main.pending_twists = []
+		main._show_wheel()
+	return stop + ":" + str(card.get("key", card.get("id", "?")))
 
 func _run():
 	await create_timer(0.3).timeout
 	main._stop_attract()
-	var sprint := OS.get_cmdline_user_args().has("sprint")
-	main._new_run(0, "standard", sprint)
-	var final: int = main._final_floor()
-	var last_score := 0
+	var save = main.save
+	# Tree: a new save shows one node.
+	var vis: Array = main.TreeData.visible_ids(save.data.tree, save.progress())
+	check(vis == ["long_paddle"], "new tree shows only Long Paddle (%s)" % [vis])
+	save.data.coins = 1000
+	var screen = load("res://skill_tree.gd").new()
+	screen.setup(save)
+	root.add_child(screen)
+	await process_frame
+	screen._buy("long_paddle")
+	check(save.data.tree.get("long_paddle", 0) == 1 and save.data.coins == 997, "bought Long Paddle 1 for 3 coins")
+	screen._buy("quick_feet")
+	screen._buy("recoil")
+	check(save.data.loadout.techniques.has("recoil"), "first technique goes into the loadout")
+	vis = main.TreeData.visible_ids(save.data.tree, save.progress())
+	check(not vis.has("shield_wall") and not vis.has("dash"), "boss-gated branches stay hidden")
+	screen._buy("slot_6")
+	check(save.data.tree.get("slot_6", 0) == 0, "no Sparks, no Sparks node")  # Sparks-priced: denied
+	screen._close()
+	save.data.coins = 0
+	main._new_run(0)
+	check(main.owned.get("recoil", 0) == 1, "loadout technique owned in game")
+	check(is_equal_approx(float(main.run_meta.get("paddle_size", 0)), 0.04), "Long Paddle applied (%s)" % [main.run_meta])
+	var log := []
 	var guard := 0
-	while main.heat == 0 and guard < 200:
-		win_step()
-		guard += 1
-		check(main.run_score > last_score or main.map_choices.is_empty() == false, "score never drops (%d)" % main.run_score)
+	var last_score := 0
+	var sparks_seen := []
+	while main.heat == 0 and guard < 60:
+		var before_sparks: int = int(save.data.sparks)
+		log.append(win_step())
+		if int(save.data.sparks) > before_sparks:
+			sparks_seen.append(int(save.data.sparks) - before_sparks)
+		check(main.run_score > last_score, "score climbs (%d)" % main.run_score)
 		last_score = main.run_score
-	check(main.heat == 1, "heat 1 after clearing %d floors" % final)
-	check(main.floor_number == 1 and main.step == 0, "back on floor 1, step 0")
-	check(main.used.is_empty(), "no-repeat list reset")
-	check(not main.owned.is_empty(), "build carried over (%s)" % main._upgrade_summary())
-	print("loop banner: " + main.loop_note.replace("\n", " | "))
-	if not sprint and not main.god_mode:
-		check(main.save.best_heat() == 1, "best heat 1 saved")
-		check(main.save.meta_unlocked(main.Meta.UNLOCK_HEAT), "meta shop open after the first clear")
-		check(main.save.free_rerolls() == 1, "1 free reroll")
-		check(main.Paddles.is_unlocked("mountain", main.save.data.unlocks, main.save.best_heat()), "Mountain unlocked")
-	else:
-		check(main.save.best_heat() == 0, "Sprint unlocks no heat")
-	print("score after one loop: %d (%d matches)" % [main.run_score, main.matches_won])
-	# Multiplier: heat 1, streak counted.
-	check(is_equal_approx(main.Scoring.multiplier(1, 0), 2.0), "multiplier at heat 1 = 2.0")
-	# Lose a match: game over and the high-score table.
-	var before: int = main.run_score
-	win_step()                     # one more win at heat 1
-	check(main.run_score > before, "heat 1 points pay")
-	var choice = null
-	for c in main.map_choices:
-		if not c.get("shop", false) and not c.has("event"):
-			choice = c
-			break
-	if choice == null:
-		main._on_shop_left()
-		for c in main.map_choices:
-			if not c.get("shop", false) and not c.has("event"):
-				choice = c
-				break
-	main._on_opponent_chosen(choice)
-	main.second_wind_used = true
+		guard += 1
+	print("loop path: ", log)
+	check(log.size() == 12, "12 matches a loop (%d)" % log.size())
+	var stops := log.map(func(s): return s.split(":")[0])
+	check(stops == ["match", "match", "elite", "boss"].duplicate() + ["match", "match", "elite", "boss"] + ["match", "match", "elite", "boss"],
+			"2 normal, Elite, boss on each floor")
+	check(sparks_seen.size() == 3, "Sparks from the 3 bosses only (%s)" % [sparks_seen])
+	check(sparks_seen.size() == 3 and sparks_seen[0] == 13 and sparks_seen[1] == 15 and sparks_seen[2] == 18,
+			"boss Sparks 3/5/8 + 10 first kill")
+	# coins: 12 matches x1 + 3 floors x3 + loop 5 = 26 at heat 0
+	# (The Bounty pays extra on its match, so at least 26.)
+	check(int(save.data.coins) >= 26 and int(save.data.coins) <= 30, "26+ coins banked for the loop (%d)" % int(save.data.coins))
+	check(main.heat == 1 and main.floor_number == 1 and main.step == 0, "heat 1, back on floor 1")
+	check(save.best_heat() == 1, "best heat 1 saved")
+	check(main.TreeData.gate_met("loop", save.progress()), "loop gate open")
+	# Heat 1 pays x1.5.
+	var c0 := int(save.data.coins)
+	win_step()
+	check(int(save.data.coins) - c0 >= 1, "heat 1 match pays coins (%d)" % (int(save.data.coins) - c0))
+	# Lose: game over, Restart / Menu.
+	play(pick())
 	main._score(0)
 	var streak_before: int = main.score_streak
 	main._score(1)
 	check(streak_before > 0 and main.score_streak == 0, "conceding resets the streak")
 	while main.state != main.State.RUN_OVER:
 		main._score(1)
-	var table: Array = main.save.data["high_scores_sprint" if sprint else "high_scores"]
+	var table: Array = save.data.high_scores
 	check(not table.is_empty() and int(table[0].score) == main.run_score, "game entered the high-score table")
-	check(main.score_rank >= 1, "rank shown (%d)" % main.score_rank)
-	check(int(main.save.data.history[0].get("score", -1)) == main.run_score, "history keeps the score")
+	check(int(save.data.history[0].get("score", -1)) == main.run_score, "history keeps the score")
 	print("final score %s at heat %d" % [main.Scoring.format(main.run_score), main.heat])
 	print("FAILED %d" % fails if fails else "ALL OK")
 	quit(1 if fails else 0)

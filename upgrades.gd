@@ -9,7 +9,6 @@ extends RefCounted
 const LONG_PADDLE_BONUS := 0.20    # +20% paddle height
 const QUICK_FEET_BONUS := 0.20     # +20% paddle speed
 const HEAVY_HIT_BONUS := 0.15      # your returns +15% faster
-const LUCKY_COIN_BONUS := 1        # +1 coin per point you score (the only per-point income since the Nov 30 economy rework)
 
 # Curveball = side spin. Brushing the ball while moving spins it, and the
 # spin turns its path in a steady arc (Magnus effect) *against* the paddle's
@@ -45,17 +44,12 @@ const STASIS_COOLDOWN := 10.0
 # New upgrades (DESIGN.md "New upgrades", built Nov 25).
 const WIDE_ANGLE_BONUS := 0.15     # hit-spot tilt +15% per stack
 const WIDE_ANGLE_MAX := 0.05       # …and the steepest return +0.05 rad (~3°) per stack
-const RALLY_PAY_HITS := 8          # Rally Pay: a point won after a rally this long…
-const RALLY_PAY_COINS := 1         # …pays this many coins per stack
 const SWEET_SPOT_BONUS := 0.10     # middle-third hits +10% faster per stack
 const EDGE_MASTER_WINDOW := 0.03   # side-save window +0.03 s per stack
 const DRAG_BONUS := 0.06           # the other side's returns -6% per stack
-const INTEREST_PER := 5            # Interest: +1 coin per 5 held on entering a shop…
-const INTEREST_MAX := 2            # …up to +2 per stack
 const COMEBACK_HEIGHT := 0.25      # at the opponent's match point: paddle +25% taller…
 const COMEBACK_SPEED := 0.15       # …and +15% faster
 const JINX_BONUS := 0.10           # the other side's paddle -10% per stack
-const BOUNTY_HUNTER_COINS := 3     # +3 coins for beating an Elite
 const DECOY_TIME := 0.3            # Decoy: the opponent follows a fake ball this long
 
 # Third batch (DESIGN.md "Third batch of upgrades", built Dec 1).
@@ -63,8 +57,6 @@ const RECOIL_TIME := 0.6           # Recoil: after your hit, your paddle is fast
 const RECOIL_BONUS := 0.15         # …by 15% per stack
 const HOT_STREAK_BONUS := 0.04     # Hot Streak: returns +4% per stack per point won in a row…
 const HOT_STREAK_MAX := 5          # …counting at most this many points (+20% per stack)
-const INSURANCE_COINS := 1         # Insurance: +1 coin per stack for each point you concede
-const ALLOWANCE_COINS := 2         # Allowance: +2 coins per stack when a floor starts
 const TRACER_LENGTH := 900.0       # Tracer: longest the predicted path line is drawn, px
 const STRETCH_BONUS := 0.06        # Stretch: paddle +6% per stack per hit this rally…
 const STRETCH_MAX := 0.30          # …up to +30%
@@ -72,7 +64,6 @@ const OFF_SPEED_SLOW := 0.10       # Off-Speed: slow returns x(1 - 0.1 per stack
 const OFF_SPEED_FAST := 0.15       # …fast ones x(1 + 0.15 per stack), alternating
 const LATE_BREAK_BONUS := 0.10     # Late Break: your return +10% per stack once past mid-field
 const AFTERSHOCK_BONUS := 0.30     # Aftershock: a Shield Wall / Barrier block sends it back +30% per stack
-const FLAWLESS_COINS := 2          # Flawless: +2 coins per stack for a win without conceding
 const SERVE_AIM := 0.6             # Serve Control: steepest aimed serve, radians (~34°)
 const AFTERIMAGE_TIME := 0.8       # Afterimage: the copy of your paddle lasts this long
 const SHRINK_RAY_BONUS := 0.04     # Shrink Ray: each of your hits shrinks theirs 4% per stack…
@@ -96,11 +87,6 @@ const TYPE_COLORS := {
 	"Rule-bender": Color(1.0, 0.3, 0.3),   # red
 }
 
-# Shop (between matches, opened from the run map).
-const PRICES := {"Common": 4, "Uncommon": 6, "Rare": 9, "Legendary": 14}
-const SHOP_SIZE := 3               # upgrades in stock per visit
-const SHOP_REROLL_COST := 2
-
 # How often each rarity is rolled, relative to each other.
 const RARITY_WEIGHTS := {"Common": 60, "Uncommon": 28, "Rare": 10, "Legendary": 2}
 
@@ -108,7 +94,6 @@ const ALL := {
 	"long_paddle": {name = "Long Paddle", type = "Paddle", rarity = "Common", desc = "Paddle 20% taller", max_stacks = 5},
 	"quick_feet": {name = "Quick Feet", type = "Paddle", rarity = "Common", desc = "Paddle moves 20% faster", max_stacks = 5},
 	"heavy_hit": {name = "Heavy Hit", type = "Ball", rarity = "Common", desc = "Your returns are 15% faster", max_stacks = 5},
-	"lucky_coin": {name = "Lucky Coin", type = "Economy", rarity = "Common", desc = "+1 coin per point scored", max_stacks = 3},
 	"curveball": {name = "Curveball", type = "Ball", rarity = "Uncommon", desc = "Moving while hitting puts side spin on the ball: it bends back against your movement", max_stacks = 3},
 	"dash": {name = "Dash", type = "Active", rarity = "Uncommon", desc = "Short burst of paddle speed. Cooldown 4 s"},
 	"pulse_shot": {name = "Pulse Shot", type = "Active", rarity = "Uncommon", desc = "Press within 0.2 s of hitting the ball: that return flies at double speed. Cooldown 8 s"},
@@ -121,29 +106,22 @@ const ALL := {
 	"second_wind": {name = "Second Wind", type = "Survival", rarity = "Rare", desc = "Once per run, a lost match is replayed instead of ending the run", max_stacks = 1},
 	"overtime": {name = "Overtime", type = "Rule-bender", rarity = "Legendary", desc = "You win matches at 2 points instead of 3", max_stacks = 1},
 	"wide_angle": {name = "Wide Angle", type = "Paddle", rarity = "Common", desc = "Hits near your paddle's tips leave steeper", max_stacks = 3},
-	"rally_pay": {name = "Rally Pay", type = "Economy", rarity = "Common", desc = "+1 coin for each point you win after a rally of 8+ hits", max_stacks = 3},
 	"sweet_spot": {name = "Sweet Spot", type = "Ball", rarity = "Uncommon", desc = "Hits on the middle third of your paddle leave 10% faster", max_stacks = 3},
 	"edge_master": {name = "Edge Master", type = "Paddle", rarity = "Uncommon", desc = "Edge saves are easier to pull off", max_stacks = 2},
 	"drag": {name = "Drag", type = "Ball", rarity = "Uncommon", desc = "The opponent's returns are 6% slower", max_stacks = 3},
-	"interest": {name = "Interest", type = "Economy", rarity = "Uncommon", desc = "Entering a shop pays +1 coin per 5 you hold (up to +2)", max_stacks = 3},
-	"bargain": {name = "Bargain", type = "Economy", rarity = "Uncommon", desc = "Shop prices -1 (min 2); rerolls -1", max_stacks = 2},
 	"barrier": {name = "Barrier", type = "Active", rarity = "Uncommon", desc = "A wall covers your goal for 0.8 s. Cooldown 10 s"},
 	"comeback": {name = "Comeback", type = "Survival", rarity = "Uncommon", desc = "At the opponent's match point, your paddle is 25% taller and 15% faster", max_stacks = 1},
 	"jinx": {name = "Jinx", type = "Rule-bender", rarity = "Rare", desc = "The opponent's paddle is 10% shorter", max_stacks = 2},
-	"bounty_hunter": {name = "Bounty Hunter", type = "Economy", rarity = "Rare", desc = "Beating an Elite pays +3 coins", max_stacks = 1},
 	"decoy": {name = "Decoy", type = "Ball", rarity = "Rare", desc = "After your hit, the opponent chases a fake ball for a moment", max_stacks = 1},
 	"stasis": {name = "Stasis", type = "Active", rarity = "Rare", desc = "Every ball slows to 40% for 0.6 s. Cooldown 10 s"},
 	"match_point": {name = "Match Point", type = "Rule-bender", rarity = "Legendary", desc = "Your first point each match counts double", max_stacks = 1},
 	"recoil": {name = "Recoil", type = "Paddle", rarity = "Common", desc = "After your hit, your paddle is 15% faster for 0.6 s", max_stacks = 3},
 	"hot_streak": {name = "Hot Streak", type = "Ball", rarity = "Common", desc = "Each point you win in a row makes your returns 4% faster; resets when you concede", max_stacks = 3},
-	"insurance": {name = "Insurance", type = "Economy", rarity = "Common", desc = "+1 coin for each point you concede", max_stacks = 3},
-	"allowance": {name = "Allowance", type = "Economy", rarity = "Common", desc = "+2 coins at the start of each floor", max_stacks = 3},
 	"tracer": {name = "Tracer", type = "Survival", rarity = "Common", desc = "After each opponent hit, a line shows the ball's path up to its first bounce", max_stacks = 1},
 	"stretch": {name = "Stretch", type = "Paddle", rarity = "Uncommon", desc = "Your paddle grows 6% with each of your hits this rally (max +30%)", max_stacks = 2},
 	"off_speed": {name = "Off-Speed", type = "Ball", rarity = "Uncommon", desc = "Your returns alternate slow (x0.9) and fast (x1.15)", max_stacks = 2},
 	"late_break": {name = "Late Break", type = "Ball", rarity = "Uncommon", desc = "Your returns speed up 10% after crossing mid-field", max_stacks = 3},
 	"aftershock": {name = "Aftershock", type = "Survival", rarity = "Uncommon", desc = "When Shield Wall or Barrier blocks a goal, the ball flies back 30% faster", max_stacks = 2},
-	"flawless": {name = "Flawless", type = "Economy", rarity = "Uncommon", desc = "Winning a match without conceding pays +2 coins", max_stacks = 2},
 	"serve_control": {name = "Serve Control", type = "Rule-bender", rarity = "Uncommon", desc = "You serve every point; move while it launches to aim it", max_stacks = 1},
 	"blink": {name = "Blink", type = "Active", rarity = "Uncommon", desc = "Teleport up to 150 px toward the incoming ball. Cooldown 6 s"},
 	"afterimage": {name = "Afterimage", type = "Paddle", rarity = "Rare", desc = "After your hit, a faint copy of your paddle stays for 0.8 s and can return one ball", max_stacks = 1},
@@ -153,15 +131,15 @@ const ALL := {
 
 ## Upgrades that can be offered. Later: some start locked (meta-progression).
 const POOL := [
-	"long_paddle", "quick_feet", "heavy_hit", "lucky_coin",
+	"long_paddle", "quick_feet", "heavy_hit",
 	"curveball", "dash", "pulse_shot", "shield_wall", "ricochet",
 	"split_shot", "twin_paddle", "magnet", "ghost_ball", "second_wind",
 	"overtime",
-	"wide_angle", "rally_pay", "sweet_spot", "edge_master", "drag", "interest",
-	"bargain", "barrier", "comeback", "jinx", "bounty_hunter", "decoy", "stasis",
+	"wide_angle", "sweet_spot", "edge_master", "drag",
+	"barrier", "comeback", "jinx", "decoy", "stasis",
 	"match_point",
-	"recoil", "hot_streak", "insurance", "allowance", "tracer", "stretch",
-	"off_speed", "late_break", "aftershock", "flawless", "serve_control", "blink",
+	"recoil", "hot_streak", "tracer", "stretch",
+	"off_speed", "late_break", "aftershock", "serve_control", "blink",
 	"afterimage", "shrink_ray", "rewind",
 ]
 
@@ -170,7 +148,6 @@ const POOL := [
 ## (DESIGN.md "Meta-progression": unlock pool). Until then they're never
 ## offered in picks or the shop.
 const UNLOCKED_BY := {
-	"long_paddle": "gatekeeper",
 	"split_shot": "juggler",
 	"twin_paddle": "architect",
 	"barrier": "fortress",
@@ -245,8 +222,6 @@ const COMBOS := {
 			desc = "Stretch growth carries over when you win a point; only conceding resets it"},
 	"knuckleball": {name = "Knuckleball", a = "off_speed", b = "late_break",
 			desc = "Your slow returns speed up 40% after mid-field instead of 10%"},
-	"compound_interest": {name = "Compound Interest", a = "interest", b = "bargain",
-			desc = "Interest has no cap: +1 coin per 5 you hold, however many"},
 	"double_vision": {name = "Double Vision", a = "twin_paddle", b = "afterimage",
 			desc = "Your Twin Paddle leaves an afterimage after its hits too"},
 	"last_stand": {name = "Last Stand", a = "comeback", b = "second_wind",
@@ -276,29 +251,25 @@ static func known_combos_with(id: String) -> Array:
 	return out
 
 
+## 2.0: combos are skill-tree nodes. main.gd keeps these current for the
+## game in progress: `combos_bought` (tree combo nodes bought) and
+## `combo_max` (upgrade id -> the level that counts as maxed, the tree's max).
+## God Mode and the daily run set `combos_all` (no purchase needed).
+static var combos_bought: Array = []
+static var combos_all := false
+static var combo_max: Dictionary = {}
+
+
 static func combos_for(held: Dictionary) -> Array:
 	var out := []
 	for id in COMBOS:
 		var c: Dictionary = COMBOS[id]
-		if held.get(c.a, 0) >= ALL[c.a].max_stacks and held.get(c.b, 0) >= ALL[c.b].max_stacks:
+		if not combos_all and not combos_bought.has(id):
+			continue
+		if held.get(c.a, 0) >= combo_max.get(c.a, ALL[c.a].max_stacks) \
+				and held.get(c.b, 0) >= combo_max.get(c.b, ALL[c.b].max_stacks):
 			out.append(id)
 	return out
-
-
-## Inflation (loop twist): added to every shop price and reroll; main.gd
-## keeps these current.
-static var price_bump := 0
-static var reroll_bump := 0
-
-
-## Shop price; Bargain takes 1 coin off per stack (never below 2).
-static func price(id: String, bargain := 0) -> int:
-	return maxi(PRICES[ALL[id].rarity] - bargain, mini(2, PRICES[ALL[id].rarity])) + price_bump
-
-
-## Paid reroll cost; Bargain takes 1 coin off per stack.
-static func reroll_cost(bargain := 0) -> int:
-	return maxi(SHOP_REROLL_COST - bargain, 0) + reroll_bump
 
 
 ## What an upgrade does (design info). With info HIDDEN there's no text:

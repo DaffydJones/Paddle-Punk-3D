@@ -11,10 +11,10 @@ extends RefCounted
 ## typed binary format so ints, colours and rects come back as they were.
 
 const PATH := "user://save.json"
-const VERSION := 1
+const VERSION := 2                 # 2 = Paddle Punk 2.0 (skill tree, coins kept between games)
 const HISTORY_MAX := 30            # runs kept in the history log, newest first
 const FREE_REROLLS_MAX := 5        # free rerolls per pick and shop visit, at most
-const RUN_VERSION := 1             # bump when the saved-run fields change; older runs are dropped
+const RUN_VERSION := 2             # bump when the saved-run fields change; older runs are dropped (2 = 2.0)
 
 var data := {}
 var path := PATH
@@ -44,6 +44,11 @@ static func _defaults() -> Dictionary:
 		high_scores_sprint = [],   # the same for Sprint games
 		daily = {},                # daily run: {last (UTC date of the last scored try), streak, scores: [{date, score, heat, floor}] newest first}
 		codex = {},                # compendium counts: {beaten, lost: opponent key -> n; taken: upgrade id -> n}
+		coins = 0,                 # 2.0: coins kept between games (skill tree currency)
+		tree = {},                 # 2.0: skill tree node id -> level bought (tree.gd)
+		loadout = {active = "", techniques = [], legend = "", paddle = "standard"},
+		tree_seen = [],            # tree nodes already shown once (the rest get a NEW tag)
+		best_floor = 0,            # best floor whose boss you've beaten (tree gates)
 	}
 
 
@@ -59,6 +64,12 @@ func load_file() -> void:
 		data.heat_unlocked = int(data.heat_unlocked)
 		data.heats_won = data.heats_won.map(func(h): return int(h))
 		data.sparks = int(data.sparks)
+		data.coins = int(data.coins)
+		for id in data.tree:
+			data.tree[id] = int(data.tree[id])
+		data.best_floor = int(data.best_floor)
+		if int(data.get("version", 1)) < 2:
+			_upgrade_to_2()
 		for id in data.meta:
 			data.meta[id] = int(data.meta[id])
 		if not data.codex is Dictionary:
@@ -72,6 +83,44 @@ func load_file() -> void:
 			data.unlocks.append("bowl")
 	else:
 		push_warning("Save file unreadable, starting fresh: " + path)
+
+
+## Paddle Punk 2.0 (Dec 11): Sparks were earned with what is now the coin
+## formula, so the old balance, plus everything spent in the old meta shop,
+## becomes coins; Sparks start at 0. The old high-score tables are kept as an
+## archive; 2.0 starts fresh ones.
+const OLD_META_COSTS := {
+	"paddle_size": [20, 40, 70, 110, 160], "paddle_speed": [20, 40, 70, 110, 160],
+	"return_speed": [20, 40, 70, 110, 160], "edge_window": [20, 40, 70, 110, 160],
+	"start_coins": [20, 40, 70, 110, 160], "reroll": [30, 60, 100], "head_start": [80],
+}
+
+
+func _upgrade_to_2() -> void:
+	var refund := 0
+	for id in data.meta:
+		var costs: Array = OLD_META_COSTS.get(id, [])
+		for i in mini(int(data.meta[id]), costs.size()):
+			refund += costs[i]
+	data.coins += data.sparks + refund
+	data.sparks = 0
+	data.meta = {}
+	data.high_scores_v1 = data.high_scores
+	data.high_scores_sprint_v1 = data.high_scores_sprint
+	data.high_scores = []
+	data.high_scores_sprint = []
+	if data.heat_unlocked >= 1:
+		data.best_floor = 3
+	elif data.bosses_beaten.size() > 1:
+		data.best_floor = 2
+	elif data.bosses_beaten.size() == 1:
+		data.best_floor = 1
+	data.version = VERSION
+
+
+## Progress the skill tree's gates read (tree.gd gate_met).
+func progress() -> Dictionary:
+	return {bosses = data.bosses_beaten, best_heat = data.heat_unlocked, best_floor = data.best_floor}
 
 
 func _seed_codex() -> void:

@@ -1,10 +1,12 @@
 extends CanvasLayer
-## Title screen, shown when the game starts and after quitting a run: Play
-## (to the pre-run screen), Versus (local 2-player), Compendium, Settings, Quit (not in
-## the web build, where closing the tab does that). Emits play, versus,
-## settings_requested or quit_game.
+## Title screen (the main menu), shown when the game starts, after quitting
+## a game and from Menu on the game-over screen: Play (to the pre-run
+## screen), Skill tree (upgrades and loadout, skill_tree.gd), Versus (local
+## 2-player), Compendium, Settings, Quit (not in the web build, where closing
+## the tab does that).
 
 signal play
+signal skill_tree                  # the skill tree: Upgrades and Loadout tabs
 signal versus                      # local 2-player versus (bonus mode)
 signal compendium                  # everything met, taken and found (compendium.gd)
 signal settings_requested
@@ -30,13 +32,14 @@ func _ready() -> void:
 	var title := UI.label("PADDLE PUNK", 72, COLOR_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
-	var sub := UI.label("every point counts  ·  one loss ends the run", 18, COLOR_SUB)
+	var sub := UI.label("every point counts  ·  one loss ends the game  ·  come back stronger", 18, COLOR_SUB)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 18)
 	column.add_child(gap)
 	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
+	_add(column, "Skill tree", Color(0.45, 1.0, 0.5), skill_tree)
 	_add(column, "Versus (2 players)", COLOR_SUB, versus)
 	_add(column, "Compendium", Color(1.0, 0.85, 0.3), compendium)
 	_add(column, "Settings", UI.COLOR_DIM, settings_requested)

@@ -50,11 +50,10 @@ func _physics_process(_d):
 	return false
 
 func play(opp: Dictionary, floor_n: int) -> Array:
-	main._new_run(0, "standard", false)
+	main._new_run(0)
 	var tw := OS.get_environment("PP_TWISTS")
 	if tw != "":
 		main.twists = Array(tw.split(","))
-		main._sync_twists()
 	main.floor_number = floor_n
 	main.opponent = opp
 	main.opponent_id = opp.id

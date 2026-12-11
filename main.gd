@@ -3,30 +3,30 @@ extends Node2D
 ## Everything is drawn with _draw() and moved by hand — no physics engine —
 ## so the bounce rules are easy to read and tweak.
 ## Pieces: ball.gd, paddle.gd (one of each in play); sfx.gd (sounds);
-## upgrades.gd, opponents.gd (data); run_map.gd, upgrade_picker.gd (screens,
-## styled by ui_style.gd).
+## upgrades.gd, opponents.gd, tree.gd (data); wheel.gd, skill_tree.gd
+## (screens, styled by ui_style.gd).
 ##
-## Run flow (DESIGN.md "Run structure"): map -> choose 1 of 2 opponents ->
-## match -> win -> pick 1 of 3 upgrades -> map ... 3 matches, then the floor
-## boss. Lose any match -> game over (unless Second Wind): one life. Beat a
-## boss -> next floor; beat the final boss -> the run is cleared and starts
-## over at floor 1, one heat hotter, with your build (arcade loops, Dec 4).
-## Every point and win adds to the arcade score (scoring.gd).
+## Game flow (DESIGN.md "Run structure", 2.0): everything you own is bought
+## between games in the skill tree (tree.gd) and set in your loadout. A game:
+## each floor is 2 matches, an Elite, then a boss, each opponent picked by
+## the spinning wheel. Lose any match -> game over (unless Second Wind): one
+## life. Beat the floor 3 boss -> the loop is cleared and starts over at
+## floor 1, one heat hotter (arcade loops). Coins pay for every win and are
+## kept between games; Sparks drop only from bosses. Every point and win adds
+## to the arcade score (scoring.gd).
 ##
 ## Upgrade effects are looked up per side (side_stacks) so opponents can own
 ## upgrades too (The Mirror copies yours; The Gambler gets a random one).
 
 const Upgrades := preload("res://upgrades.gd")
 const Opponents := preload("res://opponents.gd")
-const UpgradePicker := preload("res://upgrade_picker.gd")
-const RunMap := preload("res://run_map.gd")
-const Shop := preload("res://shop.gd")
+const TreeData := preload("res://tree.gd")
+const Wheel := preload("res://wheel.gd")
+const SkillTree := preload("res://skill_tree.gd")
 const GodMode := preload("res://god_mode.gd")
 const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
 const Paddles := preload("res://paddles.gd")
-const Meta := preload("res://meta.gd")
-const MetaShop := preload("res://meta_shop.gd")
 const VersusSetup := preload("res://versus_setup.gd")
 const SteamScript := preload("res://steam.gd")
 const Achievements := preload("res://achievements.gd")
@@ -42,7 +42,6 @@ const Compendium := preload("res://compendium.gd")
 const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
-const EventScreen := preload("res://event_screen.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
 		reduce_flashing = false}
 const Ball := preload("res://ball.gd")
@@ -53,7 +52,16 @@ const PADDLE_SIZE := Vector2(16, 100)
 const PADDLE_MARGIN := 40.0        # gap between screen edge and paddle
 const BALL_SIZE := 14.0
 const PLAYER_SPEED := 520.0
-const SPRINT_FLOORS := 3           # Sprint: floors 1-3, the run ends at the floor 3 boss
+# Economy (DESIGN.md "Coins and Sparks", 2.0). Coins: the old Spark formula,
+# extended to every match won; x(1 + heat / 2), Lucky Coin, the Gold Paddle.
+const COINS_MATCH := 1             # every match won
+const COINS_FLOOR := 3             # a floor cleared (its boss beaten)
+const COINS_LOOP := 5              # a loop cleared
+const BOSS_SPARKS := [3, 5, 8]     # Sparks from the floor 1 / 2 / 3 boss, x(1 + heat / 2)
+const ELITE_BOSS_SPARKS := 1.5     # Elite bosses pay this much more
+const FIRST_KILL_SPARKS := 10      # the first time you ever beat each boss
+const RIVAL_CHANCE := 0.2          # The Rival on a normal wheel (from the second loop, once a floor)
+const CABINET_CHANCE := 0.12       # the Arcade Cabinet bonus card (once a loop)
 const BALL_START_SPEED := 420.0
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
 const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
@@ -72,7 +80,7 @@ const SIDE_SAVE_ANGLE := 1.13      # radians (~65°), steeper than any normal re
 const SIDE_ESCAPE_MARGIN := 60.0   # deflects leave this much faster than the paddle so it can't re-catch the ball
 const WIN_SCORE := 3               # first to 3 (was 5; shortened after playtesting)
 const SERVE_DELAY := 1.0
-const PICK_DELAY := 1.0            # pause after a won match before the upgrade pick appears
+const PICK_DELAY := 1.4            # pause after a won match before the wheel spins again
 const SECOND_WIND_DELAY := 2.0     # pause before a Second Wind replay starts
 const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the field height
 const UIStyle := preload("res://ui_style.gd")
@@ -163,22 +171,29 @@ var clock := 0.0                   # gameplay time, pauses during freezes
 # Run state: kept between matches, cleared when a run ends.
 var floor_number := 1
 var step := 0                      # map stop on this floor: index into Opponents.STOPS
-var beaten := []                   # per stop passed on this floor: name of the opponent beaten, or "shop"
+var beaten := []                   # per stop passed on this floor: name of the opponent beaten
 var used := []                     # opponent keys fought this run (Opponents.key_of): never offered again
 var used_bosses := []              # boss ids drawn this run (one per floor)
 var floor_boss := ""               # this floor's boss, drawn when the floor starts
-var pending_pick: Array = []       # upgrade choices rolled for a won match, until one is picked
 var matches_won := 0               # across the whole run
-var coins := 0
+var coins := 0                     # coins earned this game (already banked in save.data.coins)
+var coin_frac := 0.0               # fractions of a coin earned so far (paid once they make a whole coin)
+var last_sparks := 0               # Sparks from the boss just beaten, for the win message
+var run_tree := {}                 # skill tree levels for this game (fixed when it starts)
+var run_loadout := {}              # loadout for this game (TreeData.clean_loadout)
+var active_cd_mult := 1.0          # the equipped Active's cooldown, from its tree level
+var respins_left := 0              # wheel respins left this game (skill tree)
+var nudge_used_key := -1           # floor (loops * 10 + floor) where Nudge was used
+var spin_cards: Array = []         # what the wheel holds at this stop
+var spin_forced := -1              # daily run: the card the wheel lands on
+var rival_key := -1                # floor (loops * 10 + floor) The Rival last turned up on
+var cabinet_loop := -1             # loop the Arcade Cabinet was played in
 var owned := {}                    # player's upgrade id -> stacks (not Actives)
 var active_id := ""                # player's Active upgrade ("" = none)
 var second_wind_used := false
-var map_choices: Array = []        # opponents (Opponents.make dicts) offered at this step
-var shop_stock: Array = []         # upgrade ids in the shop this step; "" = sold
 var last_win_bonus := 0            # coins from the point-difference bonus, for the win message
-var map_node: Node = null          # the run map screen while it's open
+var map_node: Node = null          # the wheel while it's open
 var save := SaveData.new()         # meta-progression (heat unlocks, run history)
-var shop_free_rerolls := 0         # free shop rerolls left at this step
 var run_end_note := ""             # unlocks earned by the run that just ended
 var run_score := 0                 # arcade score this game (scoring.gd)
 var score_streak := 0              # points you've won in a row, across matches (the multiplier's streak part)
@@ -236,18 +251,16 @@ var vortices: Array = []           # The Vortex: each {pos, dir (+1/-1), drift}
 var rally_hits := 0                # paddle hits this point (Rally Pay)
 var barrier_timers := [0.0, 0.0]   # Barrier up in front of each goal while > 0
 var stasis_timer := 0.0            # Stasis: every ball slowed while > 0
-var interest_paid := false         # Interest already paid at this map stop
 var recoil_timers := [0.0, 0.0]    # Recoil: each side's paddle is faster while > 0
 var hot_streak := [0, 0]           # Hot Streak: points each side has won in a row (yours carries across matches)
 var stretch_hits := [0, 0]         # Stretch: each side's hits this rally
 var off_speed_count := [0, 0]      # Off-Speed: each side's returns this match (odd = slow)
 var ray := [0.0, 0.0]              # Shrink Ray: fraction taken off each side's paddle this point
 var afterimages: Array = []        # Afterimage: fading paddle copies (also in `paddles`)
-var run_meta := {}                 # meta shop boost id -> level, fixed for this run when it starts
-var meta_rerolls := 0              # the meta shop's free rerolls left this run (after the per-step ones)
+var run_meta := {}                 # basics from the skill tree: paddle_size, paddle_speed, return_speed, edge_window (fractions)
 var versus := false                # local 2-player versus (bonus mode): the right paddle is player 2
-var sprint := false                # Sprint: a short run of SPRINT_FLOORS floors (no heat unlocks)
-var daily := false                 # Daily run: today's seeded Sprint, the same for everyone (also sets sprint)
+var sprint := false                # Sprint (before 2.0): always false now; every game is 3-floor loops
+var daily := false                 # Daily run: today's seeded loop with a seeded loadout, the same for everyone
 var daily_date := ""               # …its UTC date, which seeds every draw
 var daily_scored := false          # …the day's one scored try (later tries are practice)
 var daily_draws := {}
@@ -255,16 +268,11 @@ var daily_note := ""
 var twists: Array = []             # loop twists held this game (twists.gd), in the order picked
 var cold_serve := false
 var pending_twists: Array = []
-var event_stop := -1               # map events: this floor's match stop that offers the "?" card
-var used_events: Array = []        # …events seen this loop (none repeats in a loop)
-var wager := 0                     # Wager: coins riding on the next match (paid double on a flawless win)
-var blood_pacts := 0               # Blood Pact: each one leaves your paddle 10% shorter
 var rival_id := ""                 # The Rival: the opponent it plays like, drawn once a game
 var rival_meetings := 0            # …times met this game
 var rival_wins := 0                # …times beaten this game
-var slot_pulls := 0                # Slot Machine: pulls at this machine
 var cabinet_time := 0.0            # Arcade Cabinet: seconds left in its rally
-var event_node: Node = null        # the event screen while open     # twists offered after a loop clear, until one is picked (or skipped)            # Cold Start: the next serve is the match's first               # …the game-over line about today's daily              # …draws made at this map stop, per kind (seeds each one)
+#     # twists offered after a loop clear, until one is picked (or skipped)            # Cold Start: the next serve is the match's first               # …the game-over line about today's daily              # …draws made at this map stop, per kind (seeds each one)
 var pointer_active := false        # mouse / touch steering: the paddle follows pointer_y until a key or stick moves it
 var pointer_y := 324.0             # …the pointer's height on the field
 var last_scorer := -1              # side that won the last point (-1 = none yet this match)
@@ -447,9 +455,9 @@ func _update_cursor() -> void:
 		Input.mouse_mode = want
 
 
-## Floors in this run: 8, or 3 in a Sprint.
+## Floors in a loop (2.0: always 3).
 func _final_floor() -> int:
-	return SPRINT_FLOORS if sprint else Opponents.FINAL_FLOOR
+	return Opponents.FINAL_FLOOR
 
 
 ## Where every ball and paddle starts this physics step. The game moves in
@@ -581,6 +589,9 @@ func _show_title() -> void:
 	title.versus.connect(func():
 		title.queue_free()
 		_show_versus_setup())
+	title.skill_tree.connect(func():
+		title.queue_free()
+		_open_skill_tree(_show_title))
 	title.compendium.connect(func():
 		title.queue_free()
 		var book := Compendium.new()
@@ -604,7 +615,6 @@ func _start_attract() -> void:
 	sfx.quiet = true
 	owned = {}
 	twists = []                    # the game is over: no twists in the demo rally
-	_sync_twists()
 	ai_owned = {}
 	active_id = ""
 	opponent = Opponents.make(ATTRACT_OPPONENT, "", 3, 3)
@@ -723,6 +733,7 @@ func _notification(what: int) -> void:
 ## given again at the start of every new run until it's cleared.
 func _open_god_mode() -> void:
 	map_node.queue_free()
+	map_node = null
 	var gm := GodMode.new()
 	if god_fight.is_empty():
 		god_fight = {id = "wall", extra = "", floor = floor_number}
@@ -742,10 +753,11 @@ func _on_god_mode_closed(new_active: String, fight: Dictionary, new_heat: int) -
 		_prepare_step()            # re-roll this step's opponents at the new heat
 	god_heat = heat
 	god_mode = not god_loadout.is_empty() or god_active != "" or god_heat != 0
-	shop_stock = _roll_shop()
+	Upgrades.combos_all = god_mode or daily
+	active_cd_mult = 1.0
 	_build_paddles()               # adds / removes the Twin Paddle
 	if fight.is_empty():
-		_show_map()
+		_show_wheel()
 		return
 	# Jump the run to that floor (and to its boss step for a boss), so what
 	# follows the match carries on from there.
@@ -770,11 +782,33 @@ func stacks(id: String) -> int:
 	return owned.get(id, 0)
 
 
-## A combo is on: you hold both halves at max stacks (a Saboteur switch-off
-## of either half turns it off for that point).
+## A combo is on (2.0): its skill-tree node is bought (God Mode and the
+## daily run don't need it) and both halves are equipped at their max level
+## (a Saboteur switch-off of either half turns it off for that point).
 func _combo(id: String) -> bool:
+	if not Upgrades.combos_all and not Upgrades.combos_bought.has(id):
+		return false
 	var c: Dictionary = Upgrades.COMBOS[id]
-	return stacks(c.a) >= Upgrades.ALL[c.a].max_stacks and stacks(c.b) >= Upgrades.ALL[c.b].max_stacks
+	return _combo_level(c.a) >= _combo_cap(c.a) and _combo_level(c.b) >= _combo_cap(c.b)
+
+
+## Edge Master is a basic (always on, from the tree); the rest are equipped.
+func _combo_level(id: String) -> int:
+	if id == "edge_master" and not god_mode:
+		return TreeData.level(run_tree, "edge_master")
+	return stacks(id)
+
+
+func _combo_cap(id: String) -> int:
+	return int(Upgrades.combo_max.get(id, Upgrades.max_stacks(id)))
+
+
+## What counts towards combos this game, for the build line and summary.
+func _combo_held() -> Dictionary:
+	var held := owned.duplicate()
+	if not god_mode:
+		held["edge_master"] = TreeData.level(run_tree, "edge_master")
+	return held
 
 
 ## Stacks of an upgrade for either side (0 = player, 1 = opponent).
@@ -793,10 +827,9 @@ func _paddle_size(side: int) -> Vector2:
 	h *= 1.0 - ray[side]               # Shrink Ray (the other side's)
 	if side == 0:
 		h *= paddle_def.get("height_mult", 1.0) * (1.0 - shrink)
-		h *= 1.0 + Meta.value("paddle_size", run_meta.get("paddle_size", 0))
+		h *= 1.0 + float(run_meta.get("paddle_size", 0.0))
 		if _twist("cramped"):
 			h *= 1.0 - Twists.CRAMPED
-		h *= pow(1.0 - Events.BLOOD_PACT_SHRINK, blood_pacts)
 	if side == 1:
 		h *= opponent.height * (1.0 + ai_growth)
 		if _twist("big_guns"):
@@ -810,7 +843,7 @@ func _paddle_speed(side: int) -> float:
 	var base: float = PLAYER_SPEED * paddle_def.get("speed_mult", 1.0) if side == 0 else opponent.speed
 	var speed := base * (1.0 + Upgrades.QUICK_FEET_BONUS * side_stacks(side, "quick_feet"))
 	if side == 0:
-		speed *= 1.0 + Meta.value("paddle_speed", run_meta.get("paddle_speed", 0))
+		speed *= 1.0 + float(run_meta.get("paddle_speed", 0.0))
 	if _comeback(side):
 		speed *= 1.0 + Upgrades.COMEBACK_SPEED
 	if recoil_timers[side] > 0.0:
@@ -845,7 +878,7 @@ func _return_speed(side: int) -> float:
 	var speed := rally_speed * (1.0 + Upgrades.HEAVY_HIT_BONUS * side_stacks(side, "heavy_hit")) \
 			* (1.0 - Upgrades.DRAG_BONUS * side_stacks(1 - side, "drag"))
 	if side == 0:
-		speed *= 1.0 + Meta.value("return_speed", run_meta.get("return_speed", 0))
+		speed *= (1.0 + float(run_meta.get("return_speed", 0.0))) * paddle_def.get("return_mult", 1.0)
 		if _twist("headwind"):
 			speed *= 1.0 - Twists.HEADWIND
 	speed *= 1.0 + Upgrades.HOT_STREAK_BONUS * side_stacks(side, "hot_streak") \
@@ -858,15 +891,54 @@ func _return_speed(side: int) -> float:
 	return speed
 
 
-## Coins for a point you score. Since the economy rework (DESIGN.md, Nov 30)
-## points pay nothing by themselves: only Lucky Coin pays per point.
-func _coins_per_point() -> int:
-	return Upgrades.LUCKY_COIN_BONUS * stacks("lucky_coin") * _coin_mult()
+## Coins for this game's wins: x(1 + heat / 2), Lucky Coin and the Gold
+## Paddle. The Bounty and The Rival multiply a match's coins on top.
+func _coin_gain_mult() -> float:
+	return (1.0 + heat / 2.0) * (1.0 + TreeData.LUCKY_COIN * TreeData.level(run_tree, "lucky_coin")) \
+			* paddle_def.get("coin_mult", 1.0)
 
 
-## The Bounty pays double (Elite: triple) coins.
-func _coin_mult() -> int:
-	return opponent.get("coin_mult", 1)
+## Earns `base` coins (x _coin_gain_mult), banked at once so a loss never
+## takes them back. Fractions carry over to the next payout. Returns the
+## whole coins paid now. Nothing in God Mode or the demo rally.
+func _earn_coins(base: float) -> int:
+	if god_mode or attract or versus:
+		return 0
+	coin_frac += base * _coin_gain_mult()
+	var n := floori(coin_frac + 0.0001)
+	coin_frac -= n
+	coins += n
+	save.data.coins = int(save.data.coins) + n
+	if int(save.data.coins) >= Paddles.GOLD_COINS and save.unlock("gold"):
+		unlock_note = "UNLOCKED: %s — choose it in your loadout" % Paddles.ALL["gold"].name \
+				if unlock_note == "" else unlock_note + "\nUNLOCKED: " + Paddles.ALL["gold"].name
+		_check_paddle_achievement()
+	return n
+
+
+## The Leech and Tax Man: coins taken back from this game's earnings.
+func _lose_coins(n: int) -> void:
+	n = mini(n, coins)
+	coins -= n
+	save.data.coins = maxi(int(save.data.coins) - n, 0)
+
+
+## Sparks for the boss just beaten: by floor, x(1 + heat / 2), x1.5 for an
+## Elite boss, Boss Hunter on top, +FIRST_KILL_SPARKS the first time you ever
+## beat it. Call before _check_unlocks (which records the boss as beaten).
+func _pay_boss_sparks() -> int:
+	if god_mode:
+		return 0
+	var n := floori(BOSS_SPARKS[clampi(floor_number, 1, 3) - 1] * (1.0 + heat / 2.0))
+	if opponent.get("extra", "") == "elite":
+		n = floori(n * ELITE_BOSS_SPARKS)
+	n = floori(n * (1.0 + TreeData.BOSS_HUNTER * TreeData.level(run_tree, "boss_hunter")))
+	if not save.data.bosses_beaten.has(opponent_id):
+		n += FIRST_KILL_SPARKS
+	save.data.sparks = int(save.data.sparks) + n
+	run_sparks += n
+	save.data.best_floor = maxi(int(save.data.best_floor), floor_number)
+	return n
 
 
 ## Points a side needs to win the match (Overtime lowers yours; the Long
@@ -893,19 +965,13 @@ func _twist_mult() -> float:
 	return Twists.MULT * twists.size()
 
 
-## Inflation's shop prices follow the twists held.
-func _sync_twists() -> void:
-	Upgrades.price_bump = Twists.INFLATION_PRICE if _twist("inflation") else 0
-	Upgrades.reroll_bump = Twists.INFLATION_REROLL if _twist("inflation") else 0
-
-
 ## Rally speed cap (Redline raises it).
 func _max_rally_speed() -> float:
 	return Twists.REDLINE_MAX if _twist("redline") else BALL_MAX_SPEED
 
 
 ## Daily run: seeds the next draw of kind `tag` (map cards, boss, upgrade
-## picks, shop stock) from the date and where you are in the game, so every
+## wheel cards and stops, the loadout) from the date and where you are in the game, so every
 ## player gets the same choices for the same path. Undo with _daily_unseed.
 ## Match play itself (serves, AI aim) stays random.
 func _daily_seed(tag: String) -> void:
@@ -919,39 +985,6 @@ func _daily_seed(tag: String) -> void:
 func _daily_unseed() -> void:
 	if daily:
 		randomize()
-
-
-## Upgrade picks roll the same way everywhere: seeded on a daily run.
-func _roll_pick(rare: bool, legendary := false) -> Array:
-	_daily_seed("pick")
-	var out := Upgrades.roll_choices(3, owned, _excluded_upgrades(), rare, legendary)
-	_daily_unseed()
-	return out
-
-
-func _roll_shop() -> Array:
-	_daily_seed("shop")
-	var out := Upgrades.roll_choices(Upgrades.SHOP_SIZE, owned, _excluded_upgrades())
-	_daily_unseed()
-	return out
-
-
-## Free rerolls per pick and shop visit: from your best heat, none on a
-## daily run (everyone plays it on equal terms).
-func _free_rerolls() -> int:
-	return 0 if daily else save.free_rerolls()
-
-
-## Upgrades that can't be offered right now: the Active you already hold,
-## and Second Wind once it's been used. (Maxed-out ones are skipped too.)
-func _excluded_upgrades() -> Array:
-	var excluded := [active_id] if active_id != "" else []
-	if second_wind_used:
-		excluded.append("second_wind")
-	for id in Upgrades.UNLOCKED_BY:
-		if not save.is_unlocked(id) and not daily:
-			excluded.append(id)    # still locked (beat its boss to unlock); a daily run has them all
-	return excluded
 
 
 ## Beating a boss unlocks its upgrade for good (not in God Mode). Sets
@@ -970,17 +1003,17 @@ func _check_unlocks() -> void:
 		if Upgrades.UNLOCKED_BY[id] == opponent_id and save.unlock(id):
 			names.append(Upgrades.ALL[id].name)
 	if not names.is_empty():
-		unlock_note = "UNLOCKED: %s — now in the upgrade pool" % ", ".join(names)
+		var note := "NEW IN THE SKILL TREE: %s" % ", ".join(names)
+		unlock_note = note if unlock_note == "" else unlock_note + "\n" + note
 	# Starting paddles unlocked by what happened in this match.
 	var paddles_new := []
 	if scores[1] == 0 and save.unlock("glass"):
 		paddles_new.append("glass")
 	if opponent_id == "wall" and save.unlock("brick"):
 		paddles_new.append("brick")
-	paddles_new.append_array(_check_coin_unlock())
 	paddles_new.append_array(_check_score_unlock())
 	if not paddles_new.is_empty():
-		var note := "UNLOCKED: %s — choose it on the pre-run screen" % ", ".join(
+		var note := "UNLOCKED: %s — choose it in your loadout" % ", ".join(
 				paddles_new.map(func(id): return Paddles.ALL[id].name))
 		unlock_note = note if unlock_note == "" else unlock_note + "\n" + note
 	if unlock_note != "":
@@ -998,61 +1031,29 @@ func _check_paddle_achievement() -> void:
 		steam.unlock("ALL_PADDLES")
 
 
-## Bowl Paddle: unlocked by scoring Paddles.BOWL_SCORE in one full game (not
-## Sprint). Returns ["bowl"] if it just unlocked.
+## Bowl Paddle: unlocked by scoring Paddles.BOWL_SCORE in one game (not a
+## daily). Returns ["bowl"] if it just unlocked.
 func _check_score_unlock() -> Array:
-	if god_mode or sprint or run_score < Paddles.BOWL_SCORE or not save.unlock("bowl"):
+	if god_mode or daily or run_score < Paddles.BOWL_SCORE or not save.unlock("bowl"):
 		return []
 	return ["bowl"]
 
 
-## Gold Paddle: unlocked by holding 20 coins at once. Returns ["gold"] if it
-## just unlocked (coins only go up during matches, so checking at the end of
-## each match catches the peak).
-func _check_coin_unlock() -> Array:
-	if god_mode or coins < 20 or not save.unlock("gold"):
-		return []
-	return ["gold"]
-
-
-func _show_picker() -> void:
-	_wipe()
-	var picker := UpgradePicker.new()
-	# The fork's Elite pays a Rare-or-better pick.
-	var rare := _rare_pick()
-	var legendary := _legendary_pick()
-	if pending_pick.is_empty():
-		pending_pick = _roll_pick(rare, legendary)
-	# Free rerolls: this pick's own first, then the meta shop's run-wide ones.
-	var free := _free_rerolls()
-	var used := [0]
-	var roll := func():
-		used[0] += 1
-		if used[0] > free:
-			meta_rerolls -= 1
-		pending_pick = _roll_pick(rare, legendary)
-		_save_run("pick")
-		return pending_pick
-	picker.setup(pending_pick, owned, "%s beaten! Pick an upgrade" % opponent.name, active_id,
-			free + meta_rerolls, roll)
-	picker.picked.connect(_on_upgrade_picked)
-	add_child(picker)
-
-
-func _on_upgrade_picked(id: String) -> void:
-	pending_pick = []
-	_codex_add("taken", id)
-	_grant_upgrade(id)
+## After a won match: on to the next stop. Beating the floor 3 boss clears
+## the loop: back to floor 1 one heat hotter (a loop twist first), or, on a
+## daily run, the day's game is done.
+func _after_win() -> void:
 	if _is_boss_step():
 		if floor_number >= _final_floor():
-			# Arcade loop: the run starts over from floor 1, one heat hotter,
-			# with your build and coins. Opponents and bosses can come back.
+			if daily:
+				state = State.RUN_WON
+				_finish_run(true)
+				return
 			heat += 1
 			loops_cleared += 1
 			floor_number = 1
 			used.clear()
 			used_bosses.clear()
-			used_events.clear()
 			step = 0
 			beaten.clear()
 			_start_floor()
@@ -1064,7 +1065,7 @@ func _on_upgrade_picked(id: String) -> void:
 			if not pending_twists.is_empty():
 				_show_twist_picker()
 				return
-			_show_map()
+			_show_wheel()
 			return
 		floor_number += 1          # boss beaten: on to the next floor
 		step = 0
@@ -1073,7 +1074,7 @@ func _on_upgrade_picked(id: String) -> void:
 	else:
 		step += 1
 	_prepare_step()
-	_show_map()
+	_show_wheel()
 
 
 ## The loop twist pick (pending_twists), saved so quitting can't reroll it.
@@ -1088,10 +1089,7 @@ func _show_twist_picker() -> void:
 		if id != "":
 			twists.append(id)
 			run_log.append("twist: %s" % Twists.ALL[id].name)
-			_sync_twists()
-			if _twist("bodyguard") and _is_boss_step():
-				_prepare_step()
-		_show_map())
+		_show_wheel())
 	add_child(picker)
 	_update_labels()
 
@@ -1104,29 +1102,11 @@ func _codex_add(what: String, key: String) -> void:
 	save.save_file()
 
 
-func _grant_upgrade(id: String) -> void:
-	var had := Upgrades.combos_for(owned)
-	if Upgrades.is_active(id):
-		active_id = id             # one Active slot: a new one replaces the old
-	else:
-		owned[id] = owned.get(id, 0) + 1
-	for c in Upgrades.combos_for(owned):
-		if not had.has(c):
-			_announce_combo(c)
-	_update_labels()
-
-
-## A combo just switched on: a banner with its name (and what it does, with
-## design info on), and it's remembered in the save for later runs.
+## Shows a banner with a combo's name (and what it does, with design info
+## on). 2.0: combos switch on at the start of a game, from the loadout.
 func _announce_combo(id: String) -> void:
 	var c: Dictionary = Upgrades.COMBOS[id]
-	var found: Array = save.data.get("combos_found", [])
-	if not found.has(id):
-		found.append(id)
-		save.data.combos_found = found
-		save.save_file()
 	run_log.append("combo: %s" % c.name)
-	sfx.play("win")
 	var layer := CanvasLayer.new()
 	layer.layer = 45
 	layer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1154,316 +1134,28 @@ func _announce_combo(id: String) -> void:
 
 # --- Map events (events.gd) ---------------------------------------------------
 
-## The "?" card's event for this stop: one not seen this loop whose
-## conditions hold, or "" if none fits. Called inside the map's seeded draw.
-func _roll_event() -> String:
-	var pool := Events.ALL.keys().filter(func(id): return not used_events.has(id) and _event_fits(id))
-	return pool.pick_random() if not pool.is_empty() else ""
-
-
-func _event_fits(id: String) -> bool:
-	match id:
-		"repair":
-			return second_wind_used and stacks("second_wind") > 0
-		"rematch":
-			return not _rematch_bosses().is_empty()
-		"back_alley", "scrapyard":
-			return not _held_stacks().is_empty()
-		"workshop":
-			return not _workshop_ids().is_empty()
-		"blood_pact":
-			return not _legendaries().is_empty()
-		"mystery":
-			return not _mystery_ids().is_empty()
-	return true
-
-
-## Bosses beaten earlier in this loop (this floor's isn't beaten yet).
-func _rematch_bosses() -> Array:
-	return used_bosses.filter(func(id): return id != floor_boss)
-
-
-## Upgrade ids you could give up or sell: each stack held, and your Active.
-func _held_stacks() -> Array:
-	var ids := owned.keys().filter(func(id): return owned[id] > 0)
-	if active_id != "":
-		ids.append(active_id)
-	return ids
-
-
-func _workshop_ids() -> Array:
-	return owned.keys().filter(func(id): return owned[id] > 0 and not Upgrades.is_maxed(id, owned[id]))
-
-
-func _legendaries() -> Array:
-	var ex := _excluded_upgrades()
-	return Upgrades.POOL.filter(func(id): return Upgrades.ALL[id].rarity == "Legendary" \
-			and not Upgrades.is_maxed(id, owned.get(id, 0)) and not ex.has(id))
-
-
-func _mystery_ids() -> Array:
-	return Opponents.ALL.keys().filter(func(id): return not Opponents.ALL[id].get("boss", false) \
-			and Opponents.ALL[id].has("elite") and not used.has(Opponents.key_of(id, true)))
-
-
-func _rare_pick() -> bool:
-	return opponent.get("fork", false) or opponent.get("rare_pick", false)
-
-
-func _legendary_pick() -> bool:
-	return opponent.get("legendary_pick", false)
-
-
-func _open_event(id: String) -> void:
-	used_events.append(id)
-	run_log.append("event: %s" % Events.ALL[id].name)
-	if id == "training":
-		_training_room()
-		return
-	_wipe()
-	slot_pulls = 0
-	var screen := EventScreen.new()
-	event_node = screen
-	screen.setup(Events.ALL[id].name, Events.ALL[id].text, _event_options(id))
-	screen.chosen.connect(_on_event_choice.bind(id))
-	add_child(screen)
-	_update_labels()
-
-
-func _walk_option(label := "Walk away") -> Dictionary:
-	return {id = "walk", label = label}
-
-
-## The first step's choices for event `id`.
-func _event_options(id: String) -> Array:
-	var opts := []
-	match id:
-		"back_alley", "scrapyard":
-			opts.append({id = "list", label = "Choose an upgrade"})
-		"workshop":
-			opts.append({id = "list", label = "Choose an upgrade  ·  %d coins" % Events.WORKSHOP_COST,
-					enabled = coins >= Events.WORKSHOP_COST})
-		"wager":
-			for bet in Events.WAGER_BETS:
-				opts.append({id = "bet:%d" % bet, label = "Bet %d coins" % bet, enabled = coins >= bet})
-			opts.append({id = "bet:all", label = "Bet everything (%d coins)" % coins, enabled = coins > 0})
-		"slots":
-			opts.append({id = "pull", label = "Pull  ·  %d coins" % Events.SLOT_COST, enabled = coins >= Events.SLOT_COST})
-		"blood_pact":
-			opts.append({id = "accept", label = "Take the pact", color = UIStyle.COLOR_BOSS})
-		"rematch", "mystery", "rival":
-			opts.append({id = "fight", label = "Fight", color = UIStyle.COLOR_BOSS})
-		"repair":
-			opts.append({id = "accept", label = "Repair Second Wind  ·  %d coins" % Events.REPAIR_COST,
-					enabled = coins >= Events.REPAIR_COST})
-		"cabinet":
-			opts.append({id = "play", label = "Play"})
-	opts.append(_walk_option())
-	return opts
-
-
-## A list of upgrades to choose from (Back-alley, Scrapyard, Workshop).
-func _upgrade_options(ids: Array, verb: String) -> Array:
-	var opts := []
-	for id in ids:
-		var def: Dictionary = Upgrades.ALL[id]
-		var n: int = owned.get(id, 1)
-		var label: String = def.name + (" x%d" % n if n > 1 else "")
-		if verb != "":
-			label += "  ·  " + verb % Upgrades.PRICES[def.rarity] if verb.contains("%") else "  ·  " + verb
-		opts.append({id = "up:" + id, label = label, color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE)})
-	opts.append(_walk_option())
-	return opts
-
-
-func _on_event_choice(choice: String, id: String) -> void:
-	var screen: Node = event_node
-	if choice == "walk" or choice == "done":
-		_finish_event()
-		return
-	match id:
-		"back_alley":
-			if choice == "list":
-				screen.refresh("Which one do you hand over?", _upgrade_options(_held_stacks(), ""))
-			else:
-				var given := choice.trim_prefix("up:")
-				_remove_stack(given)
-				var got := _upgrade_above(Upgrades.ALL[given].rarity, given)
-				if got != "":
-					_grant_upgrade(got)
-					_codex_add("taken", got)
-				sfx.play("buy")
-				_event_done(screen, "You gave up %s and got %s." % [Upgrades.ALL[given].name,
-						Upgrades.ALL[got].name if got != "" else "nothing (the rack was empty)"])
-		"scrapyard":
-			if choice == "list":
-				screen.refresh("Which one do you sell?", _upgrade_options(_held_stacks(), "%d coins"))
-			else:
-				var sold := choice.trim_prefix("up:")
-				var paid: int = Upgrades.PRICES[Upgrades.ALL[sold].rarity]
-				_remove_stack(sold)
-				coins += paid
-				sfx.play("buy")
-				_event_done(screen, "Sold %s for %d coins." % [Upgrades.ALL[sold].name, paid])
-		"workshop":
-			if choice == "list":
-				screen.refresh("Which one gets a stack?", _upgrade_options(_workshop_ids(), "+1"))
-			elif coins >= Events.WORKSHOP_COST:
-				var up := choice.trim_prefix("up:")
-				coins -= Events.WORKSHOP_COST
-				_grant_upgrade(up)
-				_codex_add("taken", up)
-				sfx.play("buy")
-				_event_done(screen, "%s is now x%d." % [Upgrades.ALL[up].name, owned.get(up, 1)])
-		"wager":
-			var bet := coins if choice == "bet:all" else int(choice.trim_prefix("bet:"))
-			bet = mini(bet, coins)
-			coins -= bet
-			wager += bet
-			sfx.play("buy")
-			_event_done(screen, "%d coins riding on your next match. Win it without conceding." % bet)
-		"slots":
-			if coins < Events.SLOT_COST:
-				return
-			coins -= Events.SLOT_COST
-			var won := randf() < Events.slot_chance(slot_pulls)
-			slot_pulls += 1
-			var text := "Nothing. The machine hums."
-			if won:
-				var got := Upgrades.roll_choices(1, owned, _excluded_upgrades())
-				if not got.is_empty():
-					_grant_upgrade(got[0])
-					_codex_add("taken", got[0])
-					text = "Jackpot: %s!" % Upgrades.ALL[got[0]].name
-					sfx.play("win")
-			if not won:
-				sfx.play("denied")
-			screen.refresh(text + "  ·  %d coins" % coins, _event_options("slots"))
-			_update_labels()
-		"blood_pact":
-			var legend: Array = _legendaries()
-			if not legend.is_empty():
-				var got: String = legend.pick_random()
-				_grant_upgrade(got)
-				_codex_add("taken", got)
-				blood_pacts += 1
-				sfx.play("phase")
-				_event_done(screen, "%s is yours. Your paddle feels shorter." % Upgrades.ALL[got].name)
-		"repair":
-			if coins >= Events.REPAIR_COST:
-				coins -= Events.REPAIR_COST
-				second_wind_used = false
-				sfx.play("secondwind")
-				_event_done(screen, "Second Wind is ready again.")
-		"rematch", "mystery", "rival":
-			_close_event()
-			_event_fight(id)
-		"cabinet":
-			_close_event()
-			_start_cabinet()
-
-
-## An event's result line, with one Continue button.
-func _event_done(screen: Node, text: String) -> void:
-	_update_labels()
-	screen.refresh(text, [{id = "done", label = "Continue"}])
-
-
-func _close_event() -> void:
-	if is_instance_valid(event_node):
-		event_node.queue_free()
-	event_node = null
-
-
-## The event is over: the "?" stop counts as passed.
+## The Arcade Cabinet is over: spin the same stop again.
 func _finish_event() -> void:
-	_close_event()
-	beaten.append("event")
-	step += 1
 	_prepare_step()
-	_show_map()
+	_show_wheel()
 
 
-## Takes one stack of `id` away (or your Active).
-func _remove_stack(id: String) -> void:
-	if id == active_id:
-		active_id = ""
-	elif owned.has(id):
-		owned[id] -= 1
-		if owned[id] <= 0:
-			owned.erase(id)
-	_update_labels()
-
-
-## A random upgrade of the rarity above `rarity` (Legendary stays Legendary).
-func _upgrade_above(rarity: String, not_id: String) -> String:
-	var order := ["Common", "Uncommon", "Rare", "Legendary"]
-	var want: String = order[mini(order.find(rarity) + 1, order.size() - 1)]
-	var ex := _excluded_upgrades() + [not_id]
-	var pool := Upgrades.POOL.filter(func(u): return Upgrades.ALL[u].rarity == want \
-			and not Upgrades.is_maxed(u, owned.get(u, 0)) and not ex.has(u))
-	return pool.pick_random() if not pool.is_empty() else ""
-
-
-## Training Room: a free upgrade pick, no match.
-func _training_room() -> void:
-	_wipe()
-	var picker := UpgradePicker.new()
-	var picks := _roll_pick(false)
-	var free := _free_rerolls()
-	var used_n := [0]
-	var roll := func():
-		used_n[0] += 1
-		if used_n[0] > free:
-			meta_rerolls -= 1
-		return _roll_pick(false)
-	picker.setup(picks, owned, "Training Room: pick an upgrade", active_id, free + meta_rerolls, roll)
-	picker.picked.connect(func(id: String):
-		_grant_upgrade(id)
-		_codex_add("taken", id)
-		_finish_event())
-	add_child(picker)
-
-
-## Rematch, Mystery Opponent and The Rival: a fight with its own reward.
-func _event_fight(id: String) -> void:
-	_daily_seed("event_fight")
-	var o := {}
-	match id:
-		"rematch":
-			o = Opponents.make_boss(_rematch_bosses().pick_random(), floor_number, heat)
-			o.rare_pick = true
-			o.bonus_coins = Events.REMATCH_COINS
-		"mystery":
-			o = Opponents.make(_mystery_ids().pick_random(), "elite", floor_number, heat)
-			o.rare_pick = true
-			o.coin_mult = 2
-		"rival":
-			rival_meetings += 1
-			o = Opponents.make(rival_id, "", floor_number, heat)
-			o.name = "The Rival"
-			o.color = Events.RIVAL_COLOR
-			o.key = "rival"
-			o.rival = true
-			var ups: Dictionary = o.get("upgrades", {}).duplicate()
-			for i in rival_meetings:   # one more upgrade every meeting
-				var u: String = Opponents.GAMBLER_POOL.pick_random()
-				ups[u] = ups.get(u, 0) + 1
-			o.upgrades = ups
-			o.coin_mult = rival_meetings
-			o.legendary_pick = rival_wins + 1 == Events.RIVAL_LEGENDARY_WIN
-	_daily_unseed()
-	_on_opponent_chosen(o)
-
-
-## Wager: settles at the end of the next match (`flawless` = won without
-## conceding). Returns the coins it pays (added to the win's coins).
-func _settle_wager(flawless: bool) -> int:
-	var paid := wager * 2 if flawless else 0
-	if wager > 0:
-		run_log.append("wager %s" % ("won" if flawless else "lost"))
-	wager = 0
-	return paid
+## The Rival (2.0: a wheel card from the second loop): plays like one
+## opponent drawn at the start of each game, named The Rival, in gold. Each
+## meeting adds an AI upgrade and multiplies its coins by the meetings so far.
+func _make_rival() -> Dictionary:
+	var o := Opponents.make(rival_id, "", floor_number, heat)
+	o.name = "The Rival"
+	o.color = Events.RIVAL_COLOR
+	o.key = "rival"
+	o.rival = true
+	var ups: Dictionary = o.get("upgrades", {}).duplicate()
+	for i in rival_meetings + 1:   # one more upgrade every meeting
+		var u: String = Opponents.GAMBLER_POOL.pick_random()
+		ups[u] = ups.get(u, 0) + 1
+	o.upgrades = ups
+	o.coin_mult = rival_meetings + 1
+	return o
 
 
 ## Arcade Cabinet: a CABINET_TIME rally against a wall that returns
@@ -1481,6 +1173,8 @@ func _start_cabinet() -> void:
 	o.upgrades = {}
 	o.color = Events.COLOR
 	cabinet_time = Events.CABINET_TIME
+	cabinet_loop = loops_cleared
+	run_log.append("Arcade Cabinet")
 	_on_opponent_chosen(o)
 
 
@@ -1497,66 +1191,6 @@ func _tick_cabinet(delta: float) -> void:
 
 
 # --- Shop ------------------------------------------------------------------
-
-func _open_shop() -> void:
-	_wipe()
-	_pay_interest()
-	var shop := Shop.new()
-	shop.setup(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
-	shop.buy_requested.connect(_on_shop_buy.bind(shop))
-	shop.reroll_requested.connect(_on_shop_reroll.bind(shop))
-	shop.closed.connect(_on_shop_left)
-	add_child(shop)
-
-
-## Interest: entering a shop pays +1 coin per 5 held, up to +2 per stack;
-## once per map stop.
-func _pay_interest() -> void:
-	var n: int = owned.get("interest", 0)
-	if n == 0 or interest_paid:
-		return
-	interest_paid = true
-	var paid := floori(coins / float(Upgrades.INTEREST_PER))
-	if not _combo("compound_interest"):
-		paid = mini(paid, Upgrades.INTEREST_MAX * n)
-	if paid > 0:
-		coins += paid
-		sfx.play("buy")
-	_update_labels()
-	_save_run()
-
-
-func _on_shop_buy(id: String, shop: Node) -> void:
-	var slot := shop_stock.find(id)
-	var cost := Upgrades.price(id, owned.get("bargain", 0))
-	if slot < 0 or coins < cost:
-		sfx.play("denied")
-		return
-	coins -= cost
-	shop_stock[slot] = ""          # sold
-	_grant_upgrade(id)
-	_codex_add("taken", id)
-	sfx.play("buy")
-	_save_run()
-	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
-
-
-func _on_shop_reroll(shop: Node) -> void:
-	if shop_free_rerolls > 0:
-		shop_free_rerolls -= 1     # free rerolls go first
-	elif meta_rerolls > 0:
-		meta_rerolls -= 1          # then the meta shop's run-wide ones
-	elif coins >= Upgrades.reroll_cost(owned.get("bargain", 0)):
-		coins -= Upgrades.reroll_cost(owned.get("bargain", 0))
-	else:
-		sfx.play("denied")
-		return
-	shop_stock = _roll_shop()
-	sfx.play("reroll")
-	_save_run()
-	_update_labels()
-	shop.refresh(shop_stock, coins, owned, active_id, shop_free_rerolls + meta_rerolls)
-
 
 ## Active button pressed during play.
 ## The Active button. The first time any Active is used, the "how to use
@@ -1617,6 +1251,7 @@ func _fire_active() -> void:
 				sfx.play("denied")
 				return
 			active_cooldown = Upgrades.SPLIT_COOLDOWN
+	active_cooldown *= active_cd_mult  # the Active's tree level
 
 
 ## Barrier: a wall in front of `side`'s goal for a moment.
@@ -1727,7 +1362,7 @@ func _keep_crossing(v: Vector2, forward: float) -> Vector2:
 
 # --- Run map ---------------------------------------------------------------
 
-## What the current map stop is: "match", "fork", "shop" or "boss".
+## What the current stop is: "match", "elite" or "boss".
 func _stop() -> String:
 	return Opponents.STOPS[mini(step, Opponents.STOPS.size() - 1)]
 
@@ -1736,26 +1371,16 @@ func _is_boss_step() -> bool:
 	return _stop() == "boss"
 
 
-func _is_shop_step() -> bool:
-	return _stop() == "shop"
-
-
-## "MATCH 2", "FORK", "SHOP", "BOSS" — for the header.
+## "MATCH 2", "ELITE", "BOSS" — for the header.
 func _stop_title() -> String:
 	if _stop() != "match":
 		return _stop().to_upper()
 	return "MATCH %d" % (Opponents.STOPS.slice(0, step + 1).count("match"))
 
 
-## A new floor: draw its boss now, so the map can show it from the start.
-## Allowance pays here.
+## A new floor. (2.0: the boss is picked by the wheel at the boss stop.)
 func _start_floor() -> void:
-	_daily_seed("boss")
-	floor_boss = Opponents.pick_boss(floor_number, used_bosses)
-	event_stop = Events.EVENT_STOPS.pick_random()   # map events: one "?" a floor
-	_daily_unseed()
-	used_bosses.append(floor_boss)
-	coins += Upgrades.ALLOWANCE_COINS * owned.get("allowance", 0)
+	floor_boss = ""
 	_floor_music()
 
 
@@ -1766,82 +1391,84 @@ func _floor_music() -> void:
 		music.prefetch("floor%d" % (floor_number + 1))
 
 
-## New step on the map: roll its opponent choices and shop stock once, so
-## leaving and re-opening the map or shop doesn't reroll them.
+## New stop: fill the wheel once, so leaving and coming back doesn't
+## change it. Normal stops hold WHEEL_CARDS opponents from the floor's band
+## (now and then The Rival or the Arcade Cabinet in place of one); the Elite
+## stop their Elite versions; the boss stop the floor's boss pool.
 func _prepare_step() -> void:
 	daily_draws = {}
-	_daily_seed("map")
+	_daily_seed("wheel")
 	match _stop():
 		"boss":
-			map_choices = [Opponents.make_boss(floor_boss, floor_number, heat)]
-			if _twist("bodyguard"):
-				# Bodyguard (twist): one more upgrade, like an Elite's.
-				var ups: Dictionary = map_choices[0].get("upgrades", {}).duplicate()
-				var id: String = Opponents.GAMBLER_POOL.pick_random()
-				ups[id] = ups.get(id, 0) + 1
-				map_choices[0].upgrades = ups
-		"shop":
-			map_choices = [{shop = true}]      # the shop right before the boss
-		"fork":
-			# A second shop, or an Elite fight for a better reward ("Elite+"
-			# on floors 5-8, where everyone is already Elite).
-			var plus := Opponents.elite_floor(floor_number)
-			map_choices = [{shop = true, fork = true}]
-			var elite := Opponents.roll_choices(floor_number, 1, heat, used, true, plus)
-			if not elite.is_empty():
-				elite[0].fork = true
-				if plus:
-					elite[0].name += "+"
-				map_choices.append(elite[0])
+			spin_cards = Opponents.boss_pool(floor_number, used_bosses).map(
+					func(id): return Opponents.make_boss(id, floor_number, heat))
+		"elite":
+			spin_cards = Opponents.roll_choices(floor_number, Opponents.WHEEL_CARDS, heat, used, true)
 		_:
-			map_choices = Opponents.roll_choices(floor_number, 2, heat, used)
-			# Now and then a shop shows up in place of an opponent.
-			if map_choices.size() > 1 and randf() < Opponents.SHOP_PICK_CHANCE:
-				map_choices[-1] = {shop = true}
-			# Map events: this floor's "?" card, in place of the second card.
-			if step == event_stop:
-				var ev := _roll_event()
-				if ev != "":
-					if map_choices.size() > 1:
-						map_choices[-1] = {event = ev}
-					else:
-						map_choices.append({event = ev})
+			spin_cards = Opponents.roll_choices(floor_number, Opponents.WHEEL_CARDS, heat, used)
+			if spin_cards.size() > 2 and loops_cleared >= 1 and rival_key != _floor_key() \
+					and randf() < RIVAL_CHANCE:
+				spin_cards[-1] = _make_rival()
+			elif spin_cards.size() > 2 and cabinet_loop != loops_cleared and randf() < CABINET_CHANCE:
+				spin_cards[-1] = {cabinet = true, name = "Arcade Cabinet"}
+			spin_cards.shuffle()
+	spin_forced = randi() % spin_cards.size() if daily else -1
 	_daily_unseed()
-	shop_stock = _roll_shop()
-	shop_free_rerolls = _free_rerolls()   # per step, so leaving the shop doesn't refill them
-	interest_paid = false
 
 
-func _show_map() -> void:
+## This floor in this game, for once-a-floor things (Nudge, The Rival).
+func _floor_key() -> int:
+	return loops_cleared * 10 + floor_number
+
+
+## The wheel for this stop. Its result starts the match (_on_wheel_chosen).
+func _show_wheel() -> void:
 	_wipe()
 	state = State.MAP
 	balls.clear()
-	var map := RunMap.new()
-	map_node = map
-	map.setup(floor_number, step, beaten, map_choices, coins,
-			Opponents.make_boss(floor_boss, floor_number, heat), _final_floor())
-	map.chosen.connect(func(i): _on_map_pick(map_choices[i]))
-	add_child(map)
+	var wheel := Wheel.new()
+	map_node = wheel
+	var title := "FLOOR %d/%d  ·  %s" % [floor_number, _final_floor(), _stop_title()]
+	var lines := []
+	if loop_note != "":
+		lines.append(loop_note)
+		loop_note = ""
+	if not god_mode:
+		lines.append("This game: +%d coins  ·  +%d Sparks" % [coins, run_sparks])
+	var nudge := TreeData.level(run_tree, "nudge") > 0 and nudge_used_key != _floor_key()
+	wheel.setup(spin_cards, title, "\n".join(lines), respins_left, nudge, spin_forced, _is_boss_step())
+	wheel.respin_used.connect(func():
+		respins_left -= 1
+		_save_run())
+	wheel.nudge_used.connect(func():
+		nudge_used_key = _floor_key()
+		_save_run())
+	wheel.chosen.connect(func(i: int): _on_wheel_chosen(spin_cards[i]))
+	add_child(wheel)
 	_update_labels()
 	_save_run()
 
 
-## A card picked on the map: an opponent, or a shop.
-func _on_map_pick(choice) -> void:
-	if choice is Dictionary and choice.has("event"):
-		_open_event(choice.event)
-	elif choice is Dictionary and choice.get("shop", false):
-		_open_shop()
-	else:
-		_on_opponent_chosen(choice)
-
-
-## A map shop is a step of its own: leaving it moves on to the next step.
-func _on_shop_left() -> void:
-	beaten.append("shop")
-	step += 1
-	_prepare_step()
-	_show_map()
+## The wheel landed: the Arcade Cabinet, or the next match.
+func _on_wheel_chosen(card: Dictionary) -> void:
+	map_node = null
+	if card.get("cabinet", false):
+		_start_cabinet()
+		return
+	var o := card.duplicate(true)
+	if o.get("rival", false):
+		rival_meetings += 1
+		rival_key = _floor_key()
+	if o.get("boss", false):
+		floor_boss = o.id
+		used_bosses.append(o.id)
+		if _twist("bodyguard"):
+			# Bodyguard (twist): one more upgrade, like an Elite's.
+			var ups: Dictionary = o.get("upgrades", {}).duplicate()
+			var id: String = Opponents.GAMBLER_POOL.pick_random()
+			ups[id] = ups.get(id, 0) + 1
+			o.upgrades = ups
+	_on_opponent_chosen(o)
 
 
 ## `choice` is an opponent dict from Opponents.make (or just an id).
@@ -2490,7 +2117,7 @@ func _side_hit(b: Ball, p: Paddle) -> bool:
 
 	var window := SIDE_SAVE_WINDOW + Upgrades.EDGE_MASTER_WINDOW * side_stacks(p.side, "edge_master")
 	if p.side == 0:
-		window += Meta.value("edge_window", run_meta.get("edge_window", 0))
+		window += float(run_meta.get("edge_window", 0.0))
 	if time_past <= window:
 		# Pop the ball back in front of the face so it's clear of the paddle.
 		b.pos.x = face_x + r * d
@@ -2724,7 +2351,7 @@ func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	if opponent.get("tide_flip_on_hit", false):
 		tide_dir = -tide_dir
 	if side == 1 and opponent.has("jam_add") and active_id != "":
-		active_cooldown = minf(active_cooldown + opponent.jam_add, Upgrades.cooldown(active_id))
+		active_cooldown = minf(active_cooldown + opponent.jam_add, Upgrades.cooldown(active_id) * active_cd_mult)
 	if opponent.has("squeeze_px"):
 		squeeze = minf(squeeze + opponent.squeeze_px, Opponents.SQUEEZE_MAX)
 	if side == 1 and opponent.get("beat_sync", false):
@@ -3034,7 +2661,7 @@ func _leech_steal() -> void:
 	var stolen := mini(coins, opponent.steal)
 	if stolen <= 0:
 		return
-	coins -= stolen
+	_lose_coins(stolen)
 	ai_growth = minf(ai_growth + Opponents.LEECH_GROWTH * stolen, Opponents.LEECH_GROWTH_MAX)
 	phase_banner = "%s stole %d coin%s" % [opponent.name.to_upper(), stolen, "" if stolen == 1 else "s"]
 	for p in ai_mains:
@@ -3101,14 +2728,9 @@ func _score(side: int, b: Ball = null) -> void:
 		hot_streak[1 - side] = 0
 	if side == 0 and _combo("bulwark") and shields[0] < side_stacks(0, "shield_wall"):
 		shields[0] += 1            # Bulwark: a block back
-	if side == 1:
-		coins += Upgrades.INSURANCE_COINS * stacks("insurance")
-		if _twist("tax_man"):
-			coins = maxi(coins - Twists.TAX_MAN_COINS, 0)
+	if side == 1 and _twist("tax_man"):
+		_lose_coins(Twists.TAX_MAN_COINS)
 	if side == 0:
-		coins += _coins_per_point()
-		if rally_hits >= Upgrades.RALLY_PAY_HITS:
-			coins += Upgrades.RALLY_PAY_COINS * stacks("rally_pay") * _coin_mult()
 		if opponent.get("grow_on_score", 0.0) > 0.0 and scores[0] < _win_target(0):
 			ai_growth += opponent.grow_on_score
 			for p in ai_mains:
@@ -3132,34 +2754,25 @@ func _score(side: int, b: Ball = null) -> void:
 	serve_dir = -1 if side == 1 else 1
 	_on_goal(side, b)
 	if _match_won(side):
-		var wager_paid := _settle_wager(side == 0 and scores[1] == 0)
-		run_log.append("F%d %s%s %d–%d %s" % [floor_number, opponent.name,
-				" (fork)" if opponent.get("fork", false) else "", scores[0], scores[1],
+		run_log.append("F%d %s %d–%d %s" % [floor_number, opponent.name, scores[0], scores[1],
 				"won" if side == 0 else "lost"])
 		sabotaged = []             # the match is over: everything works again
 		squeeze = 0.0
 		usurped = ""               # The Usurper gives your Active back
 		vortices = []
 		if side == 0:
-			# Win payout: 1 coin per point of winning margin (3-0 -> 3, 3-2 -> 1).
-			# Since the economy rework it's the only base income.
-			last_win_bonus = (scores[0] - scores[1]) * _coin_mult()
-			if opponent.get("fork", false):
-				last_win_bonus += Opponents.FORK_ELITE_COINS
-			if str(opponent.get("key", "")).begins_with("elite:"):
-				last_win_bonus += Upgrades.BOUNTY_HUNTER_COINS * stacks("bounty_hunter")
-			if scores[1] == 0:
-				last_win_bonus += Upgrades.FLAWLESS_COINS * stacks("flawless")
-			# Map event fights: Mystery doubles, the Rival multiplies, Rematch adds.
-			last_win_bonus = last_win_bonus * int(opponent.get("coin_mult", 1)) + int(opponent.get("bonus_coins", 0))
+			# Coins: one per match won (x The Bounty's or The Rival's
+			# multiplier), more for a floor; Sparks only from bosses.
+			unlock_note = ""
+			last_win_bonus = _earn_coins(COINS_MATCH * float(opponent.get("coin_mult", 1)))
+			if _is_boss_step():
+				last_win_bonus += _earn_coins(COINS_FLOOR)
 			if opponent.get("rival", false):
 				rival_wins += 1
-			last_win_bonus += wager_paid   # Wager: double back on a flawless win
-			coins += last_win_bonus
 			var base: int = Scoring.MARGIN * (scores[0] - scores[1])
 			if scores[1] == 0:
 				base += Scoring.FLAWLESS
-			if opponent.get("fork", false) or str(opponent.get("key", "")).begins_with("elite:"):
+			if str(opponent.get("key", "")).begins_with("elite:"):
 				base += Scoring.ELITE
 			if opponent.get("boss", false):
 				base += Scoring.BOSS
@@ -3170,15 +2783,15 @@ func _score(side: int, b: Ball = null) -> void:
 				used.append(opponent.key)
 			matches_won += 1
 			sfx.play("win")
+			last_sparks = _pay_boss_sparks() if opponent.get("boss", false) else 0
 			_check_unlocks()
 			loop_note = ""
 			if _is_boss_step() and floor_number >= _final_floor():
-				_loop_cleared()            # arcade loop: the pick, then floor 1 at heat + 1
+				_loop_cleared()            # arcade loop: floor 1 again at heat + 1
+			save.save_file()
 			state = State.MATCH_WON
-			# Roll the pick now, so quitting before it shows can't reroll it.
-			pending_pick = _roll_pick(_rare_pick(), _legendary_pick())
-			_save_run("pick")
-			_after_match_delay(PICK_DELAY, _show_picker)
+			_save_run("won")
+			_after_match_delay(PICK_DELAY, _after_win)
 		elif stacks("second_wind") > 0 and not second_wind_used:
 			_codex_add("lost", opponent.key)
 			second_wind_used = true
@@ -3318,7 +2931,6 @@ func _start_versus(target: int) -> void:
 	# Run state is only in memory here: a saved run reloads from its file.
 	owned = {}
 	twists = []
-	_sync_twists()
 	ai_owned = {}
 	active_id = ""
 	run_meta = {}
@@ -3380,7 +2992,6 @@ func _show_versus_end_buttons() -> void:
 
 # --- Between runs (meta-progression) ---------------------------------------
 
-## The screen before every run: pick the heat, see the run history.
 func _show_run_setup() -> void:
 	music.want("title")
 	_start_attract()
@@ -3393,20 +3004,16 @@ func _show_run_setup() -> void:
 	unlock_note = ""
 	var start_heat: int = god_heat if god_mode else 0   # arcade loops: every game starts at heat 0
 	var setup := RunSetup.new()
-	setup.setup(start_heat, save.best_heat(), save.free_rerolls(), save.data.history, god_mode,
-			save.data.unlocks, str(save.data.get("last_paddle", paddle_id)), _saved_run_summary(),
-			{unlocked = save.meta_unlocked(Meta.UNLOCK_HEAT), sparks = save.data.sparks, on = save.data.meta_on})
-	setup.set_high_scores(save.data.high_scores, save.data.high_scores_sprint)
-	setup.start.connect(_new_run)
+	setup.setup(start_heat, save.best_heat(), save.data.history, god_mode, save.data.unlocks,
+			_loadout_paddle(), _saved_run_summary(), {coins = int(save.data.coins), sparks = int(save.data.sparks)})
+	setup.set_high_scores(save.data.high_scores)
+	setup.start.connect(func(h: int): _new_run(h))
 	var today := SaveData.daily_today()
 	var best := save.daily_best()
 	setup.set_daily({date = today, played = save.daily_played(today), score = save.daily_score(today),
 			streak = save.daily_streak(today), best = int(best.score) if not best.is_empty() else -1})
-	setup.daily_start.connect(func(): _new_run(0, "standard", true, true))
-	setup.meta_shop_requested.connect(_open_meta_shop)
-	setup.meta_toggled.connect(func(on: bool):
-		save.data.meta_on = on
-		save.save_file())
+	setup.daily_start.connect(func(): _new_run(0, true))
+	setup.skill_tree_requested.connect(_open_skill_tree.bind(_show_run_setup))
 	setup.continue_run.connect(_continue_run)
 	setup.back.connect(_show_title)
 	setup.info_changed.connect(func(full: bool):
@@ -3417,22 +3024,25 @@ func _show_run_setup() -> void:
 	_update_labels()
 
 
-## Meta shop (opened from the pre-run screen, which comes back after).
-func _open_meta_shop() -> void:
-	var shop := MetaShop.new()
-	shop.setup(save.data.sparks, save.data.meta)
-	shop.buy_requested.connect(func(id: String):
-		var cost := Meta.next_cost(id, save.meta_level(id))
-		if cost < 0 or save.data.sparks < cost:
-			sfx.play("denied")
-			return
-		save.data.sparks -= cost
-		save.data.meta[id] = save.meta_level(id) + 1
+## The starting paddle in your loadout (if it's still unlocked).
+func _loadout_paddle() -> String:
+	var id := str(save.data.loadout.get("paddle", save.data.get("last_paddle", "standard")))
+	if not Paddles.ALL.has(id) or not Paddles.is_unlocked(id, save.data.unlocks, save.best_heat()):
+		return "standard"
+	return id
+
+
+## The skill tree (Upgrades and Loadout tabs), from the title screen or the
+## pre-run screen; `back_to` opens again when it closes.
+func _open_skill_tree(back_to: Callable) -> void:
+	var screen := SkillTree.new()
+	screen.setup(save)
+	screen.bought.connect(func(_id: String): sfx.play("buy"))
+	screen.denied.connect(func(): sfx.play("denied"))
+	screen.closed.connect(func():
 		save.save_file()
-		sfx.play("buy")
-		shop.refresh(save.data.sparks, save.data.meta))
-	shop.closed.connect(_show_run_setup)
-	add_child(shop)
+		back_to.call())
+	add_child(screen)
 
 
 ## Adds `base` x the multiplier to this game's score (not in the demo
@@ -3445,17 +3055,19 @@ func _add_score(base: int) -> void:
 		_pop_label(score_label)
 
 
-## The final boss is beaten: the run is cleared. Pays the loop bonus, unlocks
-## what a won run used to (the next heat, its paddle, achievements; not in
-## God Mode or Sprint), and pays this loop's Sparks. The game goes on: after
-## the pick, _on_upgrade_picked starts floor 1 again at heat + 1.
+## The floor 3 boss is beaten: the loop is cleared. Pays the loop bonus and
+## coins and unlocks what clearing used to (best heat, its paddle,
+## achievements; not in God Mode or on a daily). The game goes on: after
+## the win, _after_win starts floor 1 again at heat + 1.
 func _loop_cleared() -> void:
-	var shop_was_open := save.meta_unlocked(Meta.UNLOCK_HEAT)
 	_add_score(Scoring.LOOP)
-	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["DAILY" if daily else ("SPRINT" if sprint else "RUN"), heat + 1,
+	var paid := _earn_coins(COINS_LOOP)
+	loop_note = "%s %d CLEARED!  ·  HEAT %d NEXT  ·  +%s" % ["DAILY" if daily else "LOOP", loops_cleared + 1,
 			heat + 1, Scoring.format(Scoring.points(Scoring.LOOP, heat, score_streak, _twist_mult()))]
 	var notes := []
-	if not god_mode and not sprint:
+	if paid > 0:
+		notes.append("+%d coins" % paid)
+	if not god_mode and not daily:
 		steam.unlock("WIN_RUN")
 		steam.unlock(Achievements.for_heat(heat + 1))
 		var best := save.record_loop(heat)
@@ -3464,44 +3076,28 @@ func _loop_cleared() -> void:
 			for id in Paddles.ORDER:
 				if Paddles.ALL[id].get("unlock_heat", -1) == best:
 					notes.append("%s unlocked" % Paddles.ALL[id].name)
-			if best <= SaveData.FREE_REROLLS_MAX:
-				notes.append("Free rerolls: %d per pick and shop" % best)
+			if best in [1, 2, 3]:
+				notes.append("New in the skill tree")
 		_check_paddle_achievement()
-	notes.append_array(_pay_sparks(_final_floor(), not sprint, shop_was_open))
 	if not notes.is_empty():
 		loop_note += "\n" + "  ·  ".join(notes)
 	save.save_file()
 
 
-## Sparks for the floors cleared in this loop, at this loop's heat
-## (`win` adds the run-win bonus; `shop_was_open` = before this loop's
-## unlocks, for the "META SHOP UNLOCKED" note). Returns the note to show, if any.
-func _pay_sparks(cleared: int, win: bool, shop_was_open := true) -> Array:
-	if god_mode:
-		return []
-	var sparks := Meta.sparks_for_run(cleared, win, heat)
-	save.data.sparks += sparks
-	run_sparks += sparks
-	if not save.meta_unlocked(Meta.UNLOCK_HEAT):
-		return []                  # earned from the first run, shown once the shop is open
-	var note := "+%d Sparks (%d in all)" % [sparks, save.data.sparks]
-	if not shop_was_open:
-		note = "META SHOP UNLOCKED (on the pre-run screen)  ·  " + note
-	return [note]
-
-
-## The game is over (a lost match with no Second Wind): log it, pay the
-## Sparks for this loop's floors, enter the high-score table, and save.
-func _finish_run(_won := false) -> void:
+## The game is over (a lost match with no Second Wind, or a daily's loop
+## cleared): log it, enter the high-score table, and save. Coins and Sparks
+## were banked as they were earned.
+func _finish_run(won := false) -> void:
 	save.clear_run()
 	music.want("")                 # a lost game fades to silence
 	run_end_note = ""
-	var paddles_new: Array = _check_coin_unlock() + _check_score_unlock()
+	var paddles_new: Array = _check_score_unlock()
 	if not paddles_new.is_empty():
 		run_end_note = "UNLOCKED: " + ", ".join(paddles_new.map(func(id): return Paddles.ALL[id].name))
-	var notes := _pay_sparks(floor_number - 1, false)
-	if not notes.is_empty():
-		run_end_note = notes[0] if run_end_note == "" else run_end_note + "\n" + notes[0]
+	if not god_mode:
+		var earned := "+%d coins  ·  +%d Sparks  (%d coins, %d Sparks to spend)" % [coins, run_sparks,
+				int(save.data.coins), int(save.data.sparks)]
+		run_end_note = earned if run_end_note == "" else run_end_note + "\n" + earned
 	score_rank = 0
 	daily_note = ""
 	if daily:
@@ -3516,26 +3112,26 @@ func _finish_run(_won := false) -> void:
 		score_rank = save.add_high_score({
 			score = run_score, heat = heat, floor = floor_number, paddle = paddle_def.name, loops = loops_cleared,
 			date = Time.get_datetime_string_from_system(false, true),
-		}, sprint, Scoring.HIGH_SCORES_MAX)
+		}, false, Scoring.HIGH_SCORES_MAX)
 	save.add_history({
 		date = Time.get_datetime_string_from_system(false, true),
-		heat = heat, won = false, floor = floor_number, matches = matches_won,
+		heat = heat, won = won, floor = floor_number, matches = matches_won,
 		paddle = paddle_def.name,
-		beaten_by = opponent.name,
-		upgrades = _upgrade_summary(), god = god_mode, sparks = run_sparks,
-		meta = not run_meta.is_empty(), sprint = sprint, score = run_score, daily = daily,
+		beaten_by = "" if won else opponent.name,
+		upgrades = _upgrade_summary(), god = god_mode, sparks = run_sparks, coins = coins,
+		score = run_score, daily = daily,
 	})
 	save.save_file()
-	_show_run_end_buttons(false)
+	_show_run_end_buttons(won)
 	if not god_mode:
-		_check_paddle_achievement()    # Gold (coins) unlocks here
+		_check_paddle_achievement()
 
 
 # --- Mid-run save -------------------------------------------------------------
 
-## Run state written to the saved-run file. `phase` is where to pick up:
-## "map" (also covers an open shop: its stock is kept), "match" (between
-## points, at this score) or "pick" (a won match's upgrade pick).
+## Game state written to the saved-run file. `phase` is where to pick up:
+## "map" (the wheel for this stop, with its cards), "match" (between points,
+## at this score), "won" (a won match, before the next stop) or "twist".
 func _save_run(phase := "map") -> void:
 	if attract or versus:
 		return                     # the demo rally and versus are never saved
@@ -3543,16 +3139,17 @@ func _save_run(phase := "map") -> void:
 		phase = phase, heat = heat, paddle_id = paddle_id,
 		floor_number = floor_number, step = step, beaten = beaten, used = used,
 		used_bosses = used_bosses, floor_boss = floor_boss, matches_won = matches_won,
-		coins = coins, owned = owned, active_id = active_id, second_wind_used = second_wind_used,
-		map_choices = map_choices, shop_stock = shop_stock, shop_free_rerolls = shop_free_rerolls,
-		pending_pick = pending_pick, opponent = opponent, interest_paid = interest_paid, run_log = run_log,
-		hot_streak = hot_streak[0], run_meta = run_meta, meta_rerolls = meta_rerolls,
+		coins = coins, coin_frac = coin_frac, owned = owned, active_id = active_id,
+		second_wind_used = second_wind_used, spin_cards = spin_cards, spin_forced = spin_forced,
+		opponent = opponent, run_log = run_log, hot_streak = hot_streak[0], run_meta = run_meta,
+		run_tree = run_tree, run_loadout = run_loadout, active_cd_mult = active_cd_mult,
+		respins_left = respins_left, nudge_used_key = nudge_used_key,
 		god_mode = god_mode, god_loadout = god_loadout, god_active = god_active,
-		god_heat = god_heat, god_fight = god_fight, sprint = sprint,
+		god_heat = god_heat, god_fight = god_fight,
 		daily = daily, daily_date = daily_date, daily_scored = daily_scored, daily_draws = daily_draws,
 		twists = twists, pending_twists = pending_twists,
-		event_stop = event_stop, used_events = used_events, wager = wager, blood_pacts = blood_pacts,
-		rival_id = rival_id, rival_meetings = rival_meetings, rival_wins = rival_wins,
+		rival_id = rival_id, rival_meetings = rival_meetings, rival_wins = rival_wins, rival_key = rival_key,
+		cabinet_loop = cabinet_loop,
 		run_score = run_score, score_streak = score_streak, run_sparks = run_sparks, loops_cleared = loops_cleared,
 	}
 	if phase == "match":
@@ -3562,23 +3159,21 @@ func _save_run(phase := "map") -> void:
 	save.save_run(run.duplicate(true))
 
 
-## "Floor 3/8 · heat 2 · Glass Paddle · 14 coins" for the Continue button,
-## or "" if there's no saved run.
+## "Floor 3/3 · heat 2 · Glass Paddle · score 12,000" for the Continue
+## button, or "" if there's no saved run.
 func _saved_run_summary() -> String:
 	var run := save.load_run()
 	if run.is_empty():
 		return ""
 	var where: String = "mid-match vs %s %d–%d" % [run.opponent.name, run.match.scores[0],
-			run.match.scores[1]] if run.phase == "match" else "on the map"
-	var sprint_run: bool = run.get("sprint", false)
-	var mode := "Daily · " if run.get("daily", false) else ("Sprint · " if sprint_run else "")
-	return "%sFloor %d/%d · heat %d · score %s · %s · %d coins · %s" % [mode,
-			run.floor_number, SPRINT_FLOORS if sprint_run else Opponents.FINAL_FLOOR,
-			run.heat, Scoring.format(int(run.get("run_score", 0))),
-			Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, run.coins, where]
+			run.match.scores[1]] if run.phase == "match" else "at the wheel"
+	var mode := "Daily · " if run.get("daily", false) else ""
+	return "%sFloor %d/%d · heat %d · score %s · %s · %s" % [mode,
+			run.floor_number, Opponents.FINAL_FLOOR, run.heat, Scoring.format(int(run.get("run_score", 0))),
+			Paddles.ALL.get(run.paddle_id, Paddles.ALL["standard"]).name, where]
 
 
-## Picks the saved run back up where it was left.
+## Picks the saved game back up where it was left.
 func _continue_run() -> void:
 	_stop_attract()
 	versus = false
@@ -3597,18 +3192,20 @@ func _continue_run() -> void:
 	floor_boss = run.floor_boss
 	matches_won = run.matches_won
 	coins = run.coins
+	coin_frac = float(run.get("coin_frac", 0.0))
 	owned = run.owned
 	active_id = run.active_id
 	second_wind_used = run.second_wind_used
-	map_choices = run.map_choices
-	shop_stock = run.shop_stock
-	shop_free_rerolls = run.shop_free_rerolls
-	pending_pick = run.pending_pick
-	interest_paid = run.get("interest_paid", false)
+	spin_cards = run.get("spin_cards", [])
+	spin_forced = int(run.get("spin_forced", -1))
 	run_log = run.get("run_log", [])
 	hot_streak = [int(run.get("hot_streak", 0)), 0]
 	run_meta = run.get("run_meta", {})
-	meta_rerolls = int(run.get("meta_rerolls", 0))
+	run_tree = run.get("run_tree", {})
+	run_loadout = run.get("run_loadout", {})
+	active_cd_mult = float(run.get("active_cd_mult", 1.0))
+	respins_left = int(run.get("respins_left", 0))
+	nudge_used_key = int(run.get("nudge_used_key", -1))
 	opponent = run.opponent
 	opponent_id = opponent.id
 	god_mode = run.god_mode
@@ -3616,25 +3213,23 @@ func _continue_run() -> void:
 	god_active = run.god_active
 	god_heat = run.god_heat
 	god_fight = run.god_fight
-	sprint = run.get("sprint", false)
+	sprint = false
 	daily = run.get("daily", false)
 	daily_date = str(run.get("daily_date", ""))
 	daily_scored = run.get("daily_scored", false)
 	daily_draws = run.get("daily_draws", {})
 	twists = run.get("twists", [])
 	pending_twists = run.get("pending_twists", [])
-	event_stop = int(run.get("event_stop", -1))
-	used_events = run.get("used_events", [])
-	wager = int(run.get("wager", 0))
-	blood_pacts = int(run.get("blood_pacts", 0))
 	rival_id = str(run.get("rival_id", "wall"))
 	rival_meetings = int(run.get("rival_meetings", 0))
 	rival_wins = int(run.get("rival_wins", 0))
-	_sync_twists()
+	rival_key = int(run.get("rival_key", -1))
+	cabinet_loop = int(run.get("cabinet_loop", -1))
 	run_score = int(run.get("run_score", 0))
 	score_streak = int(run.get("score_streak", 0))
 	run_sparks = int(run.get("run_sparks", 0))
 	loops_cleared = int(run.get("loops_cleared", 0))
+	_sync_combos()
 	loop_note = ""
 	ai_owned = {}
 	walls.clear()
@@ -3644,29 +3239,30 @@ func _continue_run() -> void:
 	match run.phase:
 		"match":
 			_start_match(run.match)
-		"pick":
-			state = State.MAP          # nothing in play behind the picker
+		"won":
+			state = State.MAP
 			_update_labels()
-			_show_picker()
+			_after_win()
 		"twist":
 			_show_twist_picker()
 		_:
-			_show_map()
+			if spin_cards.is_empty():
+				_prepare_step()
+			_show_wheel()
 
 
-## The run summary testers paste into feedback (DESIGN.md playtest plan).
-func _run_summary(won: bool) -> String:
+## The game summary testers paste into feedback (DESIGN.md playtest plan).
+func _run_summary(_won: bool) -> String:
 	var lines := [
-		"Paddle Punk run summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
+		"Paddle Punk game summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
 		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
 				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
-				(" · GOD MODE" if god_mode else "") + (" · DAILY " + daily_date if daily else (" · SPRINT" if sprint else ""))]
-				+ (" · meta boosts %s" % str(run_meta) if not run_meta.is_empty() else ""),
+				(" · GOD MODE" if god_mode else "") + (" · DAILY " + daily_date if daily else "")],
 		"Result: score %s · lost to %s on floor %d at heat %d, %d–%d" % [Scoring.format(run_score),
 				opponent.name, floor_number, heat, scores[0], scores[1]],
-		"Floor reached: %d/%d · matches won: %d · coins left: %d" % [floor_number, _final_floor(),
-				matches_won, coins],
-		"Upgrades: %s" % (_upgrade_summary() if _upgrade_summary() != "" else "none"),
+		"Floor reached: %d/%d · matches won: %d · coins earned: %d · Sparks earned: %d" % [floor_number,
+				_final_floor(), matches_won, coins, run_sparks],
+		"Loadout: %s" % (_upgrade_summary() if _upgrade_summary() != "" else "none"),
 		"Matches:",
 	]
 	for line in run_log:
@@ -3674,7 +3270,8 @@ func _run_summary(won: bool) -> String:
 	return "\n".join(lines)
 
 
-## After a run: Copy run summary and Continue buttons at the bottom.
+## After a game: Restart (a new game at once, same loadout) or Menu (the
+## title screen, where the skill tree is). Copy summary in playtest builds.
 func _show_run_end_buttons(won: bool) -> void:
 	var summary := _run_summary(won)
 	run_end_layer = CanvasLayer.new()
@@ -3685,28 +3282,36 @@ func _show_run_end_buttons(won: bool) -> void:
 	row.position = Vector2(0, FIELD.y - 90)
 	row.size = Vector2(FIELD.x, 50)
 	run_end_layer.add_child(row)
-	var copy := _end_button("Copy run summary", UIStyle.COLOR_DIM)
+	var copy := _end_button("Copy summary", UIStyle.COLOR_DIM)
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(summary)
 		copy.text = "Copied!"
 		sfx.play("buy"))
 	copy.visible = not Settings.release   # a playtest feedback tool
 	row.add_child(copy)
-	var go := _end_button("Continue", UIStyle.COLOR_TEXT)
-	go.pressed.connect(_show_run_setup)
-	row.add_child(go)
+	var restart := _end_button("Restart", UIStyle.COLOR_TEXT)
+	var was_daily := daily
+	restart.pressed.connect(func():
+		if is_instance_valid(run_end_layer):
+			run_end_layer.queue_free()
+		run_end_layer = null
+		_new_run(god_heat if god_mode else 0, was_daily))
+	row.add_child(restart)
+	var menu := _end_button("Menu", Color(1.0, 0.85, 0.3))
+	menu.pressed.connect(_show_title)
+	row.add_child(menu)
 	add_child(run_end_layer)
 	# A short delay, so Space / Enter held for the last rally can't skip the screen.
-	copy.disabled = true
-	go.disabled = true
+	for b in [copy, restart, menu]:
+		b.disabled = true
 	row.modulate.a = 0.0
 	await get_tree().create_timer(RUN_END_INPUT_DELAY).timeout
-	if not is_instance_valid(go):
+	if not is_instance_valid(restart):
 		return
 	_show_results(won, run_end_layer, row)
-	copy.disabled = false
-	go.disabled = false
-	go.grab_focus()
+	for b in [copy, restart, menu]:
+		b.disabled = false
+	restart.grab_focus()
 
 
 ## The results panel after a run: a big title, who ended it (or who was
@@ -3740,7 +3345,7 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	if score_rank == 1:
 		lines.append(add.call("NEW HIGH SCORE!", 24, Color(1.0, 0.85, 0.3)))
 	elif score_rank > 1:
-		lines.append(add.call("#%d on the %shigh scores" % [score_rank, "Sprint " if sprint else ""],
+		lines.append(add.call("#%d on the %shigh scores" % [score_rank, ""],
 				20, Color(1.0, 0.85, 0.3)))
 	lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
 			24, UIStyle.COLOR_TEXT))
@@ -3821,30 +3426,37 @@ func _end_button(text: String, color: Color) -> Button:
 	return b
 
 
-## "Heavy Hit x2, Curveball, Dash" — for the run history.
 func _upgrade_summary() -> String:
 	var names := []
+	for id in ["long_paddle", "quick_feet", "heavy_hit", "edge_master"]:
+		var lv := TreeData.level(run_tree, id)
+		if lv > 0 and not god_mode:
+			names.append("%s %d" % [TreeData.NODES[id].name, lv])
 	for id in owned:
 		var n: int = owned[id]
-		names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
+		names.append(Upgrades.ALL[id].name + (" %d" % n if n > 1 else ""))
 	if active_id != "":
 		names.append(Upgrades.ALL[active_id].name)
-	for c in Upgrades.combos_for(owned):
+	for c in Upgrades.combos_for(_combo_held()):
 		names.append("combo " + Upgrades.COMBOS[c].name)
 	for t in twists:
 		names.append("twist " + Twists.ALL[t].name)
 	return ", ".join(names)
 
 
-func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := false,
-		chosen_daily := false) -> void:
+## A new game (2.0): starts at heat 0 with what the skill tree and your
+## loadout give you. `chosen_heat` only counts in God Mode. A daily run uses
+## the day's seeded loadout instead, the same for everyone.
+func _new_run(chosen_heat := 0, chosen_daily := false) -> void:
 	_stop_attract()
 	versus = false
+	sprint = false
 	daily = chosen_daily
 	daily_draws = {}
-	sprint = chosen_sprint or daily    # a daily run is a Sprint
+	loops_cleared = 0              # first, so the daily's seeded draws below start from the same spot
+	floor_number = 1
+	step = 0
 	if daily:
-		chosen_paddle = "standard"     # everyone on equal terms
 		daily_date = SaveData.daily_today()
 		daily_scored = not god_mode and not save.daily_played(daily_date)
 		if daily_scored:
@@ -3853,32 +3465,30 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 	ai_owned.clear()
 	active_id = ""
 	heat = chosen_heat
-	paddle_id = chosen_paddle if Paddles.ALL.has(chosen_paddle) else "standard"
+	paddle_id = "standard" if daily else _loadout_paddle()
 	paddle_def = Paddles.ALL[paddle_id]
 	if god_mode:
 		owned = god_loadout.duplicate()
 		active_id = god_active
 		god_heat = heat
+		run_tree = {}
+		run_loadout = {}
+		run_meta = {}
+		active_cd_mult = 1.0
+		respins_left = 0
 	else:
 		heat = 0                   # arcade loops: every game starts cold
-	if not daily:
-		save.data.last_paddle = paddle_id
+		_apply_loadout()
+	_sync_combos()
 	save.save_file()
-	# The starting paddle's upgrades (on top of a God Mode loadout, capped).
-	var start: Dictionary = paddle_def.get("start_upgrades", {})
-	for id in start:
-		var n: int = owned.get(id, 0) + start[id]
-		var cap := Upgrades.max_stacks(id)
-		owned[id] = mini(n, cap) if cap >= 0 else n
 	second_wind_used = false
 	twists = []
 	pending_twists = []
-	_sync_twists()
-	used_events = []
-	wager = 0
-	blood_pacts = 0
 	rival_meetings = 0
 	rival_wins = 0
+	rival_key = -1
+	cabinet_loop = -1
+	nudge_used_key = -1
 	_daily_seed("rival")
 	rival_id = Opponents.ALL.keys().filter(func(id): return not Opponents.ALL[id].get("boss", false)).pick_random()
 	_daily_unseed()
@@ -3888,12 +3498,8 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 	run_sparks = 0
 	loops_cleared = 0
 	loop_note = ""
-	coins = paddle_def.get("start_coins", 0)
-	if daily:
-		run_meta = {}              # no meta boosts on a daily run
-		meta_rerolls = 0
-	else:
-		_apply_meta()
+	coins = 0
+	coin_frac = 0.0
 	floor_number = 1
 	step = 0
 	beaten.clear()
@@ -3906,27 +3512,69 @@ func _new_run(chosen_heat := 0, chosen_paddle := "standard", chosen_sprint := fa
 	scores = [0, 0]
 	_build_paddles()
 	_prepare_step()
-	_show_map()
+	_show_wheel()
 
 
-## Meta shop boosts for the run starting now (when the shop is open and
-## boosts are switched on): stat boosts are read from `run_meta` all run;
-## coins, rerolls and the Head start upgrade are handed out here.
-func _apply_meta() -> void:
-	run_meta = {}
-	meta_rerolls = 0
-	if not save.meta_unlocked(Meta.UNLOCK_HEAT) or not save.data.get("meta_on", true):
-		return
-	for id in Meta.ORDER:
-		if save.meta_level(id) > 0:
-			run_meta[id] = save.meta_level(id)
-	coins += int(Meta.value("start_coins", run_meta.get("start_coins", 0)))
-	meta_rerolls = int(Meta.value("reroll", run_meta.get("reroll", 0)))
-	if run_meta.get("head_start", 0) > 0:
-		var commons := Upgrades.POOL.filter(func(id): return Upgrades.ALL[id].rarity == "Common" \
-				and not Upgrades.is_maxed(id, owned.get(id, 0)) and not _excluded_upgrades().has(id))
-		if not commons.is_empty():
-			_grant_upgrade(commons.pick_random())
+## What the skill tree gives this game (fixed when it starts): the basics as
+## stat boosts (player only), Wide Angle, the equipped techniques at their
+## tree level, the Legendary, the Active (its level shortens its cooldown)
+## and wheel respins. A daily run gets the day's loadout instead.
+func _apply_loadout() -> void:
+	if daily:
+		run_tree = _daily_tree()
+		run_loadout = run_tree.get("_loadout", {})
+		run_tree.erase("_loadout")
+	else:
+		run_tree = save.data.tree.duplicate()
+		run_loadout = TreeData.clean_loadout(run_tree, save.data.loadout)
+	run_meta = {
+		paddle_size = TreeData.LONG_PADDLE * TreeData.level(run_tree, "long_paddle"),
+		paddle_speed = TreeData.QUICK_FEET * TreeData.level(run_tree, "quick_feet"),
+		return_speed = TreeData.HEAVY_HIT * TreeData.level(run_tree, "heavy_hit"),
+		edge_window = TreeData.EDGE_MASTER * TreeData.level(run_tree, "edge_master"),
+	}
+	if TreeData.level(run_tree, "wide_angle") > 0:
+		owned["wide_angle"] = TreeData.level(run_tree, "wide_angle")
+	for id in run_loadout.get("techniques", []):
+		owned[id] = TreeData.level(run_tree, id)
+	if str(run_loadout.get("legend", "")) != "":
+		owned[run_loadout.legend] = 1
+	active_id = str(run_loadout.get("active", ""))
+	active_cd_mult = TreeData.cooldown_mult(TreeData.level(run_tree, active_id)) if active_id != "" else 1.0
+	respins_left = TreeData.level(run_tree, "respin")
+
+
+## The daily run's loadout, the same for everyone that day: basics at level
+## 3, one random Active, three random techniques at max level.
+func _daily_tree() -> Dictionary:
+	_daily_seed("loadout")
+	var tree := {long_paddle = 3, quick_feet = 3, heavy_hit = 3}
+	var actives := TreeData.NODES.keys().filter(func(id): return TreeData.NODES[id].kind == "active")
+	actives.sort()
+	var active: String = actives.pick_random()
+	tree[active] = 1
+	var techs := TreeData.NODES.keys().filter(func(id): return TreeData.NODES[id].kind == "technique")
+	techs.sort()
+	techs.shuffle()
+	for id in techs.slice(0, 3):
+		tree[id] = TreeData.max_level(id)
+	tree["_loadout"] = {active = active, techniques = techs.slice(0, 3), legend = "", paddle = "standard"}
+	_daily_unseed()
+	return tree
+
+
+## Combos for this game: the tree's combo nodes bought (God Mode and the
+## daily run don't need them), and the tree's max levels as "maxed".
+func _sync_combos() -> void:
+	Upgrades.combos_all = god_mode or daily
+	Upgrades.combos_bought = run_tree.keys().filter(func(id): return TreeData.NODES.has(id) \
+			and TreeData.NODES[id].kind == "combo" and TreeData.level(run_tree, id) > 0)
+	var caps := {}
+	if not god_mode:
+		for id in TreeData.NODES:
+			if Upgrades.ALL.has(id):
+				caps[id] = TreeData.max_level(id)
+	Upgrades.combo_max = caps
 
 
 func _update_labels() -> void:
@@ -3943,7 +3591,7 @@ func _update_labels() -> void:
 	if versus:
 		_update_versus_labels()
 		return
-	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["DAILY  ·  " if daily else ("SPRINT  ·  " if sprint else ""), floor_number,
+	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["DAILY  ·  " if daily else "", floor_number,
 			_final_floor(), _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
@@ -3953,7 +3601,7 @@ func _update_labels() -> void:
 		match_label.text += "  ·  HEAT %d" % heat
 	if god_mode:
 		match_label.text += "  ·  GOD MODE"
-	coins_label.text = "COINS %d" % coins
+	coins_label.text = "" if god_mode else "+%d COINS  ·  +%d SPARKS" % [coins, run_sparks]
 	score_label.text = "SCORE %s   ×%.1f" % [Scoring.format(run_score), Scoring.multiplier(heat, score_streak, _twist_mult())]
 
 	var names := []
@@ -3965,7 +3613,7 @@ func _update_labels() -> void:
 		if sabotaged.has(id):
 			text += " (OFF)"
 		names.append(text)
-	for c in Upgrades.combos_for(owned):
+	for c in Upgrades.combos_for(_combo_held()):
 		names.append("COMBO " + Upgrades.COMBOS[c].name)
 	for t in twists:
 		names.append("TWIST " + Twists.ALL[t].name)
@@ -3990,10 +3638,11 @@ func _update_labels() -> void:
 			var title := "FLOOR %d CLEARED!" % floor_number if _is_boss_step() else "MATCH WON!"
 			if loop_note != "":
 				title = loop_note
-			message_label.text = "%s\n+%d coin%s for winning %d–%d" \
-					% [title, last_win_bonus, "" if last_win_bonus == 1 else "s", scores[0], scores[1]]
-			if opponent.get("fork", false):
-				message_label.text += " (+%d for the Elite)\nRare-or-better pick" % Opponents.FORK_ELITE_COINS
+			message_label.text = title
+			if not god_mode:
+				message_label.text += "\n+%d coin%s" % [last_win_bonus, "" if last_win_bonus == 1 else "s"]
+				if last_sparks > 0:
+					message_label.text += "  ·  +%d Sparks" % last_sparks
 			if unlock_note != "":
 				message_label.text += "\n" + unlock_note
 		State.SECOND_WIND:
@@ -4325,7 +3974,7 @@ func _draw_scene() -> void:
 	# Active cooldown bar, under the active label.
 	if active_id != "":
 		var ready_frac := 1.0
-		var cd := Upgrades.cooldown(active_id)
+		var cd := Upgrades.cooldown(active_id) * active_cd_mult
 		if active_cooldown > 0.0:
 			ready_frac = 1.0 - active_cooldown / cd
 		var bar := Rect2(FIELD.x - 20.0 - 160.0, FIELD.y - 40.0, 160.0, 3.0)

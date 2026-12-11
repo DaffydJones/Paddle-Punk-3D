@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the compendium and a picker with combo marks (manual check).
+## Screenshots of the compendium, the skill tree and the wheel (manual check).
 ##   PADDLE_PUNK_SAVE=/tmp/pp_test.json godot --path . -s scripts/shot_compendium.gd -- <out dir>
 var main
 
@@ -26,8 +26,26 @@ func _run():
 		book._show_tab(t)
 		await _shot("compendium_%d" % t)
 	book.queue_free()
-	var picker = main.UpgradePicker.new()
-	picker.setup(["ghost_ball", "curveball", "magnet"], {}, "Test pick", "", 0, Callable())
-	main.add_child(picker)
-	await _shot("picker_marks")
+	# Skill tree with a good part of it bought.
+	var save = main.save
+	save.data.coins = 120
+	save.data.sparks = 40
+	save.data.bosses_beaten = ["gatekeeper"]
+	for id in ["long_paddle", "quick_feet", "heavy_hit"]:
+		save.data.tree[id] = 5
+	for id in ["recoil", "curveball", "lucky_coin", "shield_wall", "dash", "respin"]:
+		save.data.tree[id] = 1
+	var tree = main.SkillTree.new()
+	tree.setup(save)
+	main.add_child(tree)
+	await _shot("skill_tree")
+	tree._set_tab("loadout")
+	await _shot("skill_tree_loadout")
+	tree.queue_free()
+	# The wheel at a normal stop.
+	main._new_run(0)
+	await _shot("wheel_spinning")
+	main.map_node.stop()
+	await create_timer(3.0).timeout
+	await _shot("wheel_landed")
 	quit()

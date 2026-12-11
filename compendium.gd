@@ -11,6 +11,7 @@ signal closed
 
 const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
+const TreeData := preload("res://tree.gd")
 const Paddles := preload("res://paddles.gd")
 const Marks := preload("res://marks.gd")
 const UI := preload("res://ui_style.gd")
@@ -173,9 +174,10 @@ func _upgrade_entries() -> Array:
 	var out := []
 	for id in Upgrades.POOL:
 		var def: Dictionary = Upgrades.ALL[id]
-		var taken := _codex("taken", id)
-		out.append({name = def.name, seen = taken > 0, color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE),
-				sub = "%s · %s  ·  taken %d" % [def.type, def.rarity, taken], mark = ""})
+		var lv := TreeData.level(_data.get("tree", {}), id)
+		var taken := _codex("taken", id)  # 1.x: times picked in a run
+		out.append({name = def.name, seen = lv > 0 or taken > 0, color = Upgrades.TYPE_COLORS.get(def.type, Color.WHITE),
+				sub = "%s  ·  skill tree %d/%d" % [def.type, lv, TreeData.max_level(id)], mark = ""})
 	return out
 
 

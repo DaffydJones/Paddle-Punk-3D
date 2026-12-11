@@ -110,7 +110,7 @@ const ALL := {
 		elite = {twist = "fast and slow at random", changeup_random = 0.33, picks = ["heavy_hit"]},
 	},
 	"leech": {
-		name = "The Leech", band = "A", twist = "Steals a coin each time it scores, and grows",
+		name = "The Leech", band = "A", twist = "Takes a coin from this game's earnings each time it scores, and grows",
 		speed = 340.0, height = 1.0, aim_error = 30.0, misread = 0.0, steal = 1,
 		elite = {twist = "steals 2 coins", steal = 2, picks = ["shield_wall"]},
 	},
@@ -120,7 +120,7 @@ const ALL := {
 		elite = {twist = "a second paddle sweeps the other way", shadow = 0.5, picks = ["quick_feet"]},
 	},
 	"bounty": {
-		name = "The Bounty", band = "A", twist = "Plays a tier above the run; pays double coins",
+		name = "The Bounty", band = "A", twist = "Plays a tier above the run; pays double coins for the win",
 		speed = 360.0, height = 1.0, aim_error = 30.0, misread = 0.0, tier_bonus = 1, coin_mult = 2,
 		elite = {twist = "two tiers above, triple coins", tier_bonus = 2, coin_mult = 3},
 	},
@@ -291,17 +291,18 @@ const ALL := {
 	},
 }
 
-const FINAL_FLOOR := 8
-## Map stops on every floor (DESIGN.md "Run structure"). The fork offers a
-## shop or an Elite fight.
-const STOPS := ["match", "match", "fork", "match", "shop", "boss"]
-const BOSS_STEP := 5
-const SHOP_PICK_CHANCE := 0.02     # chance a match stop offers a shop in place of an opponent
-const FORK_ELITE_COINS := 3        # bonus coins for beating the fork's Elite (on top of the Rare-or-better pick)
+const FINAL_FLOOR := 3              # 2.0: a loop is 3 floors
+## Stops on every floor (DESIGN.md "Run structure", 2.0): two matches, an
+## Elite, then the boss. Each opponent is picked by the wheel (wheel.gd).
+const STOPS := ["match", "match", "elite", "boss"]
+const BOSS_STEP := 3
 
-## Bands drawn on each floor; floors 5-8 repeat 1-4 with Elite versions.
-const FLOOR_BANDS := {1: ["A"], 2: ["A", "B"], 3: ["B", "C"], 4: ["C"]}
-const ELITE_FROM_FLOOR := 5
+## Bands drawn on each floor; each floor's Elite stop plays an Elite version.
+const FLOOR_BANDS := {1: ["A"], 2: ["B"], 3: ["C"]}
+## Boss batches drawn on each floor (12 bosses over 3 floors).
+const FLOOR_BATCHES := {1: [1], 2: [2, 3], 3: [4]}
+const ELITE_FROM_FLOOR := 3        # tiers: from heat 2, the last floor plays the higher tier
+const WHEEL_CARDS := 6             # opponent cards on a wheel
 const COLOR_ELITE := Color(1.0, 0.45, 0.15)     # Elite opponents: orange-red (base: magenta)
 
 # Later floors draw tougher opponents (DESIGN.md "Difficulty ramp for 8
@@ -384,9 +385,7 @@ const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
 		"recoil", "stretch", "off_speed", "late_break", "shrink_ray"]
 # The Mirror copies everything you own except these (they do nothing for it,
 # or would hide the ball from you).
-const MIRROR_SKIP := ["lucky_coin", "second_wind", "ghost_ball",
-		"rally_pay", "interest", "bargain", "bounty_hunter", "decoy",
-		"insurance", "allowance", "flawless", "tracer", "serve_control"]
+const MIRROR_SKIP := ["second_wind", "ghost_ball", "decoy", "tracer", "serve_control"]
 
 
 ## Difficulty tier (index into TIERS) for a run at `heat` on `floor_number`.
@@ -396,14 +395,14 @@ static func tier_for(heat: int, floor_number: int) -> int:
 	return heat - 1 if floor_number < ELITE_FROM_FLOOR else mini(heat, HEAT_TIER_MAX)
 
 
-## Floors 5-8 play Elite versions.
-static func elite_floor(floor_number: int) -> bool:
-	return floor_number >= ELITE_FROM_FLOOR
+## 2.0: every floor's third match is the Elite stop; no whole floor is Elite.
+static func elite_floor(_floor_number: int) -> bool:
+	return false
 
 
 ## Bands drawn on a floor.
 static func bands_for(floor_number: int) -> Array:
-	return FLOOR_BANDS[(floor_number - 1) % 4 + 1]
+	return FLOOR_BANDS[clampi(floor_number, 1, FINAL_FLOOR)]
 
 
 ## Which run-wide "used" entry an opponent takes: Elite versions count apart
@@ -412,13 +411,9 @@ static func key_of(id: String, elite: bool) -> String:
 	return "elite:" + id if elite else id
 
 
-## Upgrades an Elite gains: 1 on floors up to 6 (the fork's Elite on floors
-## 1-4 too), 2 on floors 7-8, +1 at heat 4+, +1 for the fork's "Elite+" on
-## floors 5-8.
-static func elite_pick_count(floor_number: int, heat: int, plus: bool) -> int:
-	var n := 1 if floor_number <= 6 else 2
-	if heat >= 4:
-		n += 1
+## Upgrades an Elite gains (2.0): 1 at heat 0-1, 2 at heat 2-3, 3 at heat 4+.
+static func elite_pick_count(_floor_number: int, heat: int, plus: bool) -> int:
+	var n := 1 if heat <= 1 else (2 if heat <= 3 else 3)
 	if plus:
 		n += 1
 	return n
@@ -503,19 +498,27 @@ static func roll_choices(floor_number: int, count: int, heat: int, used: Array,
 	return picks
 
 
-## The boss for a floor: drawn from its batch's pool, never one already in
-## `used_bosses`; if the pool is empty, any unused boss, then the one met
-## longest ago. Bosses marked `not_floor_1` (The Fortress) only show up on
-## floor 2 of their batch.
-static func pick_boss(floor_number: int, used_bosses: Array) -> String:
-	var batch := ceili(floor_number / 2.0)
+## The bosses a floor's boss wheel can land on: its batches' bosses not in
+## `used_bosses` (The Fortress, `not_floor_1`, moves to floor 2); if that's
+## empty, any unused boss, then the ones met longest ago.
+static func boss_pool(floor_number: int, used_bosses: Array) -> Array:
+	var batches: Array = FLOOR_BATCHES[clampi(floor_number, 1, FINAL_FLOOR)]
 	var bosses := ALL.keys().filter(func(id): return ALL[id].get("boss", false))
-	var fresh := bosses.filter(func(id): return not used_bosses.has(id) \
-			and not (floor_number == 1 and ALL[id].get("not_floor_1", false)))
-	for pool in [fresh.filter(func(id): return ALL[id].batch == batch), fresh]:
-		if not pool.is_empty():
-			return pool.pick_random()
-	return _oldest_first(bosses, used_bosses)[0]
+	var fresh := bosses.filter(func(id): return not used_bosses.has(id))
+	var mine := fresh.filter(func(id):
+		if ALL[id].get("not_floor_1", false):
+			return floor_number == 2
+		return ALL[id].batch in batches)
+	if not mine.is_empty():
+		return mine
+	if not fresh.is_empty():
+		return fresh
+	return _oldest_first(bosses, used_bosses).slice(0, 3)
+
+
+## One boss for a floor (tests and God Mode): a random one from its pool.
+static func pick_boss(floor_number: int, used_bosses: Array) -> String:
+	return boss_pool(floor_number, used_bosses).pick_random()
 
 
 ## `keys` shuffled, then ordered by when each last appears in `used`
@@ -527,9 +530,9 @@ static func _oldest_first(keys: Array, used: Array) -> Array:
 	return out
 
 
-## Elite bosses: floors 5-8 from heat 4, every floor at heat 5.
+## Elite bosses: the floor 3 boss from heat 4, every boss from heat 5.
 static func boss_is_elite(floor_number: int, heat: int) -> bool:
-	return heat >= 5 or (heat >= 4 and elite_floor(floor_number))
+	return heat >= 5 or (heat >= 4 and floor_number >= FINAL_FLOOR)
 
 
 static func make_boss(id: String, floor_number: int, heat: int) -> Dictionary:

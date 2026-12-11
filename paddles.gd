@@ -6,8 +6,8 @@ extends RefCounted
 ##
 ## Fields (optional ones default to no change):
 ##   height_mult / speed_mult   your main paddle's height / speed
-##   start_upgrades             id -> stacks you start the run with
-##   start_coins                coins you start the run with
+##   return_mult                your returns' speed (Glass)
+##   coin_mult                  coins earned (Gold)
 ##   face                       "mountain": the front bulges out, so hits near
 ##                              the tips fly off steeper; "bowl": the front
 ##                              dips in, so off-centre hits bend back toward
@@ -19,8 +19,8 @@ const ORDER := ["standard", "glass", "brick", "gold", "mountain", "bowl"]
 const ALL := {
 	"standard": {name = "Standard Paddle", desc = "No perks, no drawbacks"},
 	"glass": {
-		name = "Glass Paddle", desc = "Starts with 2× Heavy Hit · paddle 20% shorter",
-		start_upgrades = {"heavy_hit": 2}, height_mult = 0.8,
+		name = "Glass Paddle", desc = "Returns 30% faster · paddle 20% shorter",
+		return_mult = 1.3, height_mult = 0.8,
 		unlock = "Win a match without conceding a point",
 	},
 	"brick": {
@@ -29,9 +29,9 @@ const ALL := {
 		unlock = "Beat The Wall",
 	},
 	"gold": {
-		name = "Gold Paddle", desc = "Starts with Lucky Coin and 5 coins",
-		start_upgrades = {"lucky_coin": 1}, start_coins = 5,
-		unlock = "Hold 20 coins at once",
+		name = "Gold Paddle", desc = "+25% coins · paddle 10% shorter",
+		coin_mult = 1.25, height_mult = 0.9,
+		unlock = "Hold %d coins at once" % 200,
 	},
 	"mountain": {
 		name = "Mountain Paddle", desc = "Bulging face: hits near the tips fly off at steeper angles",
@@ -52,7 +52,8 @@ const BOWL_SPOT_MULT := -0.6       # top half sends the ball down, bottom half u
 const FACE_CURVE := 6.0            # px the drawn face curves in or out
 
 
-const BOWL_SCORE := 100000         # Bowl Paddle: score this much in one full game (not Sprint)
+const BOWL_SCORE := 100000         # Bowl Paddle: score this much in one game (not a daily)
+const GOLD_COINS := 200            # Gold Paddle: hold this many coins at once (2.0; was 20 in-run coins)
 
 ## `unlocks` = the save's unlocked ids; `heat_unlocked` = best heat reached in one game.
 static func is_unlocked(id: String, unlocks: Array, heat_unlocked: int) -> bool:
