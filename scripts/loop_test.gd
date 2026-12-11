@@ -66,6 +66,29 @@ func _run():
 	check(save.data.loadout.techniques.has("recoil"), "first technique goes into the loadout")
 	vis = main.TreeData.visible_ids(save.data.tree, save.progress())
 	check(not vis.has("shield_wall") and not vis.has("dash"), "boss-gated branches stay hidden")
+	# Spark gates: Stretch hides behind Paddle Core; basics stop at 5 without Overdrive.
+	save.data.tree["recoil"] = 1
+	vis = main.TreeData.visible_ids(save.data.tree, save.progress())
+	check(vis.has("paddle_core") and not vis.has("stretch"), "Stretch waits for Paddle Core")
+	save.data.sparks = 10
+	screen._buy("paddle_core")
+	check(save.data.sparks == 0 and main.TreeData.is_visible(save.data.tree, "stretch", save.progress()), "Paddle Core (10 Sparks) opens Stretch")
+	var t2 := {long_paddle = 5}
+	check(main.TreeData.next_cost(t2, "long_paddle").is_empty(), "Long Paddle stops at 5 without Overdrive")
+	t2.overdrive = 1
+	check(not main.TreeData.next_cost(t2, "long_paddle").is_empty(), "Overdrive lets it go on")
+	# Wheel: stopping slows down gradually, about 4 s, without a jump in speed.
+	var w = load("res://wheel.gd").new()
+	w.setup(main.spin_cards if not main.spin_cards.is_empty() else [{name = "A"}, {name = "B"}, {name = "C"}, {name = "D"}, {name = "E"}, {name = "F"}], "t", "", 0, false)
+	root.add_child(w)
+	await process_frame
+	w._clock = 1.0
+	w._process(0.0)
+	w.stop()
+	check(w._stop_time > 3.0 and w._stop_time < 5.5, "wheel slows down over %.1f s" % w._stop_time)
+	var v0: float = 3.0 * (w._stop_to - w._stop_from) / w._stop_time
+	check(absf(v0 - w.SPIN_SPEED) < 0.01, "no jump in speed when it starts slowing")
+	w.queue_free()
 	screen._buy("slot_6")
 	check(save.data.tree.get("slot_6", 0) == 0, "no Sparks, no Sparks node")  # Sparks-priced: denied
 	screen._close()

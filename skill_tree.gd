@@ -16,10 +16,13 @@ const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 
-const CELL := Vector2(160, 66)     # grid step of the tree canvas
+const CELL := Vector2(168, 80)     # grid step of the tree canvas
 const NODE_SIZE := Vector2(150, 50)
 const MARGIN := Vector2(16, 12)
 const COLOR_NEW := Color(1.0, 0.45, 0.85)
+const ZOOM_MIN := 0.4
+const ZOOM_MAX := 1.6
+const ZOOM_STEP := 1.15            # per wheel notch / key press
 
 var save                           # save_data.gd
 var _tab := "upgrades"
@@ -32,6 +35,15 @@ var _canvas: Control
 var _scroll: ScrollContainer
 var _focus_id := ""
 var _new_ids: Array = []           # shown for the first time this visit
+var _min_cell := Vector2i.ZERO     # top-left grid cell of the canvas
+var _first_build := true           # centre on Long Paddle when the screen opens
+var _saved_scroll := Vector2i.ZERO
+var _zoom := 1.0                   # tree zoom (mouse wheel, +/-, LB/RB, or the buttons)
+var _canvas_size := Vector2.ZERO   # unzoomed
+var _dragging := false
+var _zoom_row: HBoxContainer
+var _zoom_label: Label
+var _holder: Control                # the scroll box's child; holds the zoomed canvas
 
 
 func setup(save_data) -> void:
@@ -64,6 +76,22 @@ func _ready() -> void:
 		b.pressed.connect(_set_tab.bind(t[0]))
 		top.add_child(b)
 		_tab_buttons[t[0]] = b
+	_zoom_row = HBoxContainer.new()
+	_zoom_row.add_theme_constant_override("separation", 6)
+	var minus := UI.menu_button("-", UI.COLOR_TEXT, Vector2(40, 40), 20)
+	minus.focus_mode = Control.FOCUS_NONE
+	minus.pressed.connect(func(): _zoom_by(1.0 / ZOOM_STEP, _scroll.size / 2))
+	_zoom_row.add_child(minus)
+	_zoom_label = UI.label("100%", 16, UI.COLOR_DIM)
+	_zoom_label.custom_minimum_size = Vector2(52, 0)
+	_zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_zoom_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_zoom_row.add_child(_zoom_label)
+	var plus := UI.menu_button("+", UI.COLOR_TEXT, Vector2(40, 40), 20)
+	plus.focus_mode = Control.FOCUS_NONE
+	plus.pressed.connect(func(): _zoom_by(ZOOM_STEP, _scroll.size / 2))
+	_zoom_row.add_child(plus)
+	top.add_child(_zoom_row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -90,6 +118,59 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
+		return
+	if _tab != "upgrades" or not is_instance_valid(_scroll):
+		return
+	# Zoom: mouse wheel over the tree, +/- keys, gamepad shoulders.
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
+			and _scroll.get_global_rect().has_point(event.position):
+		get_viewport().set_input_as_handled()
+		_zoom_by(ZOOM_STEP if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / ZOOM_STEP,
+				event.position - _scroll.global_position)
+	elif event is InputEventKey and event.pressed and event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]:
+		_zoom_by(ZOOM_STEP, _scroll.size / 2)
+	elif event is InputEventKey and event.pressed and event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+		_zoom_by(1.0 / ZOOM_STEP, _scroll.size / 2)
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+		_zoom_by(ZOOM_STEP, _scroll.size / 2)
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER:
+		_zoom_by(1.0 / ZOOM_STEP, _scroll.size / 2)
+
+
+## Zooms the tree by `factor`, keeping the point `at` (in the scroll box)
+## where it is on screen.
+func _zoom_by(factor: float, at: Vector2) -> void:
+	var z := clampf(_zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	if is_equal_approx(z, _zoom):
+		return
+	var scroll := Vector2(_scroll.scroll_horizontal, _scroll.scroll_vertical)
+	var world := (scroll + at) / _zoom
+	_zoom = z
+	_apply_zoom()
+	var target := world * _zoom - at
+	_scroll.scroll_horizontal = int(target.x)
+	_scroll.scroll_vertical = int(target.y)
+	# The scroll bars only know the new size next frame: set it again then.
+	await get_tree().process_frame
+	if is_instance_valid(_scroll):
+		_scroll.scroll_horizontal = int(target.x)
+		_scroll.scroll_vertical = int(target.y)
+
+
+func _apply_zoom() -> void:
+	_canvas.scale = Vector2(_zoom, _zoom)
+	_holder.custom_minimum_size = _canvas_size * _zoom
+	_zoom_label.text = "%d%%" % roundi(_zoom * 100)
+
+
+## Drag the empty part of the tree to pan.
+func _on_canvas_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT]:
+		_dragging = event.pressed
+	elif event is InputEventMouseMotion and _dragging:
+		_scroll.scroll_horizontal -= int(event.relative.x)
+		_scroll.scroll_vertical -= int(event.relative.y)
 
 
 func _close() -> void:
@@ -107,12 +188,15 @@ func _mark_seen() -> void:
 
 func _set_tab(tab: String) -> void:
 	_tab = tab
+	_zoom_row.visible = tab == "upgrades"
 	for k in _tab_buttons:
 		UI.style_button(_tab_buttons[k], TreeData.COLOR_SPARKS if k == tab else UI.COLOR_DIM)
 	_rebuild()
 
 
 func _rebuild() -> void:
+	if is_instance_valid(_scroll) and _scroll.is_inside_tree():
+		_saved_scroll = Vector2i(_scroll.scroll_horizontal, _scroll.scroll_vertical)
 	for c in _body.get_children():
 		c.queue_free()
 	_node_buttons.clear()
@@ -137,27 +221,59 @@ func _build_tree() -> void:
 	_scroll.follow_focus = true
 	_body.add_child(_scroll)
 	_canvas = Control.new()
+	# The canvas spans every node (seen or not), so the layout never shifts as
+	# the tree grows; Long Paddle sits in the middle and branches go out in
+	# every direction (Dave, Dec 11).
+	_min_cell = Vector2i(0, 0)
 	var max_cell := Vector2i(0, 0)
-	for id in ids:
-		max_cell.x = maxi(max_cell.x, TreeData.NODES[id].pos.x)
-		max_cell.y = maxi(max_cell.y, TreeData.NODES[id].pos.y)
-	_canvas.custom_minimum_size = MARGIN * 2 + Vector2(max_cell.x + 1, max_cell.y + 1) * CELL
+	for id in TreeData.NODES:
+		var p: Vector2i = TreeData.NODES[id].pos
+		_min_cell = Vector2i(mini(_min_cell.x, p.x), mini(_min_cell.y, p.y))
+		max_cell = Vector2i(maxi(max_cell.x, p.x), maxi(max_cell.y, p.y))
+	var span := Vector2i(maxi(-_min_cell.x, max_cell.x), maxi(-_min_cell.y, max_cell.y))
+	_min_cell = -span                  # symmetric, so the root is the exact centre
+	_canvas_size = MARGIN * 2 + Vector2(span * 2 + Vector2i.ONE) * CELL
+	_canvas.size = _canvas_size
+	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_canvas.gui_input.connect(_on_canvas_input)
 	_canvas.draw.connect(_draw_lines.bind(_canvas, ids))
-	_scroll.add_child(_canvas)
+	# The scroll box is a container and would undo the zoom's scale, so the
+	# canvas sits in a plain holder sized to the zoomed tree.
+	_holder = Control.new()
+	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll.add_child(_holder)
+	_holder.add_child(_canvas)
 
 	for id in ids:
 		var b := _node_button(id)
 		b.position = _cell_pos(id)
 		_canvas.add_child(b)
 		_node_buttons[id] = b
+	_apply_zoom()
 	var first := _focus_id if _node_buttons.has(_focus_id) else "long_paddle"
 	if _node_buttons.has(first):
 		_node_buttons[first].grab_focus.call_deferred()
 	_show_detail(first)
+	_centre_on.call_deferred(first if _first_build else "")
+	_first_build = false
+
+
+## Scrolls so `id` is in the middle of the view ("" keeps the last scroll).
+func _centre_on(id: String) -> void:
+	await get_tree().process_frame    # the scroll box has its final size now
+	if not is_instance_valid(_scroll):
+		return
+	if id == "":
+		_scroll.scroll_horizontal = _saved_scroll.x
+		_scroll.scroll_vertical = _saved_scroll.y
+		return
+	var c := _centre(id) * _zoom - _scroll.size / 2
+	_scroll.scroll_horizontal = int(c.x)
+	_scroll.scroll_vertical = int(c.y)
 
 
 func _cell_pos(id: String) -> Vector2:
-	var p: Vector2i = TreeData.NODES[id].pos
+	var p: Vector2i = TreeData.NODES[id].pos - _min_cell
 	return MARGIN + Vector2(p) * CELL + (CELL - NODE_SIZE) / 2
 
 
@@ -210,14 +326,21 @@ func _show_detail(id: String) -> void:
 	_focus_id = id
 	var n: Dictionary = TreeData.NODES[id]
 	var lv := TreeData.level(save.data.tree, id)
+	var maxlv := TreeData.max_level(id)
+	# Short and precise: what it does now, and what the next level gives.
 	var what := TreeData.describe(id, maxi(lv, 1))
+	if lv > 0 and lv < maxlv and maxlv > 1:
+		var nxt := TreeData.describe(id, lv + 1)
+		if nxt != what:
+			what = "Now: %s  ·  Next: %s" % [what, nxt]
 	if n.kind == "combo":
 		var h := TreeData.halves(id)
-		what = "%s + %s at max, both equipped. %s" % [TreeData.NODES[h[0]].name, TreeData.NODES[h[1]].name, what]
+		what = "%s  (on with %s + %s at max, both equipped)" % [what, TreeData.NODES[h[0]].name, TreeData.NODES[h[1]].name]
 	var cost := TreeData.next_cost(save.data.tree, id)
-	var price := "MAXED" if cost.is_empty() else "Next level: %d %s" % [cost[0], "coins" if cost[1] == "c" else "Sparks"]
-	_detail.text = "%s  ·  %s  ·  level %d/%d\n%s  ·  %s" % [n.name, TreeData.KIND_NAMES[n.kind], lv,
-			TreeData.max_level(id), what, price]
+	var price := "Needs Overdrive to go past level %d" % TreeData.OVERDRIVE_CAP \
+			if TreeData.needs_overdrive(save.data.tree, id) else "MAXED" if cost.is_empty() \
+			else "%d %s" % [cost[0], "coins" if cost[1] == "c" else "Sparks"]
+	_detail.text = "%s  ·  level %d/%d  ·  %s\n%s" % [n.name, lv, maxlv, price, what]
 
 
 func _buy(id: String) -> void:

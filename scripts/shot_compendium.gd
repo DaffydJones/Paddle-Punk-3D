@@ -33,7 +33,7 @@ func _run():
 	save.data.bosses_beaten = ["gatekeeper"]
 	for id in ["long_paddle", "quick_feet", "heavy_hit"]:
 		save.data.tree[id] = 5
-	for id in ["recoil", "curveball", "lucky_coin", "shield_wall", "dash", "respin"]:
+	for id in ["recoil", "curveball", "hot_streak", "lucky_coin", "shield_wall", "dash", "respin", "paddle_core", "guard_core"]:
 		save.data.tree[id] = 1
 	var tree = main.SkillTree.new()
 	tree.setup(save)

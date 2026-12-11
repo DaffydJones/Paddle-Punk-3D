@@ -21,10 +21,10 @@ const Opponents := preload("res://opponents.gd")
 const MapIcon := preload("res://map_icon.gd")
 const CARD_SIZE := Vector2(200, 210)
 const STEP := 228.0                # card width + gap
-const SPIN_SPEED := 7.0            # cards per second at full spin
-const SPIN_UP := 0.35              # seconds to reach full spin
+const SPIN_SPEED := 16.0           # cards per second at full spin (Dave: faster, Dec 11)
+const SPIN_UP := 0.5               # seconds to reach full spin
 const AUTO_STOP := 7.0             # Dave's call (Dec 11)
-const MIN_TRAVEL := 2.0            # it always rolls at least this many cards after you press
+const SLOW_TIME := 4.0             # seconds from the press to a full stop (about; Dave: gradual)
 const CONFIRM_DELAY := 0.35        # after it lands, so the stopping press can't also start the fight
 const REEL_Y := 214.0
 const COLOR_OPPONENT := Color(1.0, 0.25, 0.75)
@@ -165,7 +165,7 @@ func _process(delta: float) -> void:
 		Phase.STOPPING:
 			_stop_t = minf(_stop_t + delta, _stop_time)
 			var k := _stop_t / _stop_time
-			_pos = lerpf(_stop_from, _stop_to, 1.0 - (1.0 - k) * (1.0 - k))
+			_pos = lerpf(_stop_from, _stop_to, 1.0 - pow(1.0 - k, 3.0))
 			if _stop_t >= _stop_time:
 				_land()
 	_place()
@@ -176,23 +176,26 @@ func _place() -> void:
 	var n := _cards.size()
 	if _phase == Phase.SPINNING and _pos >= n:
 		_pos -= n
-	_strip.position.x = 576.0 - _pos * STEP
+	_strip.position.x = 576.0 - fposmod(_pos, n) * STEP
 
 
-## Stop the wheel: it rolls on at least MIN_TRAVEL cards, slowing to a halt
-## on a card (the forced one on a daily run).
+## Stop the wheel: from its current speed it slows down gradually (a cubic
+## ease, so the last cards crawl by) over about SLOW_TIME seconds, halting on
+## a card (the forced one on a daily run). The ease's start speed matches the
+## spin, so the press never jerks the reel.
 func stop() -> void:
 	if _phase != Phase.SPINNING:
 		return
 	var n := _cards.size()
-	var to := ceilf(_pos + MIN_TRAVEL + randf() * 1.5)
+	var v := maxf(_speed, 4.0)
+	var t := SLOW_TIME * randf_range(0.85, 1.15)
+	var to := roundf(_pos + v * t / 3.0)
 	if _forced >= 0:
 		while posmod(int(to), n) != _forced:
 			to += 1.0
-	var v := maxf(_speed, 2.0)
 	_stop_from = _pos
 	_stop_to = to
-	_stop_time = clampf(2.0 * (to - _pos) / v, 0.6, 1.8)
+	_stop_time = 3.0 * (to - _pos) / v
 	_stop_t = 0.0
 	_phase = Phase.STOPPING
 
@@ -200,7 +203,7 @@ func stop() -> void:
 func _land() -> void:
 	_phase = Phase.LANDED
 	_landed_at = Time.get_ticks_msec() / 1000.0
-	_pos = _stop_to
+	_pos = fposmod(_stop_to, _cards.size())
 	_highlight()
 	_buttons.visible = true
 	_respin_button.text = "Respin (%d)" % _respins
@@ -222,7 +225,7 @@ func _landed_card_name() -> String:
 
 func _highlight() -> void:
 	for s in _slots:
-		var on: bool = absf(s[1] - _pos) < 0.5
+		var on: bool = absf(s[1] - fposmod(_pos, _cards.size())) < 0.5
 		s[0].pivot_offset = CARD_SIZE / 2.0
 		s[0].scale = Vector2.ONE * (1.08 if on else 1.0)
 		s[0].modulate = Color.WHITE if on else Color(1, 1, 1, 0.45)
