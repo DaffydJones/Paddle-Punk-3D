@@ -23,6 +23,8 @@ const COLOR_NEW := Color(1.0, 0.45, 0.85)
 const ZOOM_MIN := 0.4
 const ZOOM_MAX := 1.6
 const ZOOM_STEP := 1.15            # per wheel notch / key press
+const TRIGGER_ZOOM_RATE := 2.5     # zoom per second with a trigger fully pressed
+const TRIGGER_DEADZONE := 0.15
 
 var save                           # save_data.gd
 var _tab := "upgrades"
@@ -39,7 +41,7 @@ var _new_ids: Array = []           # shown for the first time this visit
 var _min_cell := Vector2i.ZERO     # top-left grid cell of the canvas
 var _first_build := true           # centre on Long Paddle when the screen opens
 var _saved_scroll := Vector2i.ZERO
-var _zoom := 1.0                   # tree zoom (mouse wheel, +/-, LB/RB, or the buttons)
+var _zoom := 1.0                   # tree zoom (mouse wheel, +/-, L2/R2, or the buttons)
 var _canvas_size := Vector2.ZERO   # unzoomed
 var _dragging := false
 var _zoom_row: HBoxContainer
@@ -122,7 +124,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _tab != "upgrades" or not is_instance_valid(_scroll):
 		return
-	# Zoom: mouse wheel over the tree, +/- keys, gamepad shoulders.
+	# Zoom: mouse wheel over the tree, +/- keys (triggers: _process).
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
 			and _scroll.get_global_rect().has_point(event.position):
@@ -133,10 +135,18 @@ func _input(event: InputEvent) -> void:
 		_zoom_by(ZOOM_STEP, _scroll.size / 2)
 	elif event is InputEventKey and event.pressed and event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
 		_zoom_by(1.0 / ZOOM_STEP, _scroll.size / 2)
-	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-		_zoom_by(ZOOM_STEP, _scroll.size / 2)
-	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-		_zoom_by(1.0 / ZOOM_STEP, _scroll.size / 2)
+
+
+## Gamepad zoom (Dave, Dec 12): hold R2 to zoom in, L2 to zoom out; the
+## speed follows how far the trigger is pressed.
+func _process(delta: float) -> void:
+	if _tab != "upgrades" or not is_instance_valid(_scroll):
+		return
+	var t := 0.0
+	for pad in Input.get_connected_joypads():
+		t += Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT)
+	if absf(t) > TRIGGER_DEADZONE:
+		_zoom_by(pow(TRIGGER_ZOOM_RATE, clampf(t, -1.0, 1.0) * delta), _scroll.size / 2)
 
 
 ## Zooms the tree by `factor`, keeping the point `at` (in the scroll box)

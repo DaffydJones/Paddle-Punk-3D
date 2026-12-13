@@ -364,7 +364,17 @@ func _ready() -> void:
 
 ## The Active-upgrade button: Space, Shift, gamepad A or right shoulder.
 ## Added in code so the project needs no input-map setup.
+## Also gamepad A / B on the menus' accept / back (Dave, Dec 12): Godot
+## 4.7's default ui_accept and ui_cancel are keyboard only, so pads could
+## move around menus but not press anything.
 func _add_active_input() -> void:
+	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var has_pad := InputMap.action_get_events(pair[0]).any(
+				func(e): return e is InputEventJoypadButton and e.button_index == pair[1])
+		if not has_pad:
+			var jb := InputEventJoypadButton.new()
+			jb.button_index = pair[1]
+			InputMap.action_add_event(pair[0], jb)
 	if not InputMap.has_action("pause"):
 		InputMap.add_action("pause")
 		var esc := InputEventKey.new()

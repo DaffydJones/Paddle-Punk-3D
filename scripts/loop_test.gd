@@ -51,6 +51,14 @@ func _run():
 	await create_timer(0.3).timeout
 	main._stop_attract()
 	var save = main.save
+	# Gamepad A / B press and close menus (Godot 4.7 binds no pad buttons there).
+	var pad_a := InputEventJoypadButton.new()
+	pad_a.button_index = JOY_BUTTON_A
+	pad_a.pressed = true
+	var pad_b := InputEventJoypadButton.new()
+	pad_b.button_index = JOY_BUTTON_B
+	pad_b.pressed = true
+	check(pad_a.is_action_pressed("ui_accept") and pad_b.is_action_pressed("ui_cancel"), "pad A accepts, pad B goes back")
 	# Tree: a new save shows one node.
 	var vis: Array = main.TreeData.visible_ids(save.data.tree, save.progress())
 	check(vis == ["long_paddle"], "new tree shows only Long Paddle (%s)" % [vis])
