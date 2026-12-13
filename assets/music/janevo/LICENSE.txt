@@ -1,0 +1,28 @@
+Synthwave & Retrowave Music Pack (Cyberpunk / 80s) - by Janevo
+================================================================
+
+10 original synthwave / retrowave tracks, composed and produced by hand (no generative AI).
+Formats: WAV (44.1 kHz / 16-bit), OGG, MP3 320 kbps.
+
+YOU CAN
+- Use the music in your games, apps, prototypes and game jam entries - free or commercial.
+- Edit, cut, loop and mix the tracks to fit your project.
+- Use the music in trailers, devlogs and gameplay videos of your game.
+
+YOU CANNOT
+- Resell, redistribute or re-upload these tracks as music on their own
+  (as a music pack, on stock sites, streaming services, etc.).
+- Register these tracks with YouTube Content ID or any other fingerprinting system.
+
+CREDIT
+Not required, but very welcome: "Music by Janevo"
+
+YOUTUBE CONTENT ID - PLEASE READ
+These tracks are registered with YouTube Content ID. Videos that use them
+(trailers, devlogs, let's plays of your game) may receive an automatic copyright claim.
+This is NOT a strike and does not hurt your channel.
+If you get a claim, leave a comment on the itch.io page of this pack with the video link
+and we will release the claim. You can also dispute the claim on YouTube and mention
+that you use the music under this license.
+
+Thank you and good luck with your game!

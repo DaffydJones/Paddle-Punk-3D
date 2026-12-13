@@ -43,7 +43,7 @@ const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
-		reduce_flashing = false}
+		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original"}   # last three: Art lab (sfx.gd, music.gd)
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -562,6 +562,8 @@ func _apply_settings() -> void:
 	Sfx.set_volume("Master", settings.master)
 	Sfx.set_volume(Sfx.BUS_SFX, settings.sfx)
 	Sfx.set_volume(Sfx.BUS_MUSIC, settings.music)
+	sfx.set_packs(settings.sfx_pack, settings.ui_sounds)
+	music.set_pack(settings.music_pack)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
@@ -1184,10 +1186,17 @@ func _tick_cabinet(delta: float) -> void:
 	cabinet_time -= delta
 	match_label.text = "ARCADE CABINET  ·  %d s" % ceili(maxf(cabinet_time, 0.0))
 	if cabinet_time <= 0.0:
-		balls.clear()
-		state = State.MAP
+		_end_cabinet(true)
+
+
+## The Arcade Cabinet rally ends: time ran out (`survived`) or you missed.
+func _end_cabinet(survived: bool) -> void:
+	balls.clear()
+	reset_pending = false          # no serve after the goal freeze
+	state = State.MAP
+	if survived:
 		sfx.play("win")
-		_finish_event()
+	_finish_event()
 
 
 # --- Shop ------------------------------------------------------------------
@@ -1386,6 +1395,7 @@ func _start_floor() -> void:
 
 ## This floor's music, with the next floor's rendering in the background.
 func _floor_music() -> void:
+	music.loop_index = loops_cleared   # Art lab music packs cycle their playlist by loop
 	music.want("floor%d" % floor_number)
 	if floor_number < _final_floor():
 		music.prefetch("floor%d" % (floor_number + 1))
@@ -2707,7 +2717,10 @@ func _score(side: int, b: Ball = null) -> void:
 		_versus_score(side, b)
 		return
 	if opponent.get("cabinet", false):
-		_on_goal(side, b)              # Arcade Cabinet: a miss costs nothing, serve again
+		_on_goal(side, b)
+		if side == 1:                  # Arcade Cabinet: your miss ends the rally (no other cost)
+			_end_cabinet(false)
+			return
 		serve_dir = 1
 		state = State.SERVING
 		serve_timer = INF

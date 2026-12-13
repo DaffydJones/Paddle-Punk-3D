@@ -33,10 +33,15 @@ static func style_button(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override("focus", card_style(color, 4, 0.15))
 
 
-## Fonts (both SIL Open Font License, in fonts/): Exo 2 for all text, set as
-## the default by use_fonts(); Orbitron for titles and headings.
+## Fonts (all SIL Open Font License, in fonts/): Exo 2 for all text, set as
+## the default by use_fonts(); Neon Sans (GGBotNet) for titles and headings.
+## Orbitron, the old display font, stays in fonts/: point DISPLAY_FONT back at
+## it to compare.
+const DISPLAY_FONT := "res://fonts/NeonSans.ttf"
 const DISPLAY_SIZE := 36           # labels this big or bigger use the display font
 static var _display: Font
+static var _display_small: Font   # Orbitron: neon labels under SMALL_DISPLAY_SIZE (Neon Sans's thin tubes blur there)
+const SMALL_DISPLAY_SIZE := 24
 static var _numbers: Font         # Exo 2 extra-bold: the score digits (Orbitron's 0 is slashed)
 
 
@@ -49,7 +54,8 @@ static func use_fonts() -> void:
 	var body := _font("res://fonts/Exo2.ttf", 500, old)
 	ThemeDB.fallback_font = body
 	ThemeDB.get_default_theme().default_font = body
-	_display = _font("res://fonts/Orbitron.ttf", 700, old)
+	_display = _font(DISPLAY_FONT, 700, old)   # Neon Sans has one weight; the wght axis is ignored
+	_display_small = _font("res://fonts/Orbitron.ttf", 700, old)
 	_numbers = _font("res://fonts/Exo2.ttf", 800, old)
 
 
@@ -74,11 +80,12 @@ static func display(c: Control, size: int) -> void:
 
 
 ## A centred title in the display font with a neon glow in its own colour
-## (map card names, step headers). Orbitron at any size, unlike label().
+## (wheel card names, step headers): Neon Sans from SMALL_DISPLAY_SIZE up,
+## Orbitron below it. Used at any size, unlike label().
 static func neon_label(text: String, size: int, color: Color, glow := 6, wrap := true) -> Label:
 	var l := label(text, size, color, wrap)
 	if _display != null:
-		l.add_theme_font_override("font", _display)
+		l.add_theme_font_override("font", _display if size >= SMALL_DISPLAY_SIZE else _display_small)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_color_override("font_shadow_color", Color(color, 0.22 * color.a))
 	l.add_theme_constant_override("shadow_outline_size", glow)

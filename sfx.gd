@@ -7,6 +7,55 @@ const MIX_RATE := 44100
 const ATTACK := 0.004              # seconds of fade-in (avoids clicks)
 
 var _players := {}                 # sound name -> AudioStreamPlayer
+var _synth := {}                   # sound name -> the built-in synth stream
+var _packs := []                  # [game, ui] last applied by set_packs
+var _ui_on := false                # a menu sound pack is picked: buttons make sounds
+
+## Art lab (2026-12 art pass): sound packs from itch.io that can replace the
+## synth sounds, picked in Settings > Art lab so they can be compared in play.
+## Each entry: game sound name -> [file, volume dB]. The dB evens out loudness
+## (loudest 50 ms of each file measured to about -12 dBFS; menu sounds quieter).
+## Sounds a pack leaves out keep the synth version.
+const GAME_PACKS := {
+	"synth": {},
+	"circuit_neon": {          # Circuit Neon Audio Pack, Happy Toons Studio (credit appreciated)
+		"hit": ["res://assets/sfx/circuit_neon/hit.wav", 0.6],
+		"wall": ["res://assets/sfx/circuit_neon/spark.wav", 3.3],
+		"save": ["res://assets/sfx/circuit_neon/shield_hit.wav", -1.9],
+		"deflect": ["res://assets/sfx/circuit_neon/hit_heavy.wav", -0.3],
+		"goal": ["res://assets/sfx/circuit_neon/explosion_small.wav", -0.8],
+		"win": ["res://assets/sfx/circuit_neon/level_clear.wav", -4.8],
+		"lose": ["res://assets/sfx/circuit_neon/player_death.wav", -0.6],
+		"dash": ["res://assets/sfx/circuit_neon/dash.wav", 0.2],
+		"pulse": ["res://assets/sfx/circuit_neon/electric_zap.wav", -1.8],
+		"charge": ["res://assets/sfx/circuit_neon/bonus_tick.wav", -0.5],
+		"split": ["res://assets/sfx/circuit_neon/laser_alt.wav", -2.3],
+		"ghost": ["res://assets/sfx/circuit_neon/teleport_out.wav", -2.9],
+		"buy": ["res://assets/sfx/circuit_neon/pickup_coin.wav", -3.4],
+		"reroll": ["res://assets/sfx/circuit_neon/warp.wav", -1.7],
+		"build": ["res://assets/sfx/circuit_neon/teleport_in.wav", -0.9],
+		"crack": ["res://assets/sfx/circuit_neon/hit_armor.wav", 1.2],
+		"wallbreak": ["res://assets/sfx/circuit_neon/explosion_med.wav", -0.9],
+		"phase": ["res://assets/sfx/circuit_neon/alarm_short.wav", -8.3],
+		"shield": ["res://assets/sfx/circuit_neon/shield_up.wav", -2.5],
+		"beat": ["res://assets/sfx/circuit_neon/round_start.wav", -2.0],
+		"secondwind": ["res://assets/sfx/circuit_neon/extra_life.wav", -5.4],
+	},
+}
+
+## Menu sound packs: focus moves (ui_move), presses (ui_select), Back (ui_back),
+## plus any game sounds that belong to menus (buy, denied, reroll).
+const UI_PACKS := {
+	"off": {},
+	"jdsherbert": {            # JDSherbert Sci-Fi UI SFX Pack (FREE): credit required
+		"ui_move": ["res://assets/sfx/jdsherbert/cursor_1.wav", 6.4],
+		"ui_select": ["res://assets/sfx/jdsherbert/select_1.wav", -3.4],
+		"ui_back": ["res://assets/sfx/jdsherbert/cancel_1.wav", 0.5],
+		"buy": ["res://assets/sfx/jdsherbert/select_2.wav", 2.3],
+		"denied": ["res://assets/sfx/jdsherbert/error_1.wav", 6.2],
+		"reroll": ["res://assets/sfx/jdsherbert/swipe_1.wav", 1.7],
+	},
+}
 
 
 const BUS_SFX := "SFX"
@@ -68,7 +117,7 @@ var quiet := false                 # attract mode: the demo rally makes no sound
 
 
 func play(sound: String, pitch := 1.0) -> void:
-	if quiet:
+	if quiet and not sound.begins_with("ui_"):   # menu sounds still play over the title demo
 		return
 	var player: AudioStreamPlayer = _players.get(sound)
 	if player == null:
@@ -78,6 +127,11 @@ func play(sound: String, pitch := 1.0) -> void:
 
 
 func _add(sound: String, stream: AudioStream) -> void:
+	_synth[sound] = stream
+	_make_player(sound, stream)
+
+
+func _make_player(sound: String, stream: AudioStream) -> void:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.max_polyphony = 4       # overlapping hits don't cut each other off
@@ -120,3 +174,44 @@ func _tone(segments: Array, wave: String, volume: float) -> AudioStreamWAV:
 	stream.stereo = false
 	stream.data = data
 	return stream
+
+
+## Art lab: use `game` (a GAME_PACKS key) for game sounds and `ui` (a UI_PACKS
+## key) for menu sounds. Unknown keys fall back to the synth / no menu sounds.
+func set_packs(game: String, ui: String) -> void:
+	if _packs == [game, ui]:
+		return
+	_packs = [game, ui]
+	for sound in _synth:
+		var p: AudioStreamPlayer = _players[sound]
+		p.stream = _synth[sound]
+		p.volume_db = 0.0
+	for sound in _players.keys():
+		if sound.begins_with("ui_"):
+			_players[sound].queue_free()
+			_players.erase(sound)
+	var entries: Dictionary = GAME_PACKS.get(game, {}).duplicate()
+	entries.merge(UI_PACKS.get(ui, {}), true)    # menu packs win for menu sounds (buy, denied, reroll)
+	for sound in entries:
+		var stream: AudioStream = load(entries[sound][0])
+		if stream == null:
+			continue
+		if not _players.has(sound):
+			_make_player(sound, stream)
+		var p: AudioStreamPlayer = _players[sound]
+		p.stream = stream
+		p.volume_db = entries[sound][1]
+	_ui_on = UI_PACKS.get(ui, {}).size() > 0
+	if _ui_on and not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+## Menu sounds: every Button plays ui_move when it gains focus or the mouse
+## enters it, and ui_select (ui_back for "Back") when pressed.
+func _on_node_added(node: Node) -> void:
+	if not node is Button:
+		return
+	var b := node as Button
+	b.focus_entered.connect(func(): if _ui_on: play("ui_move"))
+	b.mouse_entered.connect(func(): if _ui_on and not b.disabled: play("ui_move"))
+	b.pressed.connect(func(): if _ui_on: play("ui_back" if b.text.strip_edges() == "Back" else "ui_select"))

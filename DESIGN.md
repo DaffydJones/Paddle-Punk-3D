@@ -124,7 +124,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `ui_style.gd` | Shared neon card/button styling |
 | `steam.gd`, `achievements.gd` | Steam achievements via GodotSteam (no-op without it); the achievement list |
 | `versus_setup.gd` | Versus (bonus mode) setup: match length, controls |
-| `fonts/` | Orbitron and Exo 2 (OFL licences alongside); set up in `ui_style.gd` |
+| `fonts/` | Neon Sans (titles and headings), Orbitron (small neon labels under 24 px), Exo 2 (all other text); OFL licences alongside; set up in `ui_style.gd` |
 
 ## Core gameplay
 
@@ -222,7 +222,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | Mystery Opponent | A random Elite from any band you haven't fought this loop: double coins + Rare-or-better pick |
 | The Rival | Plays like one opponent drawn at the start of each game, named "The Rival", in gold. Each meeting adds an AI upgrade and multiplies its coins by the meetings so far; the third win pays a Legendary-first pick |
 | Repair Bay | Only when Second Wind is used: 12 coins to get it back |
-| Arcade Cabinet | A 20 s rally against a wall that returns everything: each return scores 50 × the multiplier; misses cost nothing |
+| Arcade Cabinet | A rally of up to 20 s against a wall that returns everything: each return scores 50 × the multiplier; a miss ends the rally early (Dave, Dec 11: no risk, but skill should matter) and costs nothing else |
 
 Fights from events are normal matches: losing one ends the game. Conditions: Repair Bay needs a used Second Wind, Rematch a boss beaten this loop, Back-alley and Scrapyard something to give, Workshop something below its cap, Blood Pact a Legendary left. On a daily run the "?" stop and event are seeded like everything else. Smoke test: `scripts/events_test.gd`.
 

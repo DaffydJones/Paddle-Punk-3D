@@ -1,5 +1,6 @@
 extends Node
-## Procedural synthwave (DESIGN.md "Art, audio and feel"): a calm title track
+## Procedural synthwave (DESIGN.md "Art, audio and feel"), or an itch.io
+## music pack under test (PACKS, Settings > Art lab): a calm title track
 ## and one 8-bar loop per floor, rendered in code like the sound effects, so
 ## the game ships no audio files. Rendering is spread over frames (a few ms
 ## each) so it never hitches the game; finished tracks are kept.
@@ -40,6 +41,42 @@ const TRACKS := {
 	"floor8": {root = 57, bpm = 128, prog = 3, drums = true, arp = 2, bass = 16, hats = 16},
 }
 
+## Art lab (2026-12 art pass): music packs from itch.io, picked in
+## Settings > Art lab. "original" is the procedural music below. A pack has
+## a title track and a floor playlist: floor N of loop L plays entry
+## (L * FINAL_FLOOR + N - 1) % size, so loops cycle through the whole pack.
+## Entry: [file, volume dB (evens out loudness), BPM or 0 if unknown]. With
+## a known BPM The Conductor follows the music's bars; otherwise its own clock.
+const PACKS := {
+	"janevo": {               # Synthwave & Retrowave Music Pack, Janevo (credit welcome)
+		title = ["res://assets/music/janevo/retrowave_dream.ogg", -5.9, 0],
+		floors = [
+			["res://assets/music/janevo/synthwave.ogg", -4.1, 0],
+			["res://assets/music/janevo/a_retrowave.ogg", -5.0, 0],
+			["res://assets/music/janevo/the_retrowave.ogg", -4.3, 0],
+			["res://assets/music/janevo/retrowave.ogg", -4.8, 0],
+			["res://assets/music/janevo/at_synthwave.ogg", -4.8, 0],
+			["res://assets/music/janevo/on_synthwave.ogg", -6.8, 0],
+			["res://assets/music/janevo/cyberpunk_power.ogg", -7.0, 0],
+			["res://assets/music/janevo/synthwave_80.ogg", -8.4, 0],
+			["res://assets/music/janevo/fast_retrowave.ogg", -4.5, 0],
+		],
+	},
+	"circuit_neon": {         # Circuit Neon Audio Pack, Happy Toons Studio (16-bar loops)
+		title = ["res://assets/music/circuit_neon/title_theme.ogg", 3.4, 128],
+		floors = [
+			["res://assets/music/circuit_neon/stage_pulse.ogg", 2.6, 140],
+			["res://assets/music/circuit_neon/stage_orbit.ogg", 3.8, 118],
+			["res://assets/music/circuit_neon/tension_scan.ogg", 3.7, 100],
+			["res://assets/music/circuit_neon/boss_circuit.ogg", 1.8, 160],
+		],
+	},
+}
+const FINAL_FLOOR := 3          # floors per loop (Opponents.FINAL_FLOOR)
+
+var pack := "original"             # Art lab: "original" or a PACKS key
+var loop_index := 0                # loops cleared this game (set by main), for pack playlists
+var _pack_streams := {}            # file -> loaded stream
 var enabled := true                # off in headless runs unless a test turns it on
 var in_play := false               # a match is on: keep rendering light
 var _cache := {}                   # id -> AudioStreamWAV
@@ -65,7 +102,7 @@ func _ready() -> void:
 ## needed; it starts once ready.
 func want(id: String) -> void:
 	_wanted = id
-	if id == "" or _cache.has(id):
+	if id == "" or pack != "original" or _cache.has(id):
 		_switch()
 	elif enabled:
 		_queue(id, true)
@@ -73,7 +110,7 @@ func want(id: String) -> void:
 
 ## Render a track ahead of time (e.g. the next floor's), without playing it.
 func prefetch(id: String) -> void:
-	if enabled and TRACKS.has(id) and not _cache.has(id):
+	if pack == "original" and enabled and TRACKS.has(id) and not _cache.has(id):
 		_queue(id, false)
 
 
@@ -87,8 +124,38 @@ func bar_position() -> float:
 	var p := _players[_active]
 	if _current == "" or not p.playing:
 		return -1.0
+	if pack == "original" and not TRACKS.has(_current):
+		return -1.0
+	var bpm: float = TRACKS[_current].bpm if pack == "original" else float(_pack_entry(_current)[2])
+	if bpm <= 0.0:
+		return -1.0
 	var t := p.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
-	return maxf(t, 0.0) * TRACKS[_current].bpm / 240.0
+	return maxf(t, 0.0) * bpm / 240.0
+
+
+## Art lab: switch music pack ("original" or a PACKS key); the track playing
+## now is replaced by the new pack's version.
+func set_pack(id: String) -> void:
+	if not PACKS.has(id):
+		id = "original"
+	if id == pack:
+		return
+	pack = id
+	var again := _wanted
+	_current = "-"                 # force _switch to restart even on the same id
+	if again == "":
+		_switch()
+	else:
+		want(again)
+
+
+## This pack's [file, dB, bpm] for a track id ("title", "floorN").
+func _pack_entry(id: String) -> Array:
+	var p: Dictionary = PACKS[pack]
+	if id == "title" or not id.begins_with("floor"):
+		return p.title
+	var floors: Array = p.floors
+	return floors[(loop_index * FINAL_FLOOR + int(id.trim_prefix("floor")) - 1) % floors.size()]
 
 
 func _queue(id: String, urgent: bool) -> void:
@@ -136,10 +203,21 @@ func _switch() -> void:
 		return
 	_active = 1 - _active
 	var p := _players[_active]
-	p.stream = _cache[_current]
+	var to_db := 0.0
+	if pack == "original":
+		p.stream = _cache[_current]
+	else:
+		var e := _pack_entry(_current)
+		if not _pack_streams.has(e[0]):
+			var st: AudioStream = load(e[0])
+			if st is AudioStreamOggVorbis:
+				st.loop = true
+			_pack_streams[e[0]] = st
+		p.stream = _pack_streams[e[0]]
+		to_db = e[1]
 	p.volume_db = -40.0
 	p.play()
-	_fade(p, 0.0, false)
+	_fade(p, to_db, false)
 
 
 func _fade(p: AudioStreamPlayer, to_db: float, stop_after: bool) -> void:

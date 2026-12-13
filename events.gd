@@ -34,7 +34,7 @@ const ALL := {
 	"mystery": {name = "Mystery Opponent", text = "Someone tough is waiting behind the door. Win for double coins and a Rare-or-better pick. Lose and the game is over."},
 	"rival": {name = "The Rival", text = "Your rival is back, stronger every time, and pays more every time. Lose and the game is over."},
 	"repair": {name = "Repair Bay", text = "They can get your Second Wind working again, for %d coins." % REPAIR_COST},
-	"cabinet": {name = "Arcade Cabinet", text = "A %d-second rally against a wall. Every return scores. No risk." % int(CABINET_TIME)},
+	"cabinet": {name = "Arcade Cabinet", text = "A rally of up to %d seconds against a wall. Every return scores; a miss ends it. No risk." % int(CABINET_TIME)},
 }
 
 
