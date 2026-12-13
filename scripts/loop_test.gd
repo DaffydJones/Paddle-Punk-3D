@@ -66,17 +66,40 @@ func _run():
 	check(save.data.loadout.techniques.has("recoil"), "first technique goes into the loadout")
 	vis = main.TreeData.visible_ids(save.data.tree, save.progress())
 	check(not vis.has("shield_wall") and not vis.has("dash"), "boss-gated branches stay hidden")
-	# Spark gates: Stretch hides behind Paddle Core; basics stop at 5 without Overdrive.
+	# Spark gates: Stretch hides behind Paddle Core; then the split basics.
 	save.data.tree["recoil"] = 1
 	vis = main.TreeData.visible_ids(save.data.tree, save.progress())
 	check(vis.has("paddle_core") and not vis.has("stretch"), "Stretch waits for Paddle Core")
 	save.data.sparks = 10
 	screen._buy("paddle_core")
 	check(save.data.sparks == 0 and main.TreeData.is_visible(save.data.tree, "stretch", save.progress()), "Paddle Core (10 Sparks) opens Stretch")
-	var t2 := {long_paddle = 5}
-	check(main.TreeData.next_cost(t2, "long_paddle").is_empty(), "Long Paddle stops at 5 without Overdrive")
-	t2.overdrive = 1
-	check(not main.TreeData.next_cost(t2, "long_paddle").is_empty(), "Overdrive lets it go on")
+	# Split basics (Dec 12): part I has 5 levels; part II waits deeper in the
+	# branch, for part I at max and its own gate.
+	var T = main.TreeData
+	var t2 := {long_paddle = 5, shield_wall = 1, guard_core = 1, aftershock = 1}
+	check(T.max_level("long_paddle") == 5 and T.max_level("long_paddle_2") == 5, "Long Paddle is two nodes of 5")
+	check(not T.is_visible(t2, "long_paddle_2", {best_heat = 0, bosses = ["gatekeeper"]}), "Long Paddle II waits for a loop")
+	check(T.is_visible(t2, "long_paddle_2", {best_heat = 1, bosses = ["gatekeeper"]}), "Long Paddle II shows after a loop")
+	t2.long_paddle = 4
+	check(not T.is_visible(t2, "long_paddle_2", {best_heat = 1, bosses = ["gatekeeper"]}), "Long Paddle II waits for part I at max")
+	t2.long_paddle_2 = 3
+	t2.long_paddle = 5
+	check(T.basic_level(t2, "long_paddle") == 8, "both parts add up")
+	var old := {quick_feet = 8, heavy_hit = 4, overdrive = 1}
+	check(T.split_old_basics(old) == 15 and old.quick_feet == 5 and old.quick_feet_2 == 3 \
+			and old.heavy_hit == 4 and not old.has("heavy_hit_2") and not old.has("overdrive"), "old saves: levels past 5 move to part II, Overdrive refunded")
+	# Buying keeps the view where it is (no rebuild).
+	await process_frame               # the screen's opening centre-on is done
+	await process_frame
+	var sc: ScrollContainer = screen._scroll
+	sc.scroll_horizontal = 37
+	sc.scroll_vertical = 23
+	var lp_button = screen._node_buttons["long_paddle"]
+	screen._buy("lucky_coin")
+	await process_frame
+	await process_frame
+	check(screen._scroll == sc and screen._node_buttons["long_paddle"] == lp_button, "buying updates the tree in place")
+	check(sc.scroll_horizontal == 37 and sc.scroll_vertical == 23, "buying keeps the scroll (%d, %d)" % [sc.scroll_horizontal, sc.scroll_vertical])
 	# Wheel: stopping slows down gradually, about 4 s, without a jump in speed.
 	var w = load("res://wheel.gd").new()
 	w.setup(main.spin_cards if not main.spin_cards.is_empty() else [{name = "A"}, {name = "B"}, {name = "C"}, {name = "D"}, {name = "E"}, {name = "F"}], "t", "", 0, false)

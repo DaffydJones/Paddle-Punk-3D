@@ -3442,7 +3442,7 @@ func _end_button(text: String, color: Color) -> Button:
 func _upgrade_summary() -> String:
 	var names := []
 	for id in ["long_paddle", "quick_feet", "heavy_hit", "edge_master"]:
-		var lv := TreeData.level(run_tree, id)
+		var lv := TreeData.basic_level(run_tree, id) if TreeData.SPLIT_BASICS.has(id) else TreeData.level(run_tree, id)
 		if lv > 0 and not god_mode:
 			names.append("%s %d" % [TreeData.NODES[id].name, lv])
 	for id in owned:
@@ -3541,9 +3541,9 @@ func _apply_loadout() -> void:
 		run_tree = save.data.tree.duplicate()
 		run_loadout = TreeData.clean_loadout(run_tree, save.data.loadout)
 	run_meta = {
-		paddle_size = TreeData.LONG_PADDLE * TreeData.level(run_tree, "long_paddle"),
-		paddle_speed = TreeData.QUICK_FEET * TreeData.level(run_tree, "quick_feet"),
-		return_speed = TreeData.HEAVY_HIT * TreeData.level(run_tree, "heavy_hit"),
+		paddle_size = TreeData.LONG_PADDLE * TreeData.basic_level(run_tree, "long_paddle"),
+		paddle_speed = TreeData.QUICK_FEET * TreeData.basic_level(run_tree, "quick_feet"),
+		return_speed = TreeData.HEAVY_HIT * TreeData.basic_level(run_tree, "heavy_hit"),
 		edge_window = TreeData.EDGE_MASTER * TreeData.level(run_tree, "edge_master"),
 	}
 	if TreeData.level(run_tree, "wide_angle") > 0:

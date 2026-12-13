@@ -15,7 +15,12 @@ const COLOR_SPARKS := Color(1.0, 0.85, 0.3)
 ## Kinds: basic (always on), technique (needs a technique slot), active (the
 ## Active slot), legend (the Legend slot), meta (economy, wheel, slots),
 ## combo (on when both halves are equipped at max level).
-const BASIC10 := [[3, "c"], [5, "c"], [8, "c"], [12, "c"], [17, "c"], [24, "c"], [33, "c"], [45, "c"], [60, "c"], [80, "c"]]
+## Long Paddle, Quick Feet and Heavy Hit come in two nodes of 5 levels (Dave,
+## Dec 12: uncluster the tree): part I near the root, part II deeper in its
+## branch, later in progression. Same prices as the old 10-level nodes.
+const BASIC_I := [[3, "c"], [5, "c"], [8, "c"], [12, "c"], [17, "c"]]
+const BASIC_II := [[24, "c"], [33, "c"], [45, "c"], [60, "c"], [80, "c"]]
+const SPLIT_BASICS := ["long_paddle", "quick_feet", "heavy_hit"]   # part II is "<id>_2"
 const C3 := [[6, "c"], [14, "c"], [28, "c"]]
 const C1 := [[10, "c"]]
 const U3 := [[10, "c"], [22, "c"], [40, "c"]]
@@ -43,18 +48,20 @@ const START_SLOTS := 2             # technique slots before any are bought
 ## Gates: "" none · "boss" beat any boss · "floor2" beat a floor 2 boss ·
 ## "loop" clear a loop · "heat2" / "heat3" reach that heat in one game ·
 ## "boss:<id>" beat that boss.
+## `after`: also hidden until that node is at max level (the part II nodes).
 const NODES := {
 	# Paddle (open from the start)
-	"long_paddle": {name = "Long Paddle", kind = "basic", parent = "", plevel = 0, gate = "", costs = BASIC10, pos = Vector2i(0, 0)},
-	"quick_feet": {name = "Quick Feet", kind = "basic", parent = "long_paddle", plevel = 1, gate = "", costs = BASIC10, pos = Vector2i(-1, 0)},
+	"long_paddle": {name = "Long Paddle", kind = "basic", parent = "", plevel = 0, gate = "", costs = BASIC_I, pos = Vector2i(0, 0)},
+	"quick_feet": {name = "Quick Feet", kind = "basic", parent = "long_paddle", plevel = 1, gate = "", costs = BASIC_I, pos = Vector2i(-1, 0)},
 	"wide_angle": {name = "Wide Angle", kind = "basic", parent = "long_paddle", plevel = 3, gate = "", costs = [[8, "c"], [18, "c"], [35, "c"]], pos = Vector2i(-1, -1)},
 	"recoil": {name = "Recoil", kind = "technique", parent = "quick_feet", plevel = 1, gate = "", costs = C3, pos = Vector2i(-2, 0)},
 	"edge_master": {name = "Edge Master", kind = "basic", parent = "quick_feet", plevel = 3, gate = "", costs = [[6, "c"], [12, "c"], [20, "c"], [32, "c"], [50, "c"]], pos = Vector2i(-2, 1)},
 	"stretch": {name = "Stretch", kind = "technique", parent = "recoil", plevel = 1, gate = "", needs = "paddle_core", costs = U2, pos = Vector2i(-3, 0)},
 	"tracer": {name = "Tracer", kind = "technique", parent = "edge_master", plevel = 1, gate = "", needs = "paddle_core", costs = C1, pos = Vector2i(-3, 1)},
+	"quick_feet_2": {name = "Quick Feet II", kind = "basic", parent = "stretch", plevel = 1, gate = "", after = "quick_feet", costs = BASIC_II, pos = Vector2i(-4, -1)},
 	"afterimage": {name = "Afterimage", kind = "technique", parent = "recoil", plevel = 3, gate = "boss:hydra", needs = "paddle_core", costs = R1, pos = Vector2i(-3, -1)},
 	# Ball (open from the start)
-	"heavy_hit": {name = "Heavy Hit", kind = "basic", parent = "long_paddle", plevel = 2, gate = "", costs = BASIC10, pos = Vector2i(1, 0)},
+	"heavy_hit": {name = "Heavy Hit", kind = "basic", parent = "long_paddle", plevel = 2, gate = "", costs = BASIC_I, pos = Vector2i(1, 0)},
 	"curveball": {name = "Curveball", kind = "technique", parent = "heavy_hit", plevel = 1, gate = "", costs = U3, pos = Vector2i(2, 0)},
 	"hot_streak": {name = "Hot Streak", kind = "technique", parent = "heavy_hit", plevel = 3, gate = "", costs = C3, pos = Vector2i(2, -1)},
 	"sweet_spot": {name = "Sweet Spot", kind = "technique", parent = "heavy_hit", plevel = 1, gate = "", costs = U3, pos = Vector2i(2, 1)},
@@ -62,6 +69,7 @@ const NODES := {
 	"off_speed": {name = "Off-Speed", kind = "technique", parent = "curveball", plevel = 1, gate = "", needs = "ball_core", costs = U2, pos = Vector2i(3, -1)},
 	"magnet": {name = "Magnet", kind = "technique", parent = "sweet_spot", plevel = 2, gate = "floor2", needs = "ball_core", costs = R3, pos = Vector2i(3, 1)},
 	"late_break": {name = "Late Break", kind = "technique", parent = "off_speed", plevel = 1, gate = "", needs = "ball_core", costs = U3, pos = Vector2i(4, -1)},
+	"heavy_hit_2": {name = "Heavy Hit II", kind = "basic", parent = "late_break", plevel = 1, gate = "floor2", after = "heavy_hit", costs = BASIC_II, pos = Vector2i(5, -2)},
 	# Economy and loadout (open from the start)
 	"lucky_coin": {name = "Lucky Coin", kind = "meta", parent = "long_paddle", plevel = 1, gate = "", costs = [[10, "c"], [20, "c"], [35, "c"], [55, "c"], [80, "c"]], pos = Vector2i(0, -1)},
 	"bargain": {name = "Bargain", kind = "meta", parent = "lucky_coin", plevel = 2, gate = "", costs = [[15, "c"], [35, "c"], [70, "c"]], pos = Vector2i(-1, -2)},
@@ -75,6 +83,7 @@ const NODES := {
 	# Defense (gate: beat a boss)
 	"shield_wall": {name = "Shield Wall", kind = "technique", parent = "long_paddle", plevel = 3, gate = "boss", costs = U2, pos = Vector2i(0, 1)},
 	"aftershock": {name = "Aftershock", kind = "technique", parent = "shield_wall", plevel = 1, gate = "", needs = "guard_core", costs = U2, pos = Vector2i(0, 3)},
+	"long_paddle_2": {name = "Long Paddle II", kind = "basic", parent = "aftershock", plevel = 1, gate = "loop", after = "long_paddle", costs = BASIC_II, pos = Vector2i(-1, 4)},
 	"comeback": {name = "Comeback", kind = "technique", parent = "aftershock", plevel = 1, gate = "", needs = "guard_core", costs = U1, pos = Vector2i(0, 4)},
 	# Actives (gate: beat a boss)
 	"dash": {name = "Dash", kind = "active", parent = "quick_feet", plevel = 2, gate = "boss", costs = ACT, pos = Vector2i(-2, 2)},
@@ -103,7 +112,6 @@ const NODES := {
 	"ball_core": {name = "Ball Core", kind = "gate", parent = "hot_streak", plevel = 1, gate = "", costs = [[10, "s"]], pos = Vector2i(2, -2)},
 	"guard_core": {name = "Guard Core", kind = "gate", parent = "shield_wall", plevel = 1, gate = "", costs = [[10, "s"]], pos = Vector2i(0, 2)},
 	"active_core": {name = "Active Core", kind = "gate", parent = "dash", plevel = 1, gate = "", costs = [[15, "s"]], pos = Vector2i(-3, 2)},
-	"overdrive": {name = "Overdrive", kind = "gate", parent = "long_paddle", plevel = 5, gate = "", costs = [[15, "s"]], pos = Vector2i(1, -1)},
 	"trick_core": {name = "Trick Core", kind = "gate", parent = "serve_control", plevel = 1, gate = "", costs = [[20, "s"]], pos = Vector2i(2, 3)},
 	# Combos: appear when both halves are at max level (Upgrades.COMBOS)
 	"momentum": {name = "Momentum", kind = "combo", costs = COMBO, pos = Vector2i(-4, 0)},
@@ -152,7 +160,7 @@ static func is_maxed(tree: Dictionary, id: String) -> bool:
 ## prices, never below 1), or [] when maxed.
 static func next_cost(tree: Dictionary, id: String) -> Array:
 	var lv := level(tree, id)
-	if lv >= max_level(id) or needs_overdrive(tree, id):
+	if lv >= max_level(id):
 		return []
 	var c: Array = NODES[id].costs[lv]
 	if c[1] == "c" and id != "bargain":
@@ -161,13 +169,24 @@ static func next_cost(tree: Dictionary, id: String) -> Array:
 	return [int(c[0]), c[1]]
 
 
-## Long Paddle, Quick Feet and Heavy Hit stop at level 5 until Overdrive.
-const OVERDRIVE_IDS := ["long_paddle", "quick_feet", "heavy_hit"]
-const OVERDRIVE_CAP := 5
+## A split basic's total level: part I plus part II (0 to 10).
+static func basic_level(tree: Dictionary, id: String) -> int:
+	return level(tree, id) + level(tree, id + "_2")
 
 
-static func needs_overdrive(tree: Dictionary, id: String) -> bool:
-	return OVERDRIVE_IDS.has(id) and level(tree, id) >= OVERDRIVE_CAP and level(tree, "overdrive") == 0
+## Saves from 2.0.0-2.0.1 (one 10-level node each, behind Overdrive past 5):
+## levels past 5 move to part II and Overdrive's 15 Sparks come back.
+## Returns the Sparks to refund.
+static func split_old_basics(tree: Dictionary) -> int:
+	for id in SPLIT_BASICS:
+		var lv := level(tree, id)
+		if lv > 5:
+			tree[id] = 5
+			tree[id + "_2"] = level(tree, id + "_2") + lv - 5
+	if tree.has("overdrive"):
+		tree.erase("overdrive")
+		return 15
+	return 0
 
 
 ## A combo's two halves.
@@ -210,6 +229,8 @@ static func is_visible(tree: Dictionary, id: String, progress: Dictionary) -> bo
 		return true
 	if n.get("needs", "") != "" and level(tree, n.needs) == 0:
 		return false               # behind a Spark gate
+	if n.get("after", "") != "" and not is_maxed(tree, n.after):
+		return false               # part II waits for part I at max
 	return level(tree, n.parent) >= n.plevel and gate_met(n.gate, progress)
 
 
@@ -261,6 +282,12 @@ static func describe(id: String, lv: int) -> String:
 			return "+%d%% paddle speed" % roundi(QUICK_FEET * lv * 100)
 		"heavy_hit":
 			return "+%d%% return speed" % roundi(HEAVY_HIT * lv * 100)
+		"long_paddle_2":
+			return "+%d%% more paddle height (on top of Long Paddle)" % roundi(LONG_PADDLE * lv * 100)
+		"quick_feet_2":
+			return "+%d%% more paddle speed (on top of Quick Feet)" % roundi(QUICK_FEET * lv * 100)
+		"heavy_hit_2":
+			return "+%d%% more return speed (on top of Heavy Hit)" % roundi(HEAVY_HIT * lv * 100)
 		"edge_master":
 			return "+%.2f s side-save window" % (EDGE_MASTER * lv)
 		"wide_angle":
@@ -280,15 +307,13 @@ static func describe(id: String, lv: int) -> String:
 		"legend_slot":
 			return "Equip one Legendary"
 		"paddle_core":
-			return "Opens Stretch, Tracer and Afterimage"
+			return "Opens Stretch, Tracer, Afterimage and Quick Feet II"
 		"ball_core":
-			return "Opens Ricochet, Off-Speed, Late Break and Magnet"
+			return "Opens Ricochet, Off-Speed, Late Break, Magnet and Heavy Hit II"
 		"guard_core":
-			return "Opens Aftershock and Comeback"
+			return "Opens Aftershock, Comeback and Long Paddle II"
 		"active_core":
 			return "Opens every Active after Dash"
-		"overdrive":
-			return "Long Paddle, Quick Feet and Heavy Hit go past level 5"
 		"trick_core":
 			return "Opens Jinx, Shrink Ray, Ghost Ball and Decoy"
 	var U := Upgrades

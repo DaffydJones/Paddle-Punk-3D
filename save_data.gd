@@ -70,6 +70,8 @@ func load_file() -> void:
 		data.best_floor = int(data.best_floor)
 		if int(data.get("version", 1)) < 2:
 			_upgrade_to_2()
+		# 2.0.2: the 10-level basics split in two nodes, Overdrive gone.
+		data.sparks += preload("res://tree.gd").split_old_basics(data.tree)
 		for id in data.meta:
 			data.meta[id] = int(data.meta[id])
 		if not data.codex is Dictionary:

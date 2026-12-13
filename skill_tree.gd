@@ -16,7 +16,7 @@ const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
 
-const CELL := Vector2(168, 80)     # grid step of the tree canvas
+const CELL := Vector2(186, 100)    # grid step of the tree canvas (wider gaps, Dave Dec 12)
 const NODE_SIZE := Vector2(150, 50)
 const MARGIN := Vector2(16, 12)
 const COLOR_NEW := Color(1.0, 0.45, 0.85)
@@ -31,6 +31,7 @@ var _detail: Label
 var _bank: Label
 var _tab_buttons := {}
 var _node_buttons := {}            # id -> Button
+var _visible_ids: Array = []       # nodes shown on the tree now
 var _canvas: Control
 var _scroll: ScrollContainer
 var _focus_id := ""
@@ -216,6 +217,7 @@ func _update_bank() -> void:
 func _build_tree() -> void:
 	var progress: Dictionary = save.progress()
 	var ids := TreeData.visible_ids(save.data.tree, progress)
+	_visible_ids = ids
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.follow_focus = true
@@ -236,7 +238,7 @@ func _build_tree() -> void:
 	_canvas.size = _canvas_size
 	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
 	_canvas.gui_input.connect(_on_canvas_input)
-	_canvas.draw.connect(_draw_lines.bind(_canvas, ids))
+	_canvas.draw.connect(_draw_lines.bind(_canvas))
 	# The scroll box is a container and would undo the zoom's scale, so the
 	# canvas sits in a plain holder sized to the zoomed tree.
 	_holder = Control.new()
@@ -281,7 +283,8 @@ func _centre(id: String) -> Vector2:
 	return _cell_pos(id) + NODE_SIZE / 2
 
 
-func _draw_lines(canvas: Control, ids: Array) -> void:
+func _draw_lines(canvas: Control) -> void:
+	var ids := _visible_ids
 	for id in ids:
 		var n: Dictionary = TreeData.NODES[id]
 		var parents: Array = TreeData.halves(id) if n.kind == "combo" else ([n.parent] if n.parent != "" else [])
@@ -294,15 +297,24 @@ func _draw_lines(canvas: Control, ids: Array) -> void:
 
 
 func _node_button(id: String) -> Button:
-	var n: Dictionary = TreeData.NODES[id]
-	var lv := TreeData.level(save.data.tree, id)
-	var col: Color = TreeData.KIND_COLORS[n.kind]
 	var b := Button.new()
 	b.custom_minimum_size = NODE_SIZE
 	b.size = NODE_SIZE
 	b.focus_mode = Control.FOCUS_ALL
 	b.clip_text = true
 	b.add_theme_font_size_override("font_size", 13)
+	_style_node(b, id)
+	b.mouse_entered.connect(func(): b.grab_focus())
+	b.focus_entered.connect(_show_detail.bind(id))
+	b.pressed.connect(_buy.bind(id))
+	return b
+
+
+## Text and colours for a node's level; run again after each purchase.
+func _style_node(b: Button, id: String) -> void:
+	var n: Dictionary = TreeData.NODES[id]
+	var lv := TreeData.level(save.data.tree, id)
+	var col: Color = TreeData.KIND_COLORS[n.kind]
 	var maxed := TreeData.is_maxed(save.data.tree, id)
 	b.text = "%s\n%s%s" % [n.name, "MAX" if maxed else "%d/%d" % [lv, TreeData.max_level(id)],
 			"  ·  NEW" if _new_ids.has(id) else ""]
@@ -313,10 +325,6 @@ func _node_button(id: String) -> Button:
 	b.add_theme_stylebox_override("hover", UI.card_style(col, 3, 0.12))
 	b.add_theme_stylebox_override("focus", UI.card_style(col, 3, 0.12))
 	b.add_theme_stylebox_override("pressed", UI.card_style(col, 3, 0.25))
-	b.mouse_entered.connect(func(): b.grab_focus())
-	b.focus_entered.connect(_show_detail.bind(id))
-	b.pressed.connect(_buy.bind(id))
-	return b
 
 
 func _show_detail(id: String) -> void:
@@ -337,9 +345,7 @@ func _show_detail(id: String) -> void:
 		var h := TreeData.halves(id)
 		what = "%s  (on with %s + %s at max, both equipped)" % [what, TreeData.NODES[h[0]].name, TreeData.NODES[h[1]].name]
 	var cost := TreeData.next_cost(save.data.tree, id)
-	var price := "Needs Overdrive to go past level %d" % TreeData.OVERDRIVE_CAP \
-			if TreeData.needs_overdrive(save.data.tree, id) else "MAXED" if cost.is_empty() \
-			else "%d %s" % [cost[0], "coins" if cost[1] == "c" else "Sparks"]
+	var price := "MAXED" if cost.is_empty() else "%d %s" % [cost[0], "coins" if cost[1] == "c" else "Sparks"]
 	_detail.text = "%s  ·  level %d/%d  ·  %s\n%s" % [n.name, lv, maxlv, price, what]
 
 
@@ -357,14 +363,27 @@ func _buy(id: String) -> void:
 	save.data.tree[id] = TreeData.level(save.data.tree, id) + 1
 	_auto_equip(id)
 	_focus_id = id
-	var before := _node_buttons.keys()
 	bought.emit(id)
-	_rebuild()
-	for nid in _node_buttons:
-		if not before.has(nid) and not _new_ids.has(nid):
-			_new_ids.append(nid)
-	if _new_ids.any(func(nid): return not before.has(nid)):
-		_rebuild()                 # repaint with the NEW tags
+	_refresh_tree()
+
+
+## After a purchase: restyle the nodes and add the ones it revealed, in
+## place. The tree isn't rebuilt, so the view stays where it is (Dave, Dec
+## 12: rebuilding reset the scroll on every purchase).
+func _refresh_tree() -> void:
+	_update_bank()
+	_visible_ids = TreeData.visible_ids(save.data.tree, save.progress())
+	for nid in _visible_ids:
+		if not _node_buttons.has(nid):
+			if not _new_ids.has(nid):
+				_new_ids.append(nid)
+			var b := _node_button(nid)
+			b.position = _cell_pos(nid)
+			_canvas.add_child(b)
+			_node_buttons[nid] = b
+		_style_node(_node_buttons[nid], nid)
+	_canvas.queue_redraw()
+	_show_detail(_focus_id)
 
 
 ## The first time you buy something that needs a slot, it goes straight
