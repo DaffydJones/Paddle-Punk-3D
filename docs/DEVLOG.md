@@ -154,7 +154,7 @@ Both versions shipped the same afternoon and added four reasons to play again: a
 - **Dave:** asked to zoom the tree, and said that "since we are in an incremental game now, upgrades shall have a short and precise description". This reverses the names-only rule for upgrades that he set on Dec 3; opponents stay names-only.
 - 2.0.1 went live on Dec 11.
 
-## 2.0.2: art pass, tree fixes and a new itch page (Dec 11–14, PRs 16–19)
+## 2.0.2: art pass, tree fixes and a new itch page (Dec 11–14, PRs 16–20)
 
 2.0.2 brought the first outside assets into a game that was drawn and scored entirely in code, plus fixes from Dave's play, and went live on Dec 14.
 
@@ -180,6 +180,8 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** ran the game in the cloud to capture 8 new screenshots and a 13-second GIF (a bot steers the paddle), with a script to redo them; rewrote the page kit; and recommended disclosing AI for Code and Text, since the graphics and audio are drawn and synthesized by code.
 - **Dave:** asked for a plain-text statement of AI usage, and capped the tagline at 120 characters. Claude cut it to 116.
 - **Dave:** "merge and push to itch". 2.0.2 went live on Dec 14.
+- **Dave:** asked for a banner and a background image for the page. **Claude:** drew both in code in the game's neon style (960×300 banner with the logo, 1920×1080 background that keeps the page column dark) and added them to the kit (PR 20).
+- **Dave:** keep this devlog updated as work happens, from now on.
 
 ## Decision ledger
 
@@ -237,6 +239,8 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 12 | Split basics into two nodes; Overdrive gate removed | Dave | Built |
 | Dec 13 | Gamepad A and B in menus, L2/R2 tree zoom | Dave | Built |
 | Dec 14 | New itch page kit, media and AI disclosure | Both | Built |
+| Dec 14 | itch banner and background | Dave asked, Claude drew | Built |
+| Dec 14 | Devlog kept up to date as work happens | Dave | Ongoing |
 
 ## What's next
 
@@ -250,6 +254,6 @@ The biggest gap is playtesting: 2.0 has had one first play by Dave and 1.1 to 1.
 ## Sources
 
 - This project's threads and chat, Nov 30 to Dec 14, 2026.
-- The repo's [pull requests](https://github.com/DaffydJones/Paddle-Punk/pulls?q=is%3Apr) 2–19, git history and `DESIGN.md` decision log.
+- The repo's [pull requests](https://github.com/DaffydJones/Paddle-Punk/pulls?q=is%3Apr) 2–21, git history and `DESIGN.md` decision log.
 - Proposal docs: [one-life arcade loops](https://claude.ai/artifact/6hi9nv4UHGfzp45ctmpy18), [upgrade combos](https://claude.ai/artifact/7GeEDkqPTkGA5SDGBL36Nq), [what to build next](https://claude.ai/artifact/Y5EchAy3sLtAm3qss8fheu), [loop twists and map events](https://claude.ai/artifact/Gk2sEE2mHUzsBcKyJMc67N), [incremental redesign](https://claude.ai/artifact/Y7AvxwFGtASbdPsExuXnJz).
 - The chats from before Nov 30 weren't available, so that era relies on the design doc alone.
