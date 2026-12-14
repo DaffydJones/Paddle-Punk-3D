@@ -62,10 +62,10 @@ const ELITE_BOSS_SPARKS := 1.5     # Elite bosses pay this much more
 const FIRST_KILL_SPARKS := 10      # the first time you ever beat each boss
 const RIVAL_CHANCE := 0.2          # The Rival on a normal wheel (from the second loop, once a floor)
 const CABINET_CHANCE := 0.12       # the Arcade Cabinet bonus card (once a loop)
-const BALL_START_SPEED := 420.0
-const EXTRA_SERVE_SPEED := 0.75      # a 2nd ball served the same way flies this much slower (x0.75 again per extra)
+const BALL_START_SPEED := 840.0    # doubled in 2.0.3 (was 420; playtester: too slow at the start)
+const EXTRA_SERVE_SPEED := 0.6       # a 2nd ball served the same way flies this much slower (x0.6 again per extra; 0.75 before the 2.0.3 speed-up, same ~0.3 s lag)
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
-const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
+const BALL_MAX_SPEED := 1900.0     # doubled in 2.0.3 (was 950); cap on rally speed (Heavy Hit can go past it)
 # Return angle = hit-spot tilt + paddle-movement tilt, capped at MAX_BOUNCE_ANGLE.
 # Movement is the main aiming control: move up while hitting -> ball goes up.
 const HIT_SPOT_ANGLE := 0.7        # radians (~40°) from hitting the paddle tip
@@ -105,7 +105,7 @@ const COLOR_BALL := Color(1.0, 0.95, 0.55)      # warm yellow
 # Game feel ("juice"). Rule from DESIGN.md: effects never hide the ball.
 const SHAKE_MAX_OFFSET := 9.0      # px at full shake
 const SHAKE_DECAY := 2.2           # shake fades by this much per second
-const SHAKE_HIT_MIN_SPEED := 600.0 # paddle hits slower than this don't shake
+const SHAKE_HIT_MIN_SPEED := 1200.0 # paddle hits slower than this don't shake
 const GOAL_FREEZE := 0.14          # seconds the game holds still on a goal
 const SAVE_FREEZE := 0.06          # brief hit-stop on a side save
 const SQUASH_TIME := 0.12
@@ -164,6 +164,10 @@ var phase2 := false                # boss's second phase (you're one point from 
 var phase_banner := ""             # shown before the next serve when a phase starts
 var rally_speed := BALL_START_SPEED  # base speed, +6% per hit; returns build on this
 var serve_timer := SERVE_DELAY
+## Test-only knobs for scripts/balance_sweep.gd (PP_BALL_SPEED, PP_SPEED_CAP):
+## serve speed and rally cap multipliers. Always 1.0 in the game.
+var ball_speed_scale := 1.0
+var ball_cap_scale := 1.0
 var serve_dir := 1                 # +1 = towards AI, -1 = towards player
 var ai_offset := 0.0
 var ai_seen_y := FIELD.y / 2.0     # where the AI last saw its target ball (Ghost Ball)
@@ -980,7 +984,8 @@ func _twist_mult() -> float:
 
 ## Rally speed cap (Redline raises it).
 func _max_rally_speed() -> float:
-	return Twists.REDLINE_MAX if _twist("redline") else BALL_MAX_SPEED
+	var cap: float = Twists.REDLINE_MAX if _twist("redline") else BALL_MAX_SPEED
+	return maxf(cap * ball_cap_scale, BALL_START_SPEED * ball_speed_scale)
 
 
 ## Daily run: seeds the next draw of kind `tag` (map cards, boss, upgrade
@@ -2447,7 +2452,7 @@ func _serve_ball_count() -> int:
 ## any more going the same way follow the first one's line, a beat later.
 ## Serve Control: you serve every point, aimed by how you're moving.
 func _launch_ball() -> void:
-	var start := Twists.OVERCLOCK_SPEED if _twist("overclock") else BALL_START_SPEED
+	var start: float = (Twists.OVERCLOCK_SPEED if _twist("overclock") else BALL_START_SPEED) * ball_speed_scale
 	rally_speed = start
 	if balls.is_empty():
 		balls = [Ball.new(FIELD / 2.0)]

@@ -133,7 +133,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 **A match is first to 3 points against one AI paddle; the player is on the left.** Field is 1152×648; paddles are 16×100.
 
 - **Controls:** W/S or arrow keys; gamepad stick. Active upgrade on Space, Shift, or gamepad A/RB. One Active slot; a new Active replaces the old one.
-- **Ball speed:** starts at 420 px/s, ×1.06 per paddle hit, capped at 950 (Heavy Hit can pass the cap). Resets after each point.
+- **Ball speed:** starts at 840 px/s, ×1.06 per paddle hit, capped at 1,900 (both doubled in 2.0.3 after a playtester found the start too slow; see docs/BALL-SPEED.md) (Heavy Hit can pass the cap). Resets after each point.
 - **Aiming:** where the ball hits the paddle (up to ~40°) plus paddle movement at the hit (up to ~34°), capped at ~57°.
 - **Side hits:** catching the ball on the paddle's edge within 0.04 s of it passing the face gives a steep save (~65°); later edge contact only deflects.
 - **One loss ends the run**, unless Second Wind is unused. Matches are first to 3 (was 5; changed Nov 19 after playtesting).
@@ -190,8 +190,8 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | Twist | Effect |
 | --- | --- |
 | Double Trouble | Every serve launches one more ball; the first one in scores |
-| Overclock | Serves at 600 px/s instead of 420 |
-| Redline | Rally speed cap 1,150 instead of 950 |
+| Overclock | Serves at 1,200 px/s instead of 840 |
+| Redline | Rally speed cap 2,300 instead of 1,900 |
 | Deuce | Matches must be won by 2 |
 | Long Game | First to 4 (Overtime makes it 3) |
 | Big Guns | Opponent paddles 15% taller |
@@ -202,7 +202,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | Tax Man | Each point conceded costs 1 coin |
 | Bodyguard | Every boss gets one extra AI upgrade |
 | Wobble | The ball's path wobbles gently up and down |
-| Cold Start | Each match's first serve comes at you at 700 px/s |
+| Cold Start | Each match's first serve comes at you at 1,400 px/s |
 | Lockdown | Your Active's cooldown is 50% longer |
 
 **Double Trouble check (Dave asked):** bot sweep (`PP_TWISTS=double_trouble scripts/balance_sweep.gd`, 30 matches each, average bot, 17 opponents) won 22% of matches with it against 28% without, and matches got about 35% shorter. Hardest hit were bosses: The Gatekeeper 33% to 10%, The Hydra 13% to 0%. Harder, not broken; it's the strongest twist, so watch it in playtests.

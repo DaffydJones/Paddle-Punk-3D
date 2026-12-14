@@ -2,6 +2,11 @@ extends SceneTree
 ## Bot-vs-AI difficulty sweep (docs/BALANCE-1.0.md). Run headless:
 ##   godot --headless --path . --fixed-fps 60 --audio-driver Dummy -s scripts/balance_sweep.gd -- <matches> <aim error px> <out.csv> [ids,comma,separated]
 ## Set PP_TWISTS=double_trouble,overclock to play with loop twists on.
+## Set PP_BALL_SPEED=1.5 to serve 50% faster; the rally cap scales with it
+## too unless PP_SPEED_CAP=fixed (cap stays 950, or the serve speed if higher).
+## Opponents are met on their 2.0 floors (band A/B/C = floor 1/2/3, the Elite
+## on its band's floor, bosses on their batch's floor), at heat 0.
+## PP_DEBUG=1 prints every match.
 ## The bot steers the paddle like a mouse player: it predicts where an incoming
 ## ball crosses its paddle (wall bounces, no spin) and misses by a random
 ## error with the given spread. It never aims its returns.
@@ -20,6 +25,10 @@ func _initialize():
 	rng.seed = 12345
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
+	var sp := OS.get_environment("PP_BALL_SPEED")
+	if sp != "":
+		main.ball_speed_scale = float(sp)
+		main.ball_cap_scale = 1.0 if OS.get_environment("PP_SPEED_CAP") == "fixed" else float(sp)
 	_run.call_deferred()
 
 func predict_y(b) -> float:
@@ -65,6 +74,10 @@ func play(opp: Dictionary, floor_n: int) -> Array:
 		frames += 1
 		if frames > 60 * 600:
 			break
+	# Cancel the after-match pause: its wheel would start a match of its own.
+	main.end_timer = null
+	if is_instance_valid(main.map_node):
+		main.map_node.queue_free()
 	return [main.scores[0], main.scores[1], frames / 60.0]
 
 func _run():
@@ -76,15 +89,16 @@ func _run():
 	var O = main.Opponents
 	var lines := ["opponent,kind,floor,wins,matches,avg_for,avg_against,avg_secs"]
 	var jobs := []
-	var band_floor := {"A": 1, "B": 3, "C": 4}
+	var band_floor := {"A": 1, "B": 2, "C": 3}
+	var batch_floor := {1: 1, 2: 2, 3: 2, 4: 3}
 	for id in O.ALL:
 		var d: Dictionary = O.ALL[id]
 		if d.get("boss", false):
-			var f: int = d.batch * 2 - 1
+			var f: int = 2 if d.get("not_floor_1", false) else batch_floor[d.batch]
 			jobs.append([id, "boss", f])
 		else:
 			jobs.append([id, "base", band_floor[d.band]])
-			jobs.append([id, "elite", 6])
+			jobs.append([id, "elite", band_floor[d.band]])
 	for j in jobs:
 		if not only.is_empty() and not (j[0] in only):
 			continue
@@ -96,6 +110,8 @@ func _run():
 			else:
 				opp = O.make(j[0], "elite" if j[1] == "elite" else "", j[2], 0)
 			var r = await play(opp, j[2])
+			if OS.get_environment("PP_DEBUG") != "":
+				print("  match %d: %d-%d %.0fs" % [i, r[0], r[1], r[2]])
 			if r[0] > r[1]: w += 1
 			sf += r[0]; sa += r[1]; secs += r[2]
 		var line := "%s,%s,%d,%d,%d,%.2f,%.2f,%.0f" % [j[0], j[1], j[2], w, n, float(sf)/n, float(sa)/n, secs/n]

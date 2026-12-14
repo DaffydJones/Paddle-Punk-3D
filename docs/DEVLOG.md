@@ -192,6 +192,14 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude, on its own:** added `scripts/serve_test.gd`, which serves 300 times per case and checks that same-way balls land together and one after the other (before the fix: up to 618 px apart).
 - **Dave:** "merge and push". Merged and uploaded to itch on Dec 14.
 
+### Ball twice as fast (PR 25, 2.0.3)
+
+- **Dave:** a playtester said the ball starts too slow; asked how much shorter the game gets with the base ball speed 50%, 100%, 150% or 200% faster. A measurement, no change to the game.
+- **Claude:** added a ball speed setting to the balance sweep and played about 5,800 bot matches. A match drops from 27.9 s to 19.7 / 15.3 / 12.3 / 10.3 s (29 / 45 / 56 / 63% shorter); one 12-match loop from about 7.3 min to 5.6 / 4.7 / 4.1 / 3.7 min with the wheel and pauses. Results and the bot's limits are in `docs/BALL-SPEED.md`.
+- **On its own:** moved the sweep to the 2.0 floors (it still used the 8-floor layout) and fixed a sweep bug where the after-match wheel started stray matches, which had been adding instant 0–0 losses to the results.
+- **Dave:** "let's push the 100% faster version with the adjusted cap". **Claude:** doubled the serve (420 to 840 px/s) and the cap (950 to 1,900) as 2.0.3.
+- **On its own:** doubled the speeds tied to them (Overclock, Redline, Cold Start, screen-shake threshold), and slowed The Juggler's extra same-way ball to x0.6 (from x0.75) because at double speed it arrived only 0.16 s behind the first, undoing PR 23's fix; it's 0.37 s now.
+
 ## Decision ledger
 
 Every sourced decision in one place, oldest first. **From** is who proposed it; **Outcome** is where it stands today.
@@ -251,6 +259,7 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | itch banner and background | Dave asked, Claude drew | Built |
 | Dec 14 | Devlog kept up to date as work happens | Dave | Ongoing |
 | Dec 14 | The Juggler's extra ball served at the first ball's landing spot, a beat later | Dave asked, Claude designed | Built |
+| Dec 14 | Ball twice as fast, cap doubled too (2.0.3) | Dave asked, Claude measured | Built |
 
 ## What's next
 
