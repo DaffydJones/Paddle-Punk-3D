@@ -26,3 +26,11 @@ setpts=N/30/TB,fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_c
 
 Use a throwaway `PADDLE_PUNK_SAVE` file: the script fills the save with a
 made-up tree, compendium and high score.
+
+## Theme images (`theme/`)
+
+- `paddle-punk-banner.png` (960×300): Edit theme > Banner. `@2x` is a sharper spare.
+- `paddle-punk-background.png` (1920×1080): Edit theme > Background, no repeat, top centre,
+  background colour `#05030D` so it fades into the page. The middle stays dark for the page column.
+- `banner-background-source.html` draws both on a canvas (`?k=banner` or `?k=bg`, `&s=2` for 2x);
+  put `NeonSans.ttf` and `Exo2.ttf` from `fonts/` next to it.
