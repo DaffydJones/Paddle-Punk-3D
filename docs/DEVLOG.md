@@ -206,6 +206,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** read that as the +50% row of the measurement rather than halving back to the original: serve 630 px/s, cap 1,425 (a match about 29% shorter than 2.0.2 for the bot).
 - **On its own:** set Overclock, Redline, Cold Start and the shake threshold to +50% too, and re-tuned The Juggler's extra same-way ball to x0.65 so it still lands 0.38 s after the first.
 
+### Opponents two heats harder (PR 27, 2.0.5)
+
+- **Dave:** after 2.0.4 the opponents felt too slow; he nearly reached heat 3 on a fresh save with no upgrades, which defeats the incremental side of the game.
+- **Claude:** added AI speed and heat settings to the bot sweep and played about 6,700 matches with a strong no-upgrade bot. It cleared loop 1 about 90% of the time on 2.0.4 and 84% at the old 2.0.2 ball speed, so the start was already too easy; faster AI paddles (x1.5) only brought it to 81%. Proposed three options: AI paddles x1.5, one tier harder, or two tiers harder (recommended).
+- **Dave:** asked how often heat 0 opponents would still misread the ball (12% on floors 1–2, none on floor 3, down from 25% everywhere), then picked two tiers harder.
+- **Claude:** opponents now play as if the heat were 2 higher (tiers, Elite upgrades, Elite bosses); score, Sparks and unlocks keep the real heat. The same bot now clears loop 1 29% of the time.
+
 ## Decision ledger
 
 Every sourced decision in one place, oldest first. **From** is who proposed it; **Outcome** is where it stands today.
@@ -267,6 +274,7 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | The Juggler's extra ball served at the first ball's landing spot, a beat later | Dave asked, Claude designed | Built |
 | Dec 14 | Ball twice as fast, cap doubled too (2.0.3) | Dave asked, Claude measured | Replaced later |
 | Dec 14 | Ball +50% instead (serve 630, cap 1,425; 2.0.4) | Dave | Built |
+| Dec 14 | Opponents play two heats higher (2.0.5) | Dave asked, Claude proposed | Built |
 
 ## What's next
 

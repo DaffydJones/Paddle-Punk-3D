@@ -168,6 +168,7 @@ var serve_timer := SERVE_DELAY
 ## serve speed and rally cap multipliers. Always 1.0 in the game.
 var ball_speed_scale := 1.0
 var ball_cap_scale := 1.0
+var ai_speed_scale := 1.0           # PP_AI_SPEED: AI paddle speed multiplier
 var serve_dir := 1                 # +1 = towards AI, -1 = towards player
 var ai_offset := 0.0
 var ai_seen_y := FIELD.y / 2.0     # where the AI last saw its target ball (Ghost Ball)
@@ -875,6 +876,8 @@ func _paddle_speed(side: int) -> float:
 		speed *= 1.0 + Twists.FAST_HANDS
 	if side == 1 and ai_dash_timer > 0.0:
 		speed *= Upgrades.DASH_SPEED_MULT
+	if side == 1:
+		speed *= ai_speed_scale
 	return speed
 
 

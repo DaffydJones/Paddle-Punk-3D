@@ -393,6 +393,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   | Grandmaster | ×1.35 | ×0.25 | — | The Bounty only |
   | Legend | ×1.45 | ×0.15 | — | Elite Bounty only |
 
+  **2.0.5 (Dave, Dec 14): opponents play two heats higher than the real heat** (tiers, Elite upgrades, Elite bosses; `Opponents.HEAT_SHIFT`), so heat 0 now plays Intermediate on floors 1–2 and Advanced on floor 3, and a no-upgrade run usually ends in the first loop. Score, Sparks and unlocks still use the real heat. The rule below is in terms of that shifted heat.
   Heat 0 plays the whole run at Rookie, heat 1 at Intermediate. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one. Floor scaling applies on top. The "Elite" tier was renamed "Pro" (Nov 25) so it isn't confused with Elite opponents.
 
   **Tiers above Master (Nov 25, to playtest):** The Bounty plays 1 tier above the run and Elite Bounty 2 above. Grandmaster and Legend exist only for this, so The Bounty still plays harder at heat 5. Check in playtests whether they're too much.
@@ -488,7 +489,7 @@ The Rookie is no longer an opponent; "Rookie" is now the lowest AI difficulty ti
   | Speed | ×1.00 | ×1.04 | ×1.08 | ×1.12 | ×1.16 | ×1.20 | ×1.24 | ×1.28 |
   | Aim error | ×1.00 | ×0.94 | ×0.88 | ×0.82 | ×0.76 | ×0.70 | ×0.64 | ×0.58 |
 
-- **Heat tiers:** heat 0 = Rookie all run, heat 1 = Intermediate all run. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one.
+- **Heat tiers** (opponents use heat + 2 since 2.0.5): heat 0 = Rookie all run, heat 1 = Intermediate all run. From heat 2, floors 1–4 play the lower tier and floors 5–8 the higher one.
 - **Elite scaling:** extra twist from floor 5; 1 upgrade on floors 5–6, 2 on floors 7–8; +1 upgrade at heat 4+.
 - **Rename the "Elite" heat tier to "Pro"** so it isn't confused with Elite opponents.
 - The old "extra twist from floor 3" rule is replaced by the Elite rule.

@@ -312,7 +312,7 @@ const FLOOR_AIM_BONUS := 0.06      # -6% aim error per floor
 
 # AI difficulty tiers (DESIGN.md "Heat 0-5"). Every opponent's own numbers
 # are for Advanced; a tier scales its paddle speed and aim error and can add
-# a chance to misread the ball. A run's heat picks the tiers: heat 0 is
+# a chance to misread the ball. A run's heat (+ HEAT_SHIFT) picks the tiers: heat 0 is
 # Rookie and heat 1 Intermediate all run; from heat 2, floors 1-4 play the
 # tier below the heat and floors 5-8 the tier equal to it. Grandmaster and
 # Legend are reached by The Bounty's tier_bonus, and by arcade loops past
@@ -388,8 +388,15 @@ const GAMBLER_POOL := ["long_paddle", "quick_feet", "heavy_hit", "curveball",
 const MIRROR_SKIP := ["second_wind", "ghost_ball", "decoy", "tracer", "serve_control"]
 
 
+## 2.0.5 (Dave, Dec 14): opponents play as if the heat were this much higher
+## (tiers, Elite upgrades, Elite bosses), so a run with no upgrades stalls in
+## the first loops. Score, Sparks and unlocks still use the real heat.
+const HEAT_SHIFT := 2
+
+
 ## Difficulty tier (index into TIERS) for a run at `heat` on `floor_number`.
 static func tier_for(heat: int, floor_number: int) -> int:
+	heat += HEAT_SHIFT
 	if heat <= 1:
 		return maxi(heat, 0)
 	return heat - 1 if floor_number < ELITE_FROM_FLOOR else mini(heat, HEAT_TIER_MAX)
@@ -413,6 +420,7 @@ static func key_of(id: String, elite: bool) -> String:
 
 ## Upgrades an Elite gains (2.0): 1 at heat 0-1, 2 at heat 2-3, 3 at heat 4+.
 static func elite_pick_count(_floor_number: int, heat: int, plus: bool) -> int:
+	heat += HEAT_SHIFT
 	var n := 1 if heat <= 1 else (2 if heat <= 3 else 3)
 	if plus:
 		n += 1
@@ -532,6 +540,7 @@ static func _oldest_first(keys: Array, used: Array) -> Array:
 
 ## Elite bosses: the floor 3 boss from heat 4, every boss from heat 5.
 static func boss_is_elite(floor_number: int, heat: int) -> bool:
+	heat += HEAT_SHIFT
 	return heat >= 5 or (heat >= 4 and floor_number >= FINAL_FLOOR)
 
 

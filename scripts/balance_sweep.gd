@@ -6,6 +6,7 @@ extends SceneTree
 ## too unless PP_SPEED_CAP=fixed (cap stays 950, or the serve speed if higher).
 ## Opponents are met on their 2.0 floors (band A/B/C = floor 1/2/3, the Elite
 ## on its band's floor, bosses on their batch's floor), at heat 0.
+## PP_AI_SPEED=1.25 scales AI paddle speed; PP_HEAT=2 plays at that heat (default 0).
 ## PP_DEBUG=1 prints every match.
 ## The bot steers the paddle like a mouse player: it predicts where an incoming
 ## ball crosses its paddle (wall bounces, no spin) and misses by a random
@@ -17,6 +18,7 @@ var out := ""
 var shot_err := {}   # ball instance id -> its aim error
 var rng := RandomNumberGenerator.new()
 var only := []
+var heat := 0
 
 func _initialize():
 	var a := OS.get_cmdline_user_args()
@@ -25,6 +27,9 @@ func _initialize():
 	rng.seed = 12345
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
+	heat = int(OS.get_environment("PP_HEAT")) if OS.get_environment("PP_HEAT") != "" else 0
+	if OS.get_environment("PP_AI_SPEED") != "":
+		main.ai_speed_scale = float(OS.get_environment("PP_AI_SPEED"))
 	var sp := OS.get_environment("PP_BALL_SPEED")
 	if sp != "":
 		main.ball_speed_scale = float(sp)
@@ -59,7 +64,8 @@ func _physics_process(_d):
 	return false
 
 func play(opp: Dictionary, floor_n: int) -> Array:
-	main._new_run(0)
+	main._new_run(heat)
+	main.heat = heat               # _new_run starts every game cold
 	var tw := OS.get_environment("PP_TWISTS")
 	if tw != "":
 		main.twists = Array(tw.split(","))
@@ -106,9 +112,9 @@ func _run():
 		for i in n:
 			var opp: Dictionary
 			if j[1] == "boss":
-				opp = O.make_boss(j[0], j[2], 0)
+				opp = O.make_boss(j[0], j[2], heat)
 			else:
-				opp = O.make(j[0], "elite" if j[1] == "elite" else "", j[2], 0)
+				opp = O.make(j[0], "elite" if j[1] == "elite" else "", j[2], heat)
 			var r = await play(opp, j[2])
 			if OS.get_environment("PP_DEBUG") != "":
 				print("  match %d: %d-%d %.0fs" % [i, r[0], r[1], r[2]])
