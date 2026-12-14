@@ -190,7 +190,7 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Dave:** in The Juggler's second phase, where the extra ball starts can hand out an instant point win or loss; the third ball should be aimed like a proper serve.
 - **Claude:** found the cause. Two balls were served the same way at the same speed, from different heights and at random angles, so they could reach the paddle up to 560 px apart at the same moment. Now any later ball served the same way flies at the spot where the first one will land, a quarter slower, so it arrives about half a second later. The Elite Juggler (4 balls) and the Double Trouble twist get the same fix.
 - **Claude, on its own:** added `scripts/serve_test.gd`, which serves 300 times per case and checks that same-way balls land together and one after the other (before the fix: up to 618 px apart).
-- Not uploaded to itch yet; waiting for Dave.
+- **Dave:** "merge and push". Merged and uploaded to itch on Dec 14.
 
 ## Decision ledger
 
