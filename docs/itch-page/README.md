@@ -1,9 +1,28 @@
 # itch.io page media
 
-Captured from the game at 1152×648 (Dec 3, 2026). The page text, settings,
-feedback form questions and step-by-step instructions are in the "Paddle Punk
-itch page kit" doc in the Claude project (linked from docs/ROADMAP-1.0.md).
+Captured from the 2.x game at 1152×648 on Dec 14, 2026, with `scripts/shot_itch.gd`
+(a bot steers the player paddle). The page text, settings and step-by-step
+instructions are in the "Paddle Punk itch page kit" doc in the Claude project
+(https://claude.ai/artifact/6kJX9VtJDPFpGCpasYHkjv).
 
-- `paddle-punk-split-shot.gif`: goes in the page description, under the first paragraph.
-- `paddle-punk-split-shot.mp4`: the same clip, for social posts.
-- `screenshot-*.png`: the itch Screenshots section, in the order hydra, map, picker, shop, title.
+- `paddle-punk-gameplay.gif`: goes in the page description, under the first paragraph.
+- `paddle-punk-gameplay.mp4`: a longer cut with sound, for social posts.
+- `01-…png` to `08-…png`: the itch Screenshots section, in file-name order.
+
+## Capturing again
+
+```
+# screenshots
+PADDLE_PUNK_SAVE=/tmp/pp_itch.json xvfb-run -a godot --path . --rendering-driver opengl3 \
+  --resolution 1152x648 -s scripts/shot_itch.gd -- shots /tmp/shots
+# clip (PNG frames + f.wav at 30 fps)
+PADDLE_PUNK_SAVE=/tmp/pp_itch.json xvfb-run -a godot --path . --rendering-driver opengl3 \
+  --resolution 1152x648 --write-movie /tmp/clip/f.png --fixed-fps 30 -s scripts/shot_itch.gd -- clip
+# GIF: pick the frame ranges worth keeping, then
+ffmpeg -framerate 30 -i /tmp/clip/f%08d.png -vf "select='between(n\,95\,202)+between(n\,210\,500)',\
+setpts=N/30/TB,fps=15,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];\
+[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" paddle-punk-gameplay.gif
+```
+
+Use a throwaway `PADDLE_PUNK_SAVE` file: the script fills the save with a
+made-up tree, compendium and high score.
