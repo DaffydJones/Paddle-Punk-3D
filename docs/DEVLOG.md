@@ -198,7 +198,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** added a ball speed setting to the balance sweep and played about 5,800 bot matches. A match drops from 27.9 s to 19.7 / 15.3 / 12.3 / 10.3 s (29 / 45 / 56 / 63% shorter); one 12-match loop from about 7.3 min to 5.6 / 4.7 / 4.1 / 3.7 min with the wheel and pauses. Results and the bot's limits are in `docs/BALL-SPEED.md`.
 - **On its own:** moved the sweep to the 2.0 floors (it still used the 8-floor layout) and fixed a sweep bug where the after-match wheel started stray matches, which had been adding instant 0–0 losses to the results.
 - **Dave:** "let's push the 100% faster version with the adjusted cap". **Claude:** doubled the serve (420 to 840 px/s) and the cap (950 to 1,900) as 2.0.3.
-- **On its own:** doubled the speeds tied to them (Overclock, Redline, Cold Start, screen-shake threshold), and slowed The Juggler's extra same-way ball to x0.6 (from x0.75) because at double speed it arrived only 0.16 s behind the first, undoing PR 23's fix; it's 0.37 s now.
+- **On its own:** doubled the speeds tied to them (Overclock, Redline, Cold Start, screen-shake threshold), and slowed The Juggler's extra same-way ball to x0.6 (from x0.75) because at double speed it arrived only 0.16 s behind the first, undoing PR 23's fix; it's 0.37 s now. Merged and uploaded to itch on Dec 14.
+
+### Ball back down to +50% (PR 26, 2.0.4)
+
+- **Dave:** after playing 2.0.3, "That was too much speed finally, reduce by 50%".
+- **Claude:** read that as the +50% row of the measurement rather than halving back to the original: serve 630 px/s, cap 1,425 (a match about 29% shorter than 2.0.2 for the bot).
+- **On its own:** set Overclock, Redline, Cold Start and the shake threshold to +50% too, and re-tuned The Juggler's extra same-way ball to x0.65 so it still lands 0.38 s after the first.
 
 ## Decision ledger
 
@@ -259,7 +265,8 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | itch banner and background | Dave asked, Claude drew | Built |
 | Dec 14 | Devlog kept up to date as work happens | Dave | Ongoing |
 | Dec 14 | The Juggler's extra ball served at the first ball's landing spot, a beat later | Dave asked, Claude designed | Built |
-| Dec 14 | Ball twice as fast, cap doubled too (2.0.3) | Dave asked, Claude measured | Built |
+| Dec 14 | Ball twice as fast, cap doubled too (2.0.3) | Dave asked, Claude measured | Replaced later |
+| Dec 14 | Ball +50% instead (serve 630, cap 1,425; 2.0.4) | Dave | Built |
 
 ## What's next
 

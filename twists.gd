@@ -8,8 +8,8 @@ const MULT := 0.5                  # score multiplier per twist held
 const OFFER := 3                   # twists offered per loop clear
 const COLOR := Color(1.0, 0.35, 0.35)
 
-const OVERCLOCK_SPEED := 1200.0    # Overclock: serve speed (normal 840)
-const REDLINE_MAX := 2300.0        # Redline: rally speed cap (normal 1,900)
+const OVERCLOCK_SPEED := 900.0     # Overclock: serve speed (normal 630)
+const REDLINE_MAX := 1725.0        # Redline: rally speed cap (normal 1,425)
 const BIG_GUNS := 0.15             # opponent paddles taller
 const FAST_HANDS := 0.15           # opponent paddles faster
 const HEADWIND := 0.1              # your returns slower
@@ -17,13 +17,13 @@ const CRAMPED := 0.1               # your paddle shorter
 const TAX_MAN_COINS := 1           # coins lost per point conceded
 const WOBBLE_SPEED := 40.0         # px/s of up-and-down drift at the peak
 const WOBBLE_RATE := 7.0           # rad/s
-const COLD_START_SPEED := 1400.0   # Cold Start: the first serve of a match, at you
+const COLD_START_SPEED := 1050.0   # Cold Start: the first serve of a match, at you
 const LOCKDOWN := 1.5              # Active cooldowns this much longer
 
 const ALL := {
 	"double_trouble": {name = "Double Trouble", desc = "Every serve launches two balls; the first one in scores"},
-	"overclock": {name = "Overclock", desc = "Balls start each point at 1,200 px/s instead of 840"},
-	"redline": {name = "Redline", desc = "The rally speed cap rises from 1,900 to 2,300"},
+	"overclock": {name = "Overclock", desc = "Balls start each point at 900 px/s instead of 630"},
+	"redline": {name = "Redline", desc = "The rally speed cap rises from 1,425 to 1,725"},
 	"deuce": {name = "Deuce", desc = "Matches must be won by 2 points"},
 	"long_game": {name = "Long Game", desc = "Matches are first to 4 (Overtime makes it 3)"},
 	"big_guns": {name = "Big Guns", desc = "Opponent paddles are 15% taller"},

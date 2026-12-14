@@ -62,10 +62,10 @@ const ELITE_BOSS_SPARKS := 1.5     # Elite bosses pay this much more
 const FIRST_KILL_SPARKS := 10      # the first time you ever beat each boss
 const RIVAL_CHANCE := 0.2          # The Rival on a normal wheel (from the second loop, once a floor)
 const CABINET_CHANCE := 0.12       # the Arcade Cabinet bonus card (once a loop)
-const BALL_START_SPEED := 840.0    # doubled in 2.0.3 (was 420; playtester: too slow at the start)
-const EXTRA_SERVE_SPEED := 0.6       # a 2nd ball served the same way flies this much slower (x0.6 again per extra; 0.75 before the 2.0.3 speed-up, same ~0.3 s lag)
+const BALL_START_SPEED := 630.0    # 2.0.4: +50% (420 until 2.0.2, 840 in 2.0.3 was too fast)
+const EXTRA_SERVE_SPEED := 0.65      # a 2nd ball served the same way flies this much slower (x0.65 again per extra; keeps it ~0.35 s behind the first at the 2.0.4 speed)
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
-const BALL_MAX_SPEED := 1900.0     # doubled in 2.0.3 (was 950); cap on rally speed (Heavy Hit can go past it)
+const BALL_MAX_SPEED := 1425.0     # 2.0.4: +50% (950 until 2.0.2, 1,900 in 2.0.3); cap on rally speed (Heavy Hit can go past it)
 # Return angle = hit-spot tilt + paddle-movement tilt, capped at MAX_BOUNCE_ANGLE.
 # Movement is the main aiming control: move up while hitting -> ball goes up.
 const HIT_SPOT_ANGLE := 0.7        # radians (~40°) from hitting the paddle tip
@@ -105,7 +105,7 @@ const COLOR_BALL := Color(1.0, 0.95, 0.55)      # warm yellow
 # Game feel ("juice"). Rule from DESIGN.md: effects never hide the ball.
 const SHAKE_MAX_OFFSET := 9.0      # px at full shake
 const SHAKE_DECAY := 2.2           # shake fades by this much per second
-const SHAKE_HIT_MIN_SPEED := 1200.0 # paddle hits slower than this don't shake
+const SHAKE_HIT_MIN_SPEED := 900.0 # paddle hits slower than this don't shake
 const GOAL_FREEZE := 0.14          # seconds the game holds still on a goal
 const SAVE_FREEZE := 0.06          # brief hit-stop on a side save
 const SQUASH_TIME := 0.12

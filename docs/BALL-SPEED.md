@@ -4,6 +4,8 @@ A playtester said the ball starts too slow. Dave asked how much shorter the game
 
 **Shipped in 2.0.3 (Dave's pick): +100% with the cap raised too.** Serve 840 px/s, cap 1,900. Overclock (1,200), Redline (2,300) and Cold Start (1,400) doubled with it, the screen-shake threshold went from 600 to 1,200, and The Juggler's extra same-way ball now flies x0.6 instead of x0.75 so it still lands about 0.3 s after the first (`scripts/serve_test.gd` passes). Gravity, repel and vortex pulls were not changed, so at the faster speed they bend the ball less than before.
 
+**2.0.4: toned down to +50%.** Dave found 2.0.3 too fast in play. Serve 630 px/s, cap 1,425; Overclock 900, Redline 1,725, Cold Start 1,050, shake threshold 900; The Juggler's extra same-way ball x0.65 (lands 0.38 s after the first).
+
 ## How it was measured
 
 `scripts/balance_sweep.gd` played all 32 opponents headless: the 20 regular ones (base and Elite) and the 12 bosses, each on its 2.0 floor, at heat 0, Standard Paddle, no tree nodes, no Second Wind. 16 matches per opponent per speed with the "average" bot (90 px aim error), about 5,800 matches in all. Raw numbers: `docs/data/ball-speed-sweep-2026-12-14.csv`.
