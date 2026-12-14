@@ -63,6 +63,7 @@ const FIRST_KILL_SPARKS := 10      # the first time you ever beat each boss
 const RIVAL_CHANCE := 0.2          # The Rival on a normal wheel (from the second loop, once a floor)
 const CABINET_CHANCE := 0.12       # the Arcade Cabinet bonus card (once a loop)
 const BALL_START_SPEED := 420.0
+const EXTRA_SERVE_SPEED := 0.75      # a 2nd ball served the same way flies this much slower (x0.75 again per extra)
 const BALL_SPEEDUP := 1.06         # multiplier on every paddle hit
 const BALL_MAX_SPEED := 950.0      # cap on rally speed (Heavy Hit can go past it)
 # Return angle = hit-spot tilt + paddle-movement tilt, capped at MAX_BOUNCE_ANGLE.
@@ -2442,7 +2443,8 @@ func _serve_ball_count() -> int:
 
 
 ## Serve every waiting ball: the first towards whoever lost the last point,
-## extra ones (The Juggler) alternate directions so both sides are busy.
+## extra ones (The Juggler) alternate directions so both sides are busy, and
+## any more going the same way follow the first one's line, a beat later.
 ## Serve Control: you serve every point, aimed by how you're moving.
 func _launch_ball() -> void:
 	var start := Twists.OVERCLOCK_SPEED if _twist("overclock") else BALL_START_SPEED
@@ -2459,16 +2461,53 @@ func _launch_ball() -> void:
 		serve_dir = -1
 		controlled = false
 		start = Twists.COLD_START_SPEED
+	# Where the first ball served each way will reach that side's paddle.
+	var landing := {}
 	for i in balls.size():
+		var dir := serve_dir if i % 2 == 0 else -serve_dir
+		var to_x := ai_paddle.face_x() if dir > 0 else player_paddle.face_x()
+		if landing.has(dir):
+			# A later ball served the same way (The Juggler's phase 2, Double
+			# Trouble): aimed at the same spot as the first one and a beat
+			# slower, so one paddle can take both instead of two balls landing
+			# far apart at once (an instant point won or lost).
+			var k := int(i / 2.0)        # 1 for the 2nd ball each way, 2 for the 3rd
+			balls[i].vel = _serve_aimed_at(balls[i].pos, Vector2(to_x, landing[dir])) \
+					* start * pow(EXTRA_SERVE_SPEED, k)
+			continue
 		var angle := randf_range(-0.45, 0.45)
 		if controlled and i == 0:
 			angle = clampf(player_paddle.vel / PLAYER_SPEED, -1.0, 1.0) * Upgrades.SERVE_AIM
-		var dir := serve_dir if i % 2 == 0 else -serve_dir
 		balls[i].vel = Vector2(cos(angle) * dir, sin(angle)) * start
+		landing[dir] = _serve_landing_y(balls[i].pos, balls[i].vel, to_x)
 	_roll_ai_offset()
 	state = State.PLAYING
 	phase_banner = ""
 	message_label.text = ""        # the hint is done once the ball is in play
+
+
+## Height a ball flying straight from `from` with `vel` reaches at `to_x`,
+## bouncing off the top and bottom walls on the way (spin etc. ignored).
+func _serve_landing_y(from: Vector2, vel: Vector2, to_x: float) -> float:
+	var r := BALL_SIZE / 2.0
+	var span := FIELD.y - 2.0 * r
+	var y := from.y - r + vel.y * (to_x - from.x) / vel.x
+	y = fposmod(y, 2.0 * span)
+	if y > span:
+		y = 2.0 * span - y        # odd number of bounces: mirrored back
+	return y + r
+
+
+## Unit direction from `from` to `target`, taking the straight line or a
+## single wall bounce, whichever is flatter (a steep serve is no serve).
+func _serve_aimed_at(from: Vector2, target: Vector2) -> Vector2:
+	var r := BALL_SIZE / 2.0
+	var best := Vector2.ZERO
+	for y in [target.y, 2.0 * r - target.y, 2.0 * (FIELD.y - r) - target.y]:
+		var d := (Vector2(target.x, y) - from).normalized()
+		if best == Vector2.ZERO or absf(d.y) < absf(best.y):
+			best = d
+	return best
 
 
 ## Adds a line to the message shown before the next serve.

@@ -183,6 +183,15 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Dave:** asked for a banner and a background image for the page. **Claude:** drew both in code in the game's neon style (960×300 banner with the logo, 1920×1080 background that keeps the page column dark) and added them to the kit (PR 20).
 - **Dave:** keep this devlog updated as work happens, from now on.
 
+## After 2.0.2: fixes (Dec 14)
+
+### The Juggler's third ball (PR 23)
+
+- **Dave:** in The Juggler's second phase, where the extra ball starts can hand out an instant point win or loss; the third ball should be aimed like a proper serve.
+- **Claude:** found the cause. Two balls were served the same way at the same speed, from different heights and at random angles, so they could reach the paddle up to 560 px apart at the same moment. Now any later ball served the same way flies at the spot where the first one will land, a quarter slower, so it arrives about half a second later. The Elite Juggler (4 balls) and the Double Trouble twist get the same fix.
+- **Claude, on its own:** added `scripts/serve_test.gd`, which serves 300 times per case and checks that same-way balls land together and one after the other (before the fix: up to 618 px apart).
+- Not uploaded to itch yet; waiting for Dave.
+
 ## Decision ledger
 
 Every sourced decision in one place, oldest first. **From** is who proposed it; **Outcome** is where it stands today.
@@ -241,6 +250,7 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | New itch page kit, media and AI disclosure | Both | Built |
 | Dec 14 | itch banner and background | Dave asked, Claude drew | Built |
 | Dec 14 | Devlog kept up to date as work happens | Dave | Ongoing |
+| Dec 14 | The Juggler's extra ball served at the first ball's landing spot, a beat later | Dave asked, Claude designed | Built |
 
 ## What's next
 
