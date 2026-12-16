@@ -1,0 +1,146 @@
+{
+ "frame": [
+  40.0,
+  124.0
+ ],
+ "margin": 12.0,
+ "marks": {
+  "architect": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "blinker": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "bounty": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "bruiser": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "champion": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "changeup": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "collector": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "conductor": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "eclipse": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "fortress": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "gambler": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "gatekeeper": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "hive": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "hydra": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "jammer": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "juggler": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "leech": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "lobber": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "mirror": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "pendulum": {
+   "fps": 5.73,
+   "frames": 12
+  },
+  "phantom": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "plain": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "repeller": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "saboteur": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "shrinker": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "sniper": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "spinner": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "squeeze": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "tide": {
+   "fps": 3.82,
+   "frames": 12
+  },
+  "twins": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "usurper": {
+   "fps": 1.0,
+   "frames": 1
+  },
+  "vortex": {
+   "fps": 5.73,
+   "frames": 12
+  },
+  "wall": {
+   "fps": 1.0,
+   "frames": 1
+  }
+ },
+ "paddle": [
+  16.0,
+  100.0
+ ],
+ "scale": 2.0
+}

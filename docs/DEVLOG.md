@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.7 | Dec 16 | Blender art for everything in a match |
 | 2.0.6 | Dec 16 | Blender-rendered arena floor |
 | 2.0.2 | Dec 12–14 | Neon Sans, Art lab, split basics, gamepad menus, new itch page |
 | 2.0.1 | Dec 11 | Faster wheel, radial tree, Spark gates, node descriptions |
@@ -223,6 +224,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** rendered a dark metal-tile floor with grooves on the game's 48 px grid and bolts, lit by a soft pool in the middle, and drew it under the existing grid, walls and midline, so each floor keeps its colour. About twice as bright as the old near-black, still well under the ball.
 - **On its own:** left the coloured grid, walls and midline code-drawn (not baked into the image) so the floor tints and The Eclipse keep working; dimmed the floor to 15% during The Eclipse; added an Art lab switch ("Arena floor": Metal tiles or Classic grid); saved the floor as a 150 KB JPEG to keep the web build small; kept the Blender scripts and test renders in `tools/blender/` (hidden from Godot) so Dave's home computer can re-render them.
 
+## 2.0.7: Blender art for everything in a match (Dec 16, PR 29)
+
+- **Dave:** "that's what we are doing from now on", then "do the entire game … UI everything", "merge and push". The work was split: this thread did everything inside a match; other threads took menus and store art.
+- **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
+- **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
+- **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
 ## Decision ledger
 
 Every sourced decision in one place, oldest first. **From** is who proposed it; **Outcome** is where it stands today.
@@ -287,6 +295,7 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | Opponents play two heats higher (2.0.5) | Dave asked, Claude proposed | Built |
 | Dec 16 | Art direction: Blender for backgrounds, menu and store art; paddles and ball stay code-drawn | Dave asked, Claude tested and recommended | Approved |
 | Dec 16 | Blender arena floor in the game, with an Art lab switch (2.0.6) | Dave | Built |
+| Dec 16 | Blender art for everything in a match (floors, rails, opponent paddles, blocks, effects); Blender paddle and ball as an option | Dave | Built |
 
 ## What's next
 

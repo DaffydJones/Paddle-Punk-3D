@@ -38,13 +38,15 @@ const SettingsMenu := preload("res://settings_menu.gd")
 const Sfx := preload("res://sfx.gd")
 const Music := preload("res://music.gd")
 const Marks := preload("res://marks.gd")
+const MatchArt := preload("res://match_art.gd")
 const Compendium := preload("res://compendium.gd")
 const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
 		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original",
-		arena = "blender"}   # last four: Art lab (sfx.gd, music.gd, arena floor)
+		arena = "blender", marks = "blender", effects = "blender", paddle_art = "classic"}
+		# from sfx_pack on: Art lab (sfx.gd, music.gd, arena floor + rails, opponent paddles, effects, paddles & ball)
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -138,7 +140,7 @@ var music := Music.new()
 var steam := SteamScript.new()     # achievements; does nothing without GodotSteam / Steam
 var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted when drawn)
 var vignette_tex: GradientTexture2D  # darkens the field's edges
-var floor_tex: Texture2D           # Blender-rendered arena floor (tools/blender/paddle_punk_sprites.py)
+var floor_texs: Array[Texture2D] = []   # Blender-rendered arena floors, one per floor (tools/blender/match_art.py)
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
 var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
 var screen_flash := 0.0            # goal: brief full-field flash in the scorer's colour
@@ -4016,18 +4018,22 @@ func _draw_scene() -> void:
 		if p.afterimage:
 			color.a *= 0.3 * minf(p.life / 0.2, 1.0)   # Afterimage: faint, fading at the end
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
+		var marked: bool = p.side == 1 and not p.afterimage and not versus and not attract
+		var art_id := _paddle_art_id(p, marked)
 		if face != "":
 			_draw_curved_paddle(p, face, color, _flash_amount(p.flash))
+		elif art_id != "":
+			_draw_art_paddle(p, art_id, color, _flash_amount(p.flash))
 		else:
 			_draw_glow_rect(p.rect(), color, _flash_amount(p.flash))
-		if p.side == 1 and not p.afterimage and not versus and not attract:
-			Marks.draw(self, p.rect(), str(opponent.get("id", "")), color.a, opponent.get("boss", false), clock)
+			if marked:
+				Marks.draw(self, p.rect(), str(opponent.get("id", "")), color.a, opponent.get("boss", false), clock)
 
 	# The Architect's walls: dimmer as they crack, with pips for hits left.
 	if state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0:
 		for w in walls:
 			var strength: float = float(w.hp) / _wall_hp()
-			_draw_glow_rect(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
+			_draw_glow_block(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
 			for i in w.hp:
 				draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
@@ -4043,7 +4049,7 @@ func _draw_scene() -> void:
 		for c in fortress.size():
 			for i in Opponents.FORTRESS_BLOCKS:
 				if fortress[c][i]:
-					_draw_glow_rect(_fortress_rect(c, i), Color(_paddle_color(1), 0.85))
+					_draw_glow_block(_fortress_rect(c, i), Color(_paddle_color(1), 0.85))
 
 	# Active cooldown bar, under the active label.
 	if active_id != "":
@@ -4057,12 +4063,19 @@ func _draw_scene() -> void:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * ready_frac, bar.size.y)), active_color)
 
 	# Sparks are small and drawn under the balls so they never hide them.
+	var fx_art := _art("effects")
 	for s in sparks:
 		var life_frac: float = s.life / SPARK_LIFE
-		draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
+		if fx_art:
+			MatchArt.spark(self, s.pos, s.vel, life_frac, s.color)
+		else:
+			draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
 	for ring in rings:
 		var t: float = 1.0 - ring.life / ring.max_life     # 0 -> 1 as it expands
-		draw_arc(ring.pos, lerpf(BALL_SIZE, ring.radius, t), 0.0, TAU, 32, Color(ring.color, 1.0 - t), 3.0 * (1.0 - t) + 1.0)
+		if fx_art:
+			MatchArt.ring(self, ring.pos, ring.radius, t, ring.color)
+		else:
+			draw_arc(ring.pos, lerpf(BALL_SIZE, ring.radius, t), 0.0, TAU, 32, Color(ring.color, 1.0 - t), 3.0 * (1.0 - t) + 1.0)
 
 	# Between matches the balls are gone — except during the final goal's freeze.
 	if state != State.SERVING and state != State.PLAYING and freeze_timer <= 0.0:
@@ -4100,9 +4113,12 @@ func _draw_scene() -> void:
 			# Soft glow that grows with speed, a solid ball and a hot white centre.
 			var glow := r * (4.0 + 3.0 * _speed_frac(b))
 			draw_texture_rect(glow_tex, Rect2(-glow, -glow, glow * 2.0, glow * 2.0), false, Color(COLOR_BALL, 0.55))
-			draw_circle(Vector2.ZERO, r, COLOR_BALL)
-			draw_circle(Vector2.ZERO, r * 0.45, Color(1, 1, 1, 0.85))
-			if b.spin != 0.0:
+			if _art("paddle_art") and MatchArt.ball(self, r, b.spin != 0.0, b.spin_angle):
+				pass                   # the Blender ball (Art lab "Paddles & ball")
+			else:
+				draw_circle(Vector2.ZERO, r, COLOR_BALL)
+				draw_circle(Vector2.ZERO, r * 0.45, Color(1, 1, 1, 0.85))
+			if b.spin != 0.0 and not _art("paddle_art"):
 				# Spinning ball: a dark stripe rotates across it, so you can read the spin.
 				var stripe := Vector2.from_angle(b.spin_angle) * (r - 1.0)
 				draw_line(-stripe, stripe, Color(COLOR_BG, 0.7), 3.0)
@@ -4132,7 +4148,8 @@ func _draw_tracer(b: Ball) -> void:
 
 ## The glow and vignette, made once from gradients, and the arena floor.
 func _make_art_textures() -> void:
-	floor_tex = load("res://assets/art/arena_floor.jpg")
+	for path in ["res://assets/art/arena_floor.jpg", "res://assets/art/arena_floor_2.jpg", "res://assets/art/arena_floor_3.jpg"]:
+		floor_texs.append(load(path) if ResourceLoader.exists(path) else null)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -4166,7 +4183,8 @@ func _floor_tint() -> Color:
 ## toward the edges. Drawn on its own node so the vignette never dims the labels.
 func _draw_background() -> void:
 	var eclipse: bool = opponent.has("eclipse_light") and state != State.MAP
-	if floor_tex != null and settings.get("arena", "blender") == "blender":
+	var floor_tex: Texture2D = floor_texs[clampi(floor_number, 1, floor_texs.size()) - 1] if not floor_texs.is_empty() else null
+	if floor_tex != null and _art("arena"):
 		var dim := 0.15 if eclipse else 1.0    # The Eclipse: the floor all but vanishes
 		background.draw_texture_rect(floor_tex, Rect2(Vector2.ZERO, FIELD), false, Color(dim, dim, dim))
 	var grid := Color(_floor_tint(), 0.0 if eclipse else GRID_ALPHA)   # The Eclipse: no grid
@@ -4187,6 +4205,13 @@ func _draw_field() -> void:
 	if opponent.has("eclipse_light") and state != State.MAP:
 		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
 	if alpha <= 0.0:
+		return
+	if _art("arena"):
+		# Blender rails: a dimmer code glow under the chrome rail and its lit strip.
+		for wall_y in [0.0, FIELD.y - 3.0]:
+			draw_texture_rect(glow_tex, Rect2(0, wall_y, FIELD.x, 3.0).grow(18.0), false, Color(_floor_tint(), alpha * 0.35))
+		MatchArt.rail(self, FIELD, false, Color(_floor_tint(), alpha))
+		MatchArt.rail(self, FIELD, true, Color(_floor_tint(), alpha))
 		return
 	for wall_y in [0.0, FIELD.y - 3.0]:
 		_draw_glow_rect(Rect2(0, wall_y, FIELD.x, 3.0), Color(_floor_tint(), alpha))
@@ -4214,6 +4239,42 @@ func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) ->
 	for i in range(3, 0, -1):
 		draw_rect(r.grow(i * (4.0 + 3.0 * flash)), Color(color, glow_alpha * 0.8))
 	draw_colored_polygon(pts, color.lerp(Color.WHITE, 0.6 * flash))
+
+
+## Art lab: is this part of the match drawn with the Blender art?
+## (arena: floors + rails; marks: opponent paddles; effects; paddle_art: your
+## paddle and the ball, off by default.)
+func _art(part: String) -> bool:
+	return settings.get(part, DEFAULT_SETTINGS[part]) == "blender"
+
+
+## Which Blender paddle to draw for `p` ("" = the classic code-drawn one):
+## the opponent's own mark when it carries one, else the plain paddle.
+func _paddle_art_id(p: Paddle, marked: bool) -> String:
+	if p.side == 1 and not versus and _art("marks"):
+		var id := str(opponent.get("id", "")) if marked else "plain"
+		return id if MatchArt.has_paddle(id) else ""
+	if _art("paddle_art") and MatchArt.has_paddle("plain"):
+		return "plain"
+	return ""
+
+
+## A Blender paddle: the code glow behind it (the same halo as the classic
+## paddle), then the chrome and its lit tube in the paddle's colour.
+func _draw_art_paddle(p: Paddle, id: String, color: Color, flash: float) -> void:
+	var r := p.rect()
+	var spread := 22.0 + 12.0 * flash
+	draw_texture_rect(glow_tex, r.grow(spread), false, Color(color, color.a * (0.6 + 0.3 * flash)))
+	MatchArt.paddle(self, r, id, color, flash, clock)
+
+
+## Walls and blocks: Blender armour when the opponent art is on.
+func _draw_glow_block(rect: Rect2, color: Color, flash := 0.0) -> void:
+	if not _art("marks"):
+		_draw_glow_rect(rect, color, flash)
+		return
+	draw_texture_rect(glow_tex, rect.grow(18.0 + 10.0 * flash), false, Color(color, color.a * 0.5))
+	MatchArt.block(self, rect, color, flash)
 
 
 ## How bright a hit flash draws (0..), from its timer. Reduce flashing

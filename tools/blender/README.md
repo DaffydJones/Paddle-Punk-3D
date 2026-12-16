@@ -13,6 +13,20 @@ Re-render it with:
 `ARENA_LIGHT` sets its brightness. Keep it dark: the ball must stay the
 brightest thing on screen.
 
+**Match art (2.0.7):** `match_art.py` renders everything else in a match into
+`assets/art/` (floors 2 and 3) and `assets/art/match/` (rails, all opponent
+paddles with their marks, Architect/Fortress blocks, hit and goal effects,
+sparks, and the optional Blender paddle and ball). `match_art.gd` draws them.
+
+    python tools/blender/match_art.py assets/art                 # all (~8 min on 4 cores)
+    python tools/blender/match_art.py assets/art paddles hydra    # one mark
+    python tools/blender/match_art.py assets/art floors 2 fx      # floor 2 + effects
+
+Lit parts come as two PNGs: `_metal` (chrome and trim, drawn as is) and
+`_light` (the tube in greys, tinted by the game), so one render covers every
+paddle colour. Then run `godot --headless --path . --import` and
+`scripts/shot_match_art.gd` for screenshots.
+
 **Test only** (in `renders/`, not used by the game): the sprites and the
 brighter background below. `tools/.gdignore` keeps Godot from importing them.
 
