@@ -27,6 +27,7 @@ func _ready() -> void:
 	var title := UI.label("PICK A TWIST", 40, Twists.COLOR)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+	column.add_child(UI.title_rule(Twists.COLOR))
 	var sub := UI.label("It stays for the rest of the game.  Each twist: +%.1f score multiplier" % Twists.MULT,
 			18, UI.COLOR_TEXT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

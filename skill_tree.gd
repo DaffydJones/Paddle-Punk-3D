@@ -55,10 +55,7 @@ func setup(save_data) -> void:
 
 func _ready() -> void:
 	layer = 20
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.02, 0.94)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	UI.backdrop(self, 0.94)
 
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)

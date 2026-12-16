@@ -22,10 +22,11 @@ var versus := false                # a versus match: nothing to save
 func _ready() -> void:
 	layer = 15
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_column = UI.menu_column(self, 0.75, 14)
+	_column = UI.menu_column(self, 0.75, 14, false)   # the game stays visible
 	var title := UI.label("PAUSED", 44, UI.COLOR_TEXT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_column.add_child(title)
+	_column.add_child(UI.title_rule(UI.COLOR_TEXT, 240))
 	_add("Resume", UI.COLOR_TEXT, resumed)
 	_add("Settings", UI.COLOR_DIM, settings_requested)
 	_add("Quit to title" if versus else "Save and quit to title", UI.COLOR_DIM, quit_to_title)

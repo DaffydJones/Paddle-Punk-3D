@@ -1,6 +1,11 @@
 extends RefCounted
 ## Shared look for menu cards (upgrade picks, run map): dark panels with a
 ## neon border and glow, matching the game's neon-on-black style.
+##
+## Since 2.1 (Dec 16 2026) the panels, buttons, sliders, backdrops and HUD
+## plates are Blender renders (tools/blender/ui_art.py -> assets/art/ui/),
+## white and tinted per use. `art` = false (Art lab "Menus and HUD":
+## Classic) brings back the flat code-drawn look. Text is always code-drawn.
 
 const COLOR_PANEL := Color(0.04, 0.03, 0.08)
 const COLOR_TEXT := Color(0.92, 0.92, 0.98)
@@ -8,8 +13,46 @@ const COLOR_DIM := Color(1, 1, 1, 0.55)
 const COLOR_BOSS := Color(1.0, 0.3, 0.3)
 
 
+static var art := true             # Blender UI art on (Art lab "Menus and HUD")
+const ART_DIR := "res://assets/art/ui/"
+const ART_PAD := 10                 # glow round a panel's body (ui_art.py PANEL_PAD)
+const ART_MARGIN := 22              # 9-slice corner: pad + chamfer + rim
+const BACKDROP_LIGHT := 0.5        # menu backdrop brightness (text sits on it)
+static var _textures := {}
+
+
+## A texture from assets/art/ui/ (`file` with its extension), loaded once.
+static func art_texture(file: String) -> Texture2D:
+	if not _textures.has(file):
+		_textures[file] = load(ART_DIR + file)
+	return _textures[file]
+
+
 ## `border` = line width; `fill` (0..1) tints the inside with the colour.
-static func card_style(color: Color, border: int, fill: float) -> StyleBoxFlat:
+## With the Blender art: the plain frame, the lit one (hover / focus, or a
+## border of 3+) or the pressed one (fill 0.2+), tinted `color`.
+static func card_style(color: Color, border: int, fill: float) -> StyleBox:
+	if not art:
+		return flat_style(color, border, fill)
+	var sb := StyleBoxTexture.new()
+	var file := "ui_panel.png"
+	if fill >= 0.2:
+		file = "ui_panel_press.png"
+	elif border >= 3:
+		file = "ui_panel_hot.png"
+	sb.texture = art_texture(file)
+	sb.set_texture_margin_all(ART_MARGIN)
+	sb.set_expand_margin_all(ART_PAD)
+	sb.modulate_color = color
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	return sb
+
+
+## The classic flat card (before the Blender art).
+static func flat_style(color: Color, border: int, fill: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = COLOR_PANEL.lerp(color, fill)
 	sb.border_color = color
@@ -158,12 +201,10 @@ static func menu_button(text: String, color: Color, size := Vector2(260, 50), fo
 
 
 ## A full-screen dimmed backdrop with a centred column, for menu screens.
-## Returns the column (a VBoxContainer) to fill.
-static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14) -> VBoxContainer:
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.02, dim_alpha)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(dim)
+## Returns the column (a VBoxContainer) to fill. `scenic` = false keeps the
+## game visible behind the dim (pause): only the frame is added.
+static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14, scenic := true) -> VBoxContainer:
+	backdrop(layer, dim_alpha, scenic)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
@@ -171,3 +212,100 @@ static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14)
 	column.add_theme_constant_override("separation", separation)
 	center.add_child(column)
 	return column
+
+
+## The screen behind a menu: a dark dim (classic), or with the Blender art
+## the menu backdrop (a metal floor running to a neon horizon) at the dim's
+## strength, so an attract rally still shows through, and the chrome corner
+## frame on top. `scenic` = false: dim and frame only.
+static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.02, dim_alpha)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(dim)
+	if not art:
+		return
+	for file in (["menu_backdrop.jpg", "menu_frame.png"] if scenic else ["menu_frame.png"]):
+		var t := TextureRect.new()
+		t.texture = art_texture(file)
+		t.set_anchors_preset(Control.PRESET_FULL_RECT)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_SCALE
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if file.ends_with(".jpg"):
+			t.modulate = Color(BACKDROP_LIGHT, BACKDROP_LIGHT, BACKDROP_LIGHT, dim_alpha)
+		parent.add_child(t)
+
+
+## A neon rail with chrome end caps, for under a screen title (Blender
+## art); an empty spacer in the classic look.
+static func title_rule(color: Color, width := 320.0) -> Control:
+	var row := CenterContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not art:
+		return row
+	var t := TextureRect.new()
+	t.texture = art_texture("ui_rule.png")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.custom_minimum_size = Vector2(width, 14.0)
+	t.modulate = color
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(t)
+	return row
+
+
+## Slider look: a chrome track with a lit groove (filled part in `color`)
+## and a chrome knob with a neon ring. Classic: Godot's default slider.
+static func style_slider(s: HSlider, color: Color) -> void:
+	if not art:
+		return
+	var track := func(c: Color) -> StyleBoxTexture:
+		var sb := StyleBoxTexture.new()
+		sb.texture = art_texture("ui_slider.png")
+		sb.set_texture_margin_all(6)
+		sb.texture_margin_left = 8
+		sb.texture_margin_right = 8
+		sb.modulate_color = c
+		sb.content_margin_top = 8
+		sb.content_margin_bottom = 8
+		return sb
+	s.add_theme_stylebox_override("slider", track.call(Color(0.55, 0.55, 0.65)))
+	s.add_theme_stylebox_override("grabber_area", track.call(color))
+	s.add_theme_stylebox_override("grabber_area_highlight", track.call(color.lightened(0.25)))
+	s.add_theme_icon_override("grabber", art_texture("ui_grabber.png"))
+	s.add_theme_icon_override("grabber_highlight", art_texture("ui_grabber_hot.png"))
+	s.add_theme_icon_override("grabber_disabled", art_texture("ui_grabber.png"))
+
+
+## The marquee behind the game's name on the title screen (Blender art), with
+## `title` centred on it. Classic: just the title.
+static func title_marquee(title: Label) -> Control:
+	if not art:
+		return title
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(640, 126)   # title_plate.png is 760 x 150 at 2x
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate := TextureRect.new()
+	plate.texture = art_texture("title_plate.png")
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.stretch_mode = TextureRect.STRETCH_SCALE
+	plate.set_anchors_preset(Control.PRESET_FULL_RECT)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(plate)
+	title.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	return box
+
+
+## A dark glass plate with a chrome rim that follows a HUD label's text
+## (Blender art). Added to the label's parent just before it, so it draws
+## underneath. Hidden in the classic look or while the label is empty.
+static func hud_plate(label: Label) -> void:
+	var plate = load("res://hud_plate.gd").new()
+	plate.label = label
+	label.get_parent().add_child(plate)
+	label.get_parent().move_child(plate, label.get_index())

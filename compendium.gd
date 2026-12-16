@@ -58,6 +58,7 @@ func _ready() -> void:
 	var title := UI.label("COMPENDIUM", 44, COLOR_HEAD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+	column.add_child(UI.title_rule(COLOR_HEAD))
 	_count_label = UI.label("", 18, UI.COLOR_DIM)
 	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_count_label)

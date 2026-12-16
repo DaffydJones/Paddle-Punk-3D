@@ -77,10 +77,7 @@ func set_high_scores(full: Array) -> void:
 func _ready() -> void:
 	layer = 10
 
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.02, 0.8)        # the attract-mode rally shows through
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	UI.backdrop(self, 0.8)        # the attract-mode rally shows through
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -92,7 +89,7 @@ func _ready() -> void:
 
 	var title := UI.label("PADDLE PUNK", 52, Color(0.2, 0.95, 1.0))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
+	column.add_child(UI.title_marquee(title))
 
 	# Heat picker:  HEAT  [<] 2 [>]
 	var heat_row := HBoxContainer.new()

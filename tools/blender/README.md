@@ -65,3 +65,17 @@ To change the look, edit the colour constants at the top, `neon_tube_mat`
 
 `compare_mockup.py` (needs Pillow) builds the comparison images in
 `renders/` from an in-game screenshot.
+
+## Menus and HUD (2.0.8)
+
+`ui_art.py` renders the menu and HUD art into `assets/art/ui/` (uses the
+helpers in `paddle_punk_sprites.py`):
+
+    python tools/blender/ui_art.py assets/art/ui            # all, ~1.5 min
+    python tools/blender/ui_art.py assets/art/ui panel      # one part
+
+Parts: `panel` (button / card 9-slice frames: normal, hot, pressed),
+`hud`, `slider`, `rule`, `title`, `backdrop`, `frame`. Frames are white and
+tinted in game (ui_style.gd); if you change PANEL_PAD or PANEL_CORNER, change
+ART_PAD / ART_MARGIN in ui_style.gd too. Art lab "Menus and HUD" switches
+back to the classic flat look. `scripts/shot_ui.gd` screenshots every menu.

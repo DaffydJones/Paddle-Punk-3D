@@ -31,12 +31,12 @@ func _ready() -> void:
 	var column := UI.menu_column(self, 0.72, 16)   # the attract-mode rally shows through
 	var title := UI.label("PADDLE PUNK", 72, COLOR_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
+	column.add_child(UI.title_marquee(title))     # Blender marquee behind it (classic: just the text)
 	var sub := UI.label("every point counts  ·  one loss ends the game  ·  come back stronger", 18, COLOR_SUB)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 18)
+	gap.custom_minimum_size = Vector2(0, 0 if UI.art else 18)   # the marquee is taller than the bare title
 	column.add_child(gap)
 	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
 	_add(column, "Skill tree", Color(0.45, 1.0, 0.5), skill_tree)

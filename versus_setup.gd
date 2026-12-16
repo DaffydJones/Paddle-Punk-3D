@@ -29,6 +29,7 @@ func _ready() -> void:
 	var title := UI.label("VERSUS", 56, COLOR_HEAD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+	column.add_child(UI.title_rule(COLOR_HEAD))
 	var sub := UI.label("Two players, one keyboard or two gamepads. No upgrades, just paddles.", 17, UI.COLOR_DIM)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)

@@ -35,6 +35,7 @@ const LAB_ROWS := [
 	["marks", "Opponents", [["blender", "Blender paddles + walls"], ["classic", "Classic"]]],
 	["effects", "Effects", [["blender", "Blender bursts + sparks"], ["classic", "Classic"]]],
 	["paddle_art", "Your paddle & ball", [["classic", "Classic"], ["blender", "Blender"]]],
+	["ui_art", "Menus and HUD", [["blender", "Chrome and neon (Blender)"], ["classic", "Classic flat"]]],
 ]
 
 
@@ -114,6 +115,7 @@ func _slider_row(grid: GridContainer, text: String, key: String) -> HSlider:
 	slider.custom_minimum_size = Vector2(300, 28)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.focus_mode = Control.FOCUS_ALL
+	UI.style_slider(slider, COLOR_HEAD)
 	# The selected slider's name lights up (sliders draw no focus frame).
 	slider.focus_entered.connect(func(): name_label.add_theme_color_override("font_color", COLOR_HEAD))
 	slider.focus_exited.connect(func(): name_label.add_theme_color_override("font_color", UI.COLOR_TEXT))
@@ -150,6 +152,7 @@ func _build_lab(column: VBoxContainer) -> void:
 	var title := UI.label("ART LAB", 40, COLOR_HEAD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
+	column.add_child(UI.title_rule(COLOR_HEAD))
 	var note := UI.label("Asset packs being tested for the art pass. Switch them while playing to compare.", 16, UI.COLOR_DIM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(note)
@@ -196,9 +199,24 @@ func _cycle_row(grid: GridContainer, text: String, key: String, options: Array) 
 	b.pressed.connect(func():
 		_settings[key] = options[(index.call() + 1) % options.size()][0]
 		show.call()
-		changed.emit())
+		changed.emit()
+		if key == "ui_art":
+			_rebuild_lab.call_deferred())   # show the new menu look at once
 	grid.add_child(b)
+	b.set_meta("key", key)
 	return b
+
+
+## Builds the Art lab again in the menu look just picked, focus kept on
+## the "Menus and HUD" row.
+func _rebuild_lab() -> void:
+	for c in get_children():
+		c.queue_free()
+	await get_tree().process_frame
+	_build_lab(UI.menu_column(self, 0.94, 10))
+	for b in find_children("*", "Button", true, false):
+		if b.get_meta("key", "") == "ui_art":
+			b.grab_focus()
 
 
 func _name_label(text: String) -> Label:

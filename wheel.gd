@@ -74,11 +74,7 @@ func setup(cards: Array, title: String, subtitle: String, respins: int, nudge: b
 
 func _ready() -> void:
 	layer = 10
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.02, 0.93)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dim)
+	UI.backdrop(self, 0.93)
 
 	var title := UI.neon_label(_title, 40, UI.COLOR_BOSS if _boss else Color(0.2, 0.95, 1.0), 6, false)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -221,7 +221,7 @@ func _small_button(text: String, color: Color, size: Vector2) -> Button:
 	UI.style_button(b, color)
 	for side in ["left", "right", "top", "bottom"]:
 		for state in ["normal", "hover", "pressed", "focus"]:
-			(b.get_theme_stylebox(state) as StyleBoxFlat).set("content_margin_" + side, 4)
+			(b.get_theme_stylebox(state) as StyleBox).set("content_margin_" + side, 4)
 	return b
 
 

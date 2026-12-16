@@ -45,8 +45,8 @@ const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
 		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original",
-		arena = "blender", marks = "blender", effects = "blender", paddle_art = "classic"}
-		# from sfx_pack on: Art lab (sfx.gd, music.gd, arena floor + rails, opponent paddles, effects, paddles & ball)
+		arena = "blender", marks = "blender", effects = "blender", paddle_art = "classic", ui_art = "blender"}
+		# from sfx_pack on: Art lab (sfx.gd, music.gd, arena floor + rails, opponent paddles, effects, paddles & ball, menus and HUD)
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -345,6 +345,8 @@ func _ready() -> void:
 	ai_upgrades_label = _make_label(16, Vector2(-20, 40), Color(COLOR_AI, 0.7), HORIZONTAL_ALIGNMENT_RIGHT)
 	score_label = _make_label(18, Vector2(0, 100), Color(1.0, 0.85, 0.3, 0.8))
 	score_label.pivot_offset = score_label.size / 2.0
+	for l in [match_label, coins_label, upgrades_label, active_label, ai_upgrades_label, score_label]:
+		UIStyle.hud_plate(l)           # Blender glass plates behind the HUD text
 	_build_paddles()
 	save.load_file()
 	if not save.data.has("combos_found"):
@@ -586,6 +588,7 @@ func _apply_settings() -> void:
 	music.set_pack(settings.music_pack)
 	if background != null:
 		background.queue_redraw()      # Art lab: arena floor
+	UIStyle.art = settings.get("ui_art", "blender") != "classic"   # Art lab: menus and HUD (next screen opened)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
@@ -3395,12 +3398,10 @@ func _show_run_end_buttons(won: bool) -> void:
 ## one at a time. A won run also gets fireworks in the floor's colour.
 func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	var accent: Color = _floor_tint() if won else COLOR_LOSE
-	var dim := ColorRect.new()
-	dim.color = Color(COLOR_BG, 0.55 if won else 0.8)
-	dim.size = FIELD
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(dim)
-	layer.move_child(dim, 0)
+	var n := layer.get_child_count()
+	UIStyle.backdrop(layer, 0.55 if won else 0.8)
+	for i in layer.get_child_count() - n:     # under the buttons
+		layer.move_child(layer.get_child(layer.get_child_count() - 1), 0)
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 10)
