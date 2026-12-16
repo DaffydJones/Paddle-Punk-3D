@@ -380,7 +380,16 @@ func _ready() -> void:
 ## Also gamepad A / B on the menus' accept / back (Dave, Dec 12): Godot
 ## 4.7's default ui_accept and ui_cancel are keyboard only, so pads could
 ## move around menus but not press anything.
+## WASD moves around menus like the arrow keys (Dave, Dec 16): Godot's
+## default ui_left / right / up / down are arrows only.
 func _add_active_input() -> void:
+	for pair in [["ui_left", KEY_A], ["ui_right", KEY_D], ["ui_up", KEY_W], ["ui_down", KEY_S]]:
+		var has_key := InputMap.action_get_events(pair[0]).any(
+				func(e): return e is InputEventKey and e.physical_keycode == pair[1])
+		if not has_key:
+			var k := InputEventKey.new()
+			k.physical_keycode = pair[1]
+			InputMap.action_add_event(pair[0], k)
 	for pair in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
 		var has_pad := InputMap.action_get_events(pair[0]).any(
 				func(e): return e is InputEventJoypadButton and e.button_index == pair[1])

@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.10 | Dec 16 | WASD moves around the menus |
 | 2.0.9 | Dec 16 | Blender paddles on the wheel, map and Compendium |
 | 2.0.8 | Dec 16 | Blender art for the menus and HUD |
 | 2.0.7 | Dec 16 | Blender art for everything in a match |
@@ -239,6 +240,11 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## 2.0.10: WASD moves around the menus (Dec 16)
+
+- **Dave:** "a and d ain't program": A and D should work as left and right in the menus.
+- **Claude:** added W, A, S and D to Godot's ui_up / ui_left / ui_down / ui_right in `main.gd _add_active_input` (by physical key), so WASD does everything the arrow keys do in menus: moving focus, sliders, the heat picker and versus setup. The game has no text fields, so no letters are lost. Matches still read W/S directly for the paddle.
 
 ## 2.0.9: Blender paddles on the wheel, map and Compendium (Dec 16)
 
