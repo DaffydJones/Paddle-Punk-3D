@@ -66,6 +66,41 @@ To change the look, edit the colour constants at the top, `neon_tube_mat`
 `compare_mockup.py` (needs Pillow) builds the comparison images in
 `renders/` from an in-game screenshot.
 
+## Store and key art
+
+`paddle_punk_key_art.py` renders the itch.io page art and the Steam capsule
+set from one 3D scene: the view from behind the player's paddle down a
+neon-grid arena, a split shot (two balls with trails) flying off the paddle in
+a burst of sparks, the opponent at the far end, glowing rails, a wet
+reflective floor running to a skyline of dark towers. The PADDLE PUNK logo is
+Neon Sans (the game's title font) as neon tubes on a dark chrome backing,
+rendered separately on a transparent background and laid over each format.
+
+    python tools/blender/paddle_punk_key_art.py docs/store-art            # everything
+    python tools/blender/paddle_punk_key_art.py docs/store-art steam_main # one format
+    PP_PREVIEW=0.4 python tools/blender/paddle_punk_key_art.py /tmp/ka    # quick look
+
+| Format key | Files | Size |
+|---|---|---|
+| `itch_cover` | `itch/paddle-punk-cover.png`, `@2x` | 630 x 500, 1260 x 1000 |
+| `itch_banner` | `itch/paddle-punk-banner.png`, `@2x` | 960 x 300, 1920 x 600 |
+| `itch_background` | `itch/paddle-punk-background.png` | 1920 x 1080 (dimmed, no logo) |
+| `steam_header` | `steam/header_capsule_920x430.png` | 920 x 430 |
+| `steam_small` | `steam/small_capsule_462x174.png` | 462 x 174 |
+| `steam_main` | `steam/main_capsule_1232x706.png` | 1232 x 706 |
+| `steam_vertical` | `steam/vertical_capsule_748x896.png` | 748 x 896 |
+| `steam_library_capsule` | `steam/library_capsule_600x900.png` | 600 x 900 |
+| `steam_library_hero` | `steam/library_hero_3840x1240.png` | 3840 x 1240 (no logo, as Steam asks) |
+| `steam_library_logo` | `steam/library_logo_1280x720.png` | 1280 x 720, transparent |
+| `steam_page_background` | `steam/page_background_1438x810.png` | 1438 x 810 (optional, dimmed) |
+
+Each format has its own camera and logo spot in `FORMATS` at the top of the
+script. The scene is built in `build_scene` (move the balls, trails and
+paddles there); colours are the game's (main.gd). Bloom, tone and the dark
+halo behind the logo are done in numpy after the render. The arena is drawn
+28% shorter than the game's so the far paddle reads. All 13 files take about
+15 minutes on 4 CPU cores.
+
 ## Menus and HUD (2.0.8)
 
 `ui_art.py` renders the menu and HUD art into `assets/art/ui/` (uses the

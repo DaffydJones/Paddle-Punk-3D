@@ -225,6 +225,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** rendered a dark metal-tile floor with grooves on the game's 48 px grid and bolts, lit by a soft pool in the middle, and drew it under the existing grid, walls and midline, so each floor keeps its colour. About twice as bright as the old near-black, still well under the ball.
 - **On its own:** left the coloured grid, walls and midline code-drawn (not baked into the image) so the floor tints and The Eclipse keep working; dimmed the floor to 15% during The Eclipse; added an Art lab switch ("Arena floor": Metal tiles or Classic grid); saved the floor as a 150 KB JPEG to keep the web build small; kept the Blender scripts and test renders in `tools/blender/` (hidden from Godot) so Dave's home computer can re-render them.
 
+## Blender store and key art (Dec 16)
+
+- **Dave:** "do the entire game" in Blender, UI and everything, split across threads. This thread's part: the itch page art and the Steam capsule set.
+- **Claude:** scripted one Blender scene (`tools/blender/paddle_punk_key_art.py`): the view from behind the player's cyan paddle down a neon-grid arena, a split shot of two balls with trails flying off the paddle in a burst of sparks, the magenta opponent at the far end, glowing rails, a wet reflective floor and a skyline of dark towers. The logo is Neon Sans, the game's title font, as neon tubes (PADDLE cyan, PUNK magenta) on a dark chrome backing. All built from primitives, procedural shaders and the game's own fonts; no outside or AI-made art.
+- **Claude:** rendered 13 files from it: the itch cover (630 x 500 and 2x), banner (960 x 300 and 2x, with the tagline) and page background, and Steam's header, small, main, vertical and library capsules, the 3840 x 1240 library hero (no logo, as Steam asks), the transparent library logo and the optional page background. In `docs/store-art/` and the project files.
+- **On its own:** drew the arena 28% shorter than the game's so the far paddle reads at capsule size; dimmed and desaturated the two page backgrounds so text stays readable on them; put a soft dark halo behind the logo on the busy formats; added Steam's optional page background, which wasn't on the list.
+
 ## 2.0.7: Blender art for everything in a match (Dec 16, PR 29)
 
 - **Dave:** "that's what we are doing from now on", then "do the entire game … UI everything", "merge and push". The work was split: this thread did everything inside a match; other threads took menus and store art.
@@ -303,6 +310,7 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | Opponents play two heats higher (2.0.5) | Dave asked, Claude proposed | Built |
 | Dec 16 | Art direction: Blender for backgrounds, menu and store art; paddles and ball stay code-drawn | Dave asked, Claude tested and recommended | Approved |
 | Dec 16 | Blender arena floor in the game, with an Art lab switch (2.0.6) | Dave | Built |
+| Dec 16 | Blender-rendered itch art and Steam capsule set | Dave asked, Claude designed | Built, waiting on Dave's review |
 | Dec 16 | Blender art for everything in a match (floors, rails, opponent paddles, blocks, effects); Blender paddle and ball as an option | Dave | Built |
 
 ## What's next
