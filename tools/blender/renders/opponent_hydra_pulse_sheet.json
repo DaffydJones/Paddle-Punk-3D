@@ -1,0 +1,8 @@
+{
+  "frame_width": 144,
+  "frame_height": 320,
+  "frames": 8,
+  "fps": 12,
+  "scale": 2.0,
+  "note": "One row, left to right. Size is in PNG pixels; divide by scale for game pixels."
+}

@@ -1,6 +1,6 @@
 # Paddle Punk devlog
 
-Dec 14, 2026 · by Dave, written with Claude
+Dec 14, 2026 (updated Dec 16) · by Dave, written with Claude
 
 Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental arcade game in about four weeks, through 19 pull requests and about a dozen uploads to itch.io. Dave designs, playtests and decides; Claude, an AI assistant, writes most of the code and docs, drafts proposals and builds what Dave approves. This devlog goes version by version and says who proposed each thing, what Dave approved or dropped, and what Claude did without being asked.
 
@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.6 | Dec 16 | Blender-rendered arena floor |
 | 2.0.2 | Dec 12–14 | Neon Sans, Art lab, split basics, gamepad menus, new itch page |
 | 2.0.1 | Dec 11 | Faster wheel, radial tree, Spark gates, node descriptions |
 | 2.0.0 | Dec 11 | Incremental pivot: wheel, skill tree, coins and boss Sparks |
@@ -213,6 +214,15 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Dave:** asked how often heat 0 opponents would still misread the ball (12% on floors 1–2, none on floor 3, down from 25% everywhere), then picked two tiers harder.
 - **Claude:** opponents now play as if the heat were 2 higher (tiers, Elite upgrades, Elite bosses); score, Sparks and unlocks keep the real heat. The same bot now clears loop 1 29% of the time.
 
+## 2.0.6: a Blender-rendered arena floor (Dec 16, PR 28)
+
+- **Dave:** having learned about Blender on another project, asked whether it could replace bought visual assets (everything except sound and music), and whether it can turn 3D models into 2D sprites.
+- **Claude:** explained there is no one-click converter, but an orthographic camera on a transparent background does the same job, and offered test renders. **Dave:** "Let's try".
+- **Claude:** scripted Blender (5.3.1, run without a window) to build and render a player paddle, a ball with a 12-frame spin sheet, The Hydra with a pulse sheet and a 6-frame paddle hit flash, and an arena background, all from primitives and procedural shaders (no outside or AI-made art). It showed them next to in-game screenshots and gave its verdict: up close the 3D detail wins, but at play size a 16 px paddle mostly reads as a glowing bar, so Blender pays off most for backgrounds, menu art and store art.
+- **Dave approved:** backgrounds, menu art and store art come from Blender; paddles and the ball stay code-drawn; sound and music still come from packs. Then "yes" to a darker arena background in the game.
+- **Claude:** rendered a dark metal-tile floor with grooves on the game's 48 px grid and bolts, lit by a soft pool in the middle, and drew it under the existing grid, walls and midline, so each floor keeps its colour. About twice as bright as the old near-black, still well under the ball.
+- **On its own:** left the coloured grid, walls and midline code-drawn (not baked into the image) so the floor tints and The Eclipse keep working; dimmed the floor to 15% during The Eclipse; added an Art lab switch ("Arena floor": Metal tiles or Classic grid); saved the floor as a 150 KB JPEG to keep the web build small; kept the Blender scripts and test renders in `tools/blender/` (hidden from Godot) so Dave's home computer can re-render them.
+
 ## Decision ledger
 
 Every sourced decision in one place, oldest first. **From** is who proposed it; **Outcome** is where it stands today.
@@ -275,6 +285,8 @@ Every sourced decision in one place, oldest first. **From** is who proposed it; 
 | Dec 14 | Ball twice as fast, cap doubled too (2.0.3) | Dave asked, Claude measured | Replaced later |
 | Dec 14 | Ball +50% instead (serve 630, cap 1,425; 2.0.4) | Dave | Built |
 | Dec 14 | Opponents play two heats higher (2.0.5) | Dave asked, Claude proposed | Built |
+| Dec 16 | Art direction: Blender for backgrounds, menu and store art; paddles and ball stay code-drawn | Dave asked, Claude tested and recommended | Approved |
+| Dec 16 | Blender arena floor in the game, with an Art lab switch (2.0.6) | Dave | Built |
 
 ## What's next
 

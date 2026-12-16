@@ -43,7 +43,8 @@ const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
-		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original"}   # last three: Art lab (sfx.gd, music.gd)
+		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original",
+		arena = "blender"}   # last four: Art lab (sfx.gd, music.gd, arena floor)
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -137,6 +138,7 @@ var music := Music.new()
 var steam := SteamScript.new()     # achievements; does nothing without GodotSteam / Steam
 var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted when drawn)
 var vignette_tex: GradientTexture2D  # darkens the field's edges
+var floor_tex: Texture2D           # Blender-rendered arena floor (tools/blender/paddle_punk_sprites.py)
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
 var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
 var screen_flash := 0.0            # goal: brief full-field flash in the scorer's colour
@@ -580,6 +582,8 @@ func _apply_settings() -> void:
 	Sfx.set_volume(Sfx.BUS_MUSIC, settings.music)
 	sfx.set_packs(settings.sfx_pack, settings.ui_sounds)
 	music.set_pack(settings.music_pack)
+	if background != null:
+		background.queue_redraw()      # Art lab: arena floor
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
@@ -4126,8 +4130,9 @@ func _draw_tracer(b: Ball) -> void:
 		draw_circle(b.pos.lerp(end, (i + 0.5) / maxf(dots, 1)), 2.0, color)
 
 
-## The glow and vignette, made once from gradients (no image files).
+## The glow and vignette, made once from gradients, and the arena floor.
 func _make_art_textures() -> void:
+	floor_tex = load("res://assets/art/arena_floor.jpg")
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -4156,10 +4161,14 @@ func _floor_tint() -> Color:
 	return FLOOR_TINTS[clampi((floor_number - 1) / 2, 0, FLOOR_TINTS.size() - 1)]
 
 
-## Background layer: a faint grid in the floor's tint, darker toward the
-## edges. Drawn on its own node so the vignette never dims the labels.
+## Background layer: the Blender-rendered metal floor (Art lab "Arena
+## floor"; Classic = plain black), a faint grid in the floor's tint, darker
+## toward the edges. Drawn on its own node so the vignette never dims the labels.
 func _draw_background() -> void:
 	var eclipse: bool = opponent.has("eclipse_light") and state != State.MAP
+	if floor_tex != null and settings.get("arena", "blender") == "blender":
+		var dim := 0.15 if eclipse else 1.0    # The Eclipse: the floor all but vanishes
+		background.draw_texture_rect(floor_tex, Rect2(Vector2.ZERO, FIELD), false, Color(dim, dim, dim))
 	var grid := Color(_floor_tint(), 0.0 if eclipse else GRID_ALPHA)   # The Eclipse: no grid
 	var x := GRID_STEP / 2.0
 	while x < FIELD.x:

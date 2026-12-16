@@ -31,6 +31,7 @@ const LAB_ROWS := [
 	["ui_sounds", "Menu sounds", [["off", "Off"], ["jdsherbert", "Sci-Fi UI (JDSherbert)"]]],
 	["music_pack", "Music", [["original", "Original (built in)"], ["janevo", "Synthwave & Retrowave (Janevo)"],
 			["circuit_neon", "Circuit Neon"]]],
+	["arena", "Arena floor", [["blender", "Metal tiles (Blender)"], ["classic", "Classic grid"]]],
 ]
 
 

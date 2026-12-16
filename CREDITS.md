@@ -12,5 +12,9 @@ screen) or on the store page before release.
 | Sci-Fi UI SFX Pack (FREE), JDSherbert (`assets/sfx/jdsherbert/`) | Art lab: "Sci-Fi UI" menu sounds | Commercial use OK; no sharing raw files (`LICENSE.txt` there) | **Required**, visible: "Sounds by JDSherbert – https://jdsherbert.itch.io" |
 | Synthwave & Retrowave Music Pack, Janevo (`assets/music/janevo/`) | Art lab: "Synthwave & Retrowave" music | Commercial use OK; no re-uploading the tracks on their own (`LICENSE.txt` there) | Welcome, not required: "Music by Janevo". **Tracks are in YouTube Content ID**: trailers and let's plays may get a claim; the author releases it on request (see LICENSE.txt) |
 
+Art made for the game (no outside assets, nothing AI-made): the arena floor
+(`assets/art/arena_floor.jpg`) is rendered in Blender by
+`tools/blender/paddle_punk_sprites.py` from primitives and procedural shaders.
+
 Packs still under test in the Art lab (Settings > Art lab) may be removed;
 drop their rows here when they are.
