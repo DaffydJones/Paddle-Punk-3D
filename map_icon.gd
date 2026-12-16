@@ -6,10 +6,13 @@ extends Control
 ## fades, The Twins guard their own zones). Marks show with hidden info too:
 ## they're how names-only players learn who is who by sight.
 ## Other cards get an icon: coin (shop), coin + star (the fork), check (beaten).
+## With the Art lab's opponent art on Blender (main.gd sets `art`), the
+## paddles are the match's Blender renders (match_art.gd), as in a match.
 
 const Marks := preload("res://marks.gd")
 const Opponents := preload("res://opponents.gd")
 const Settings := preload("res://settings.gd")
+const MatchArt := preload("res://match_art.gd")
 const ICON_HEIGHT := 62.0
 const PREVIEW_HEIGHT := 88.0       # opponent previews: room for a tall paddle to move
 const SCALE := 0.6                 # match pixels -> card pixels (smaller if it wouldn't fit)
@@ -21,6 +24,7 @@ var color := Color.WHITE
 var def := {}                      # paddle: the opponent (Opponents.make / make_boss)
 var _phase := 0.0                  # so two previews side by side don't move in step
 
+static var art := true             # Art lab "marks" == "blender" (main.gd); compendium.gd reads it too
 static var _glow: GradientTexture2D  # soft round glow, white -> clear (as in main.gd)
 
 
@@ -135,8 +139,13 @@ func _draw_preview() -> void:
 	for i in rects.size():
 		var r := rects[i]
 		var c := col.darkened(0.15) if def.has("shadow") and i == 1 else col
-		_game_paddle(r, c)
-		Marks.draw(self, r, id, c.a, def.get("boss", false), t)
+		if art and MatchArt.has_paddle(id):
+			# As main.gd _draw_art_paddle: the glow, then chrome and tube.
+			draw_texture_rect(_glow_tex(), r.grow(22.0), false, Color(c, c.a * 0.6))
+			MatchArt.paddle(self, r, id, c, 0.0, t)
+		else:
+			_game_paddle(r, c)
+			Marks.draw(self, r, id, c.a, def.get("boss", false), t)
 	draw_set_transform(Vector2.ZERO)
 
 

@@ -14,6 +14,8 @@ const Upgrades := preload("res://upgrades.gd")
 const TreeData := preload("res://tree.gd")
 const Paddles := preload("res://paddles.gd")
 const Marks := preload("res://marks.gd")
+const MatchArt := preload("res://match_art.gd")
+const MapIcon := preload("res://map_icon.gd")
 const UI := preload("res://ui_style.gd")
 const INPUT_DELAY := 0.3
 const COLOR_HEAD := Color(0.2, 0.95, 1.0)
@@ -32,7 +34,8 @@ var _back: Button
 var _count_label: Label
 
 
-## A small paddle with an opponent's mark, as it looks in a match.
+## A small paddle with an opponent's mark, as it looks in a match (the
+## Blender render when the Art lab's opponent art is on).
 class MarkSwatch extends Control:
 	var id := ""
 	var color := Color.WHITE
@@ -43,6 +46,9 @@ class MarkSwatch extends Control:
 		var r := Rect2(Vector2(4, (size.y - 56.0) / 2.0), Vector2(14, 56))
 		if not seen:
 			draw_rect(r, COLOR_UNSEEN, false, 1.5)
+			return
+		if MapIcon.art and MatchArt.has_paddle(id):     # Art lab "Opponents": Blender
+			MatchArt.paddle(self, r, id, color, 0.0, 0.0)
 			return
 		draw_rect(r, color)
 		Marks.draw(self, r, id, 1.0, boss, 0.0)

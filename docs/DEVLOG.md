@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.9 | Dec 16 | Blender paddles on the wheel, map and Compendium |
 | 2.0.8 | Dec 16 | Blender art for the menus and HUD |
 | 2.0.7 | Dec 16 | Blender art for everything in a match |
 | 2.0.6 | Dec 16 | Blender-rendered arena floor |
@@ -238,6 +239,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## 2.0.9: Blender paddles on the wheel, map and Compendium (Dec 16)
+
+- **Dave:** "continue the art update with Blender. The preview on the spinning wheel are still in the old art."
+- **Claude:** the wheel's live opponent previews (`map_icon.gd`) now draw the same Blender paddles as a match (`match_art.gd`): chrome, the lit tube in the opponent's colour, its mark, the animated Pendulum, Tide and Vortex, boss spikes and Elite orange. They still move the way the opponent moves (Twins in their zones, Hydra pieces, Blinker hops, Phantom fades). No new renders: it reuses the 2.0.7 paddle art.
+- **On its own:** did the same for the Compendium's opponent and boss swatches, which were the last old paddles on screen. Both follow the Art lab's "Opponents" row, so Classic brings back the flat look everywhere at once. Added `scripts/shot_wheel.gd` for before / after screenshots (`docs/ui-art/wheel-previews-before-after.png`).
 
 ## 2.0.8: Blender art for the menus and HUD (Dec 16, PR 30)
 

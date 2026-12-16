@@ -39,6 +39,7 @@ const Sfx := preload("res://sfx.gd")
 const Music := preload("res://music.gd")
 const Marks := preload("res://marks.gd")
 const MatchArt := preload("res://match_art.gd")
+const MapIcon := preload("res://map_icon.gd")
 const Compendium := preload("res://compendium.gd")
 const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
@@ -589,6 +590,7 @@ func _apply_settings() -> void:
 	if background != null:
 		background.queue_redraw()      # Art lab: arena floor
 	UIStyle.art = settings.get("ui_art", "blender") != "classic"   # Art lab: menus and HUD (next screen opened)
+	MapIcon.art = _art("marks")      # Art lab: opponent previews (wheel, map, compendium)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
