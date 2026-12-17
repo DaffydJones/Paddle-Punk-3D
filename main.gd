@@ -95,6 +95,8 @@ const TWINS_OVERLAP := 0.05       # The Twins' zones overlap by this much of the
 const UIStyle := preload("res://ui_style.gd")
 const RUN_END_INPUT_DELAY := 0.6
 const MESSAGE_MARGIN := 60.0       # side margin for the centre message
+const MESSAGE_Y := 384.0           # the centre message (FIELD.y / 2 + 60)
+const MESSAGE_Y_WON := 476.0       # under your paddle on the match-won shot
 const BARRIER_X := 28.0            # Barrier sits this far in front of the goal line (behind the paddle)
 const SHIELD_X := 14.0             # Shield Wall sits this far in front of the goal line
 
@@ -347,10 +349,12 @@ func _ready() -> void:
 		l.add_theme_constant_override("shadow_offset_x", 0)
 		l.add_theme_constant_override("shadow_offset_y", 0)
 		l.pivot_offset = l.size / 2.0
-	message_label = _make_label(32, Vector2(0, FIELD.y / 2.0 + 60), COLOR_FG)
+	message_label = _make_label(32, Vector2(0, MESSAGE_Y), COLOR_FG)
 	message_label.position.x = MESSAGE_MARGIN          # long twists wrap instead of running off screen
 	message_label.size.x = FIELD.x - 2.0 * MESSAGE_MARGIN
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message_label.add_theme_constant_override("outline_size", 10)   # 3D: reads over the lit arena
+	message_label.add_theme_color_override("font_outline_color", Color(0.03, 0.0, 0.08, 0.85))
 	match_label = _make_label(18, Vector2(20, 14), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
 	coins_label = _make_label(18, Vector2(-20, 14), Upgrades.TYPE_COLORS["Economy"], HORIZONTAL_ALIGNMENT_RIGHT)
 	upgrades_label = _make_label(16, Vector2(20, FIELD.y - 34), Color(COLOR_FG, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
@@ -3647,6 +3651,9 @@ func _update_labels() -> void:
 		ai_names.append(Upgrades.ALL[id].name)
 	ai_upgrades_label.text = ""      # names only: what the opponent holds is found out in play
 
+	# 3D: the match-won camera frames your paddle in the middle, so the
+	# message drops onto the floor below it there.
+	message_label.position.y = MESSAGE_Y_WON if state == State.MATCH_WON else MESSAGE_Y
 	match state:
 		State.MAP:
 			message_label.text = ""
