@@ -8,9 +8,11 @@ signal play
 signal skill_tree                  # the skill tree: Upgrades and Loadout tabs
 signal compendium                  # everything met, taken and found (compendium.gd)
 signal settings_requested
+signal classic_toggled             # Classic Mode on / off (the 2D view)
 signal quit_game
 
 const UI := preload("res://ui_style.gd")
+const Settings := preload("res://settings.gd")
 const COLOR_TITLE := Color(0.2, 0.95, 1.0)
 const COLOR_SUB := Color(1.0, 0.25, 0.75)
 const INPUT_DELAY := 0.3
@@ -31,7 +33,8 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var marquee := UI.title_marquee(title)        # Blender marquee behind it (classic: just the text)
 	column.add_child(marquee)
-	# Paddle Punk 3D: a magenta neon "3D" tag on the marquee's corner.
+	# Paddle Punk 3D: a magenta neon "3D" tag on the marquee's corner
+	# (not in Classic Mode).
 	var tag := UI.label("3D", 46, Color(1.0, 0.25, 0.75))
 	tag.add_theme_color_override("font_shadow_color", Color(1.0, 0.25, 0.75, 0.6))
 	tag.add_theme_constant_override("shadow_outline_size", 16)
@@ -40,7 +43,8 @@ func _ready() -> void:
 	tag.position = Vector2(574, 70)
 	tag.rotation = -0.14
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marquee.add_child(tag)
+	if not Settings.classic:
+		marquee.add_child(tag)
 	var sub := UI.label("every point counts  ·  one loss ends the game  ·  come back stronger", 18, COLOR_SUB)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)
@@ -50,7 +54,14 @@ func _ready() -> void:
 	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
 	_add(column, "Skill tree", Color(0.45, 1.0, 0.5), skill_tree)
 	_add(column, "Compendium", Color(1.0, 0.85, 0.3), compendium)
-	_add(column, "Settings", UI.COLOR_DIM, settings_requested)
+	# Settings and Classic Mode share a row (a sixth full-size button would
+	# run off the bottom). In Classic Mode the button goes back to 3D.
+	var pair := HBoxContainer.new()
+	pair.alignment = BoxContainer.ALIGNMENT_CENTER
+	pair.add_theme_constant_override("separation", 8)
+	_add(pair, "Settings", UI.COLOR_DIM, settings_requested, Vector2(156, 54), 20)
+	_add(pair, "3D Mode" if Settings.classic else "Classic Mode", COLOR_SUB, classic_toggled, Vector2(156, 54), 20)
+	column.add_child(pair)
 	if not OS.has_feature("web"):
 		_add(column, "Quit", UI.COLOR_BOSS, quit_game)
 	var version := UI.label(str(ProjectSettings.get_setting("application/config/version", "")), 14, UI.COLOR_DIM)
@@ -64,12 +75,16 @@ func _ready() -> void:
 	_buttons[0].grab_focus()
 
 
-func _add(column: VBoxContainer, text: String, color: Color, sig: Signal) -> void:
-	var b := UI.menu_button(text, color, Vector2(320, 54), 24)
+func _add(column: BoxContainer, text: String, color: Color, sig: Signal,
+		size := Vector2(320, 54), font_size := 24) -> void:
+	var b := UI.menu_button(text, color, size, font_size)
 	b.pressed.connect(func(): sig.emit())
-	var row := CenterContainer.new()
-	row.add_child(b)
-	column.add_child(row)
+	if column is HBoxContainer:
+		column.add_child(b)        # a pair in one row
+	else:
+		var row := CenterContainer.new()
+		row.add_child(b)
+		column.add_child(row)
 	_buttons.append(b)
 
 

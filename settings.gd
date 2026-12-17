@@ -12,3 +12,8 @@ static var release := false
 ## Reduce flashing (Settings): no full-field goal flash, softer hit and goal
 ## flashes, and The Blinker's fast flicker becomes a slow pulse.
 static var reduce_flashing := false
+
+## Classic Mode (title screen): the original 2D view, seen from above, with
+## up / down steering and the 2D menus. Off = the 3D arena (the main game).
+## Same save, progress and achievements either way.
+static var classic := false
