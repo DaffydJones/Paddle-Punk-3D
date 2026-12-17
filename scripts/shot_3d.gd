@@ -40,11 +40,11 @@ func _run():
 	await create_timer(1.0).timeout
 	for i in 3:
 		main._spawn_sparks(Vector2(300 + 120 * i, 200 + 110 * i), Vector2(-1, 0.3 * (i - 1)), Color(0.2, 0.95, 1.0), 14)
-	main.goal_flash[1] = 1.0
-	await create_timer(0.08).timeout
+	main._on_goal(0, main.balls[0] if main.balls.size() > 0 else null)
+	await create_timer(0.1).timeout
 	await _shot("fx-sparks-goal")
 	main._spawn_sparks(Vector2(120, 324), Vector2(1, 0), Color(1.0, 0.3, 0.8), 16)
-	main.goal_flash[0] = 1.0
+	main._on_goal(1, main.balls[0] if main.balls.size() > 0 else null)
 	await create_timer(0.12).timeout
 	await _shot("fx-own-goal")
 	# Menus in 3D: the opponent wheel's drum, spinning then landed.

@@ -469,53 +469,31 @@ def build_set():
     ring = pp.add_box("PostRing", (14.6 * U, 14.6 * U, 1.0 * U), (0, 0, 5 * U))
     ring.data.materials.append(pp.emission_mat("PostRingMat", (1, 1, 1), 1.0))
     pieces.append(ring)
-    pieces += build_gate()
+    pieces += build_laser_emitter()
     return pieces
 
 
-def build_gate():
-    """The gate over the far goal line: two chrome pylons, a beam with a
-    centre sign, braces. Spans Blender Y (across the field); its front (toward
-    the camera) is -X. "Gate" is chrome, "GateGlow" is white (tinted in game
-    with the opponent's colour, flaring on a goal)."""
-    half, top = 3.56, 1.55
-    metal = chrome("GateChrome", (0.06, 0.06, 0.08), 0.2)
-    glow_m = pp.emission_mat("GateGlowMat", (1, 1, 1), 1.0)
-    body, glow = [], []
-    for sy in (-1.0, 1.0):
-        y = sy * half
-        body.append(pp.add_box("Pylon", (0.24, 0.24, top + 0.1), (0, y, (top + 0.1) / 2), bevel=0.025, segments=2))
-        body.append(pp.add_box("Foot", (0.38, 0.38, 0.08), (0, y, 0.04), bevel=0.015, segments=2))
-        # A brace from pylon to beam, on the inside.
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, y - sy * 0.32, top - 0.3))
-        br = bpy.context.active_object
-        br.scale = (0.08, 0.06, 0.9)
-        br.rotation_euler.x = sy * math.radians(-45)
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        body.append(br)
-        # Lit strips: up the front of each pylon, and a ring near the foot.
-        glow.append(pp.add_box("PylonStrip", (0.02, 0.05, top - 0.25), (-0.125, y, (top - 0.25) / 2 + 0.15)))
-        glow.append(pp.add_box("PylonRing", (0.25, 0.25, 0.025), (0, y, 0.22)))
-    body.append(pp.add_box("Beam", (0.2, 2 * half + 0.24, 0.17), (0, 0, top + 0.06), bevel=0.02, segments=2))
-    body.append(pp.add_box("Sign", (0.08, 1.7, 0.36), (-0.04, 0, top - 0.05), bevel=0.02, segments=2))
-    glow.append(pp.add_box("BeamStrip", (0.02, 2 * half - 0.3, 0.025), (-0.105, 0, top - 0.005)))
-    glow.append(pp.add_box("BeamUnder", (0.06, 2 * half - 0.3, 0.015), (0, 0, top - 0.03)))
-    # Chevrons on the sign, pointing at the goal line below.
-    for i in range(-3, 4):
-        for side in (-1, 1):
-            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(-0.085, i * 0.2 + side * 0.045, top - 0.05))
-            c = bpy.context.active_object
-            c.scale = (0.015, 0.11, 0.025)
-            c.rotation_euler.x = side * math.radians(40)
-            bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-            glow.append(c)
-    g = _join(body, "Gate")
-    g.data.materials.clear()
-    g.data.materials.append(metal)
-    gl = _join(glow, "GateGlow")
-    gl.data.materials.clear()
-    gl.data.materials.append(glow_m)
-    return [g, gl]
+def build_laser_emitter():
+    """A small floor emitter at each end of a goal line: a low chrome housing
+    with a lit lens facing along -Y (across the field, toward the other end
+    of the line; the game turns the opposite one round). "LaserEmitter" is
+    chrome, "LaserLens" white (tinted in game)."""
+    U = 0.01
+    body = []
+    body.append(pp.add_box("EmitterBase", (14 * U, 12 * U, 2 * U), (0, 0, 1 * U), bevel=0.6 * U, segments=2))
+    body.append(pp.add_box("EmitterHood", (9 * U, 8 * U, 5 * U), (0, 1.5 * U, 4 * U), bevel=1.2 * U, segments=3))
+    # Fins either side of the hood.
+    for sx in (-1, 1):
+        body.append(pp.add_box("EmitterFin", (1 * U, 9 * U, 4 * U), (sx * 5.5 * U, 1 * U, 3.5 * U), bevel=0.3 * U, segments=1))
+    e = _join(body, "LaserEmitter")
+    e.data.materials.clear()
+    e.data.materials.append(chrome("EmitterChrome", (0.08, 0.08, 0.1), 0.18))
+    lens = pp.add_box("LaserLens", (5 * U, 1.2 * U, 2.2 * U), (0, -2.6 * U, 3.2 * U), bevel=0.5 * U, segments=2)
+    strip = pp.add_box("LensStrip", (12 * U, 0.8 * U, 0.6 * U), (0, -5.6 * U, 2.1 * U))
+    l = _join([lens, strip], "LaserLens")
+    l.data.materials.clear()
+    l.data.materials.append(pp.emission_mat("LaserLensMat", (1, 1, 1), 1.0))
+    return [e, l]
 
 
 def export_set():
