@@ -44,7 +44,7 @@ Tests: `scripts/loop_test.gd` (tree, gates, wheel slowdown, one loop, coins and 
 
 ## Information shown: design build vs. finished game
 
-**Dec 17 (Dave): the Design info option is gone.** The game always plays names-only, except the skill tree (every node keeps its short description) and the end-of-loop twist picker (each choice shows a short, precise description). The rest of this section is history.
+**Dec 17, 2.0.14 (Dave): the Design info switch is gone.** Everyone sees the same thing: short one-line descriptions on skill tree nodes, combos and loop twist cards (like any incremental game), and names only for opponents and bosses (no twist text, tier, Phase 2 text or borrowed / copied upgrades). The table above is history. (Ported to 3D Dec 17; in 3D, Big Guns, Cramped and Wobble say "wider", "narrower" and "side to side", since the paddles run across the screen.)
 
 **The current build shows as much information as possible on purpose: exact numbers, twists, phases, unlock conditions and tuning values.** That makes playtesting and balancing fast. **The finished product will remove a lot of it.** Players should discover and learn through gameplay: what an opponent does, how upgrades combine, when a boss changes phase, what unlocks what.
 
@@ -97,7 +97,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 
 **Hook pass (Dec 3):** every opponent and boss has its own paddle mark (bricks for The Wall, a scope for The Sniper, teeth for The Leech, a keyhole for The Gatekeeper…; bosses also wear gold spikes on their back edge), so players learn who is who by sight while info stays names-only. Screen changes (map, shop, upgrade pick, match) uncover the new screen with a quick wipe in the floor's colour. Run over / run won is a results panel: big title, who ended the run (or was beaten), floor, matches, heat and build, then each unlock and reward revealed on its own line; a won run adds fireworks. Until the player first uses an Active, each match opens with how to use it ("press Space, left click or gamepad A… it recharges after each use"). The Fortress is never the floor 1 boss (it can still be floor 2's), because it was the hardest first boss in the bot sweep.
 
-**Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, design info (FULL/HIDDEN) and a controls list, all saved. Esc on the pre-run screen goes back to the title.
+**Menus (built Nov 25):** the game opens on a title screen (Play, Settings, Quit; no Quit in the web build). Esc or gamepad Start pauses during a match or on the map, and switching away from the window pauses too. The pause menu offers Resume, Settings, Save and quit to title, and Quit game. Settings are master, sound effects and music volume, screen shake strength, fullscreen, reduce flashing and a controls list (the design info switch was removed Dec 17), all saved. Esc on the pre-run screen goes back to the title.
 
 **1.3.1 map polish (Dec 10, PR 13):** names-only map cards with live opponent previews (`map_icon.gd`); 2.0 reuses the previews on the wheel's cards.
 
@@ -186,7 +186,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 
 ## Loop twists (Dec 9, built)
 
-**Each loop clear offers 1 of 3 twists, or Skip. A twist lasts the rest of the game, only makes it harder, and adds +0.5 to the score multiplier.** Dave approved all 15 and the rules on Dec 9 (doc "Paddle Punk loop twists and map events", https://claude.ai/artifact/Gk2sEE2mHUzsBcKyJMc67N): names only on the cards (design info shows the line), skippable, offered from the first clear on. Data in `twists.gd`, picker `twist_picker.gd`; held twists show on the HUD build line, in the run summary and the saved run.
+**Each loop clear offers 1 of 3 twists, or Skip. A twist lasts the rest of the game, only makes it harder, and adds +0.5 to the score multiplier.** Dave approved all 15 and the rules on Dec 9 (doc "Paddle Punk loop twists and map events", https://claude.ai/artifact/Gk2sEE2mHUzsBcKyJMc67N): each card shows the twist's one-line description (Dave, Dec 17; was names only), skippable, offered from the first clear on. Data in `twists.gd`, picker `twist_picker.gd`; held twists show on the HUD build line, in the run summary and the saved run.
 
 | Twist | Effect |
 | --- | --- |

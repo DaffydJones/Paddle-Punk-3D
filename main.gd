@@ -1234,8 +1234,8 @@ func _codex_add(what: String, key: String) -> void:
 	save.save_file()
 
 
-## Shows a banner with a combo's name (and what it does, with design info
-## on). 2.0: combos switch on at the start of a game, from the loadout.
+## Shows a banner with a combo's name and what it does. 2.0: combos switch
+## on at the start of a game, from the loadout.
 func _announce_combo(id: String) -> void:
 	var c: Dictionary = Upgrades.COMBOS[id]
 	run_log.append("combo: %s" % c.name)
@@ -1251,6 +1251,9 @@ func _announce_combo(id: String) -> void:
 	var title := UIStyle.label("COMBO: %s" % c.name.to_upper(), 40, Color(1.0, 0.85, 0.3))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
+	var d := UIStyle.label(c.desc, 18, UIStyle.COLOR_TEXT)
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(d)
 	add_child(layer)
 	col.modulate.a = 0.0
 	var t := layer.create_tween()

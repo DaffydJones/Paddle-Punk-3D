@@ -13,8 +13,9 @@ signal closed
 const UI := preload("res://ui_style.gd")
 const Settings := preload("res://settings.gd")
 const COLOR_HEAD := Color(0.2, 0.95, 1.0)
+const MOVE_CLASSIC := "W / S, ↑ / ↓, left stick, d-pad, mouse or touch"   # the 2D game's steering
 const CONTROLS := [
-	["Move", "A / D, ← / →, left stick, d-pad, mouse or touch"],
+	["Move", "A / D, ← / →, left stick, d-pad, mouse or touch"],   # Classic Mode: MOVE_CLASSIC instead
 	["Active upgrade", "Space, Shift, left click, gamepad A or RB, or a second finger"],
 	["Pause", "Esc, gamepad Start"],
 	["Menus", "arrow keys or WASD + Enter, gamepad, or mouse"],
@@ -59,7 +60,8 @@ func _ready() -> void:
 	column.add_child(cgrid)
 	for row in CONTROLS:
 		cgrid.add_child(UI.label(row[0], 16, UI.COLOR_TEXT))
-		cgrid.add_child(UI.label(row[1], 16, UI.COLOR_DIM))
+		var how: String = MOVE_CLASSIC if row[0] == "Move" and Settings.classic else row[1]
+		cgrid.add_child(UI.label(how, 16, UI.COLOR_DIM))
 
 	_back = UI.menu_button("Back", UI.COLOR_TEXT, Vector2(200, 46))
 	_back.pressed.connect(_close)

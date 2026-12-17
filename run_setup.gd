@@ -15,7 +15,6 @@ const Opponents := preload("res://opponents.gd")
 const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
-const Settings := preload("res://settings.gd")
 const Scoring := preload("res://scoring.gd")
 const INPUT_DELAY := 0.4           # so the key that ended the last game can't start the next
 const HISTORY_SHOWN := 5
@@ -41,6 +40,7 @@ var _continue_button: Button
 
 var _high_scores: Array = []       # high-score table, best first
 var _heat_label: Label
+var _tier_label: Label
 var _start_button: Button
 var _tree_button: Button
 var _daily_button: Button
@@ -112,6 +112,9 @@ func _ready() -> void:
 		var best_label := UI.label(best, 22, COLOR_HEAT)
 		best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(best_label)
+	_tier_label = UI.label("", 17, UI.COLOR_DIM)
+	_tier_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_tier_label)
 
 	var paddle_line := UI.label("%s  ·  change it in the skill tree's Loadout tab" % Paddles.ALL[_paddle].name,
 			18, Color(0.2, 0.95, 1.0))
@@ -154,7 +157,6 @@ func _ready() -> void:
 		saved.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		saved.custom_minimum_size.x = LINE_WIDTH
 		column.add_child(saved)
-
 
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -209,6 +211,15 @@ func _step_heat(amount: int) -> void:
 func _refresh() -> void:
 	_start_button.disabled = _buttons[0].disabled
 	_heat_label.text = str(_heat)
+	var low: String = Opponents.TIERS[Opponents.tier_for(_heat, 1)].name
+	var high: String = Opponents.TIERS[Opponents.tier_for(_heat, Opponents.ELITE_FROM_FLOOR)].name
+	var tiers := "AI: %s" % low if low == high else "AI: %s on floors 1–2, %s on floor 3" % [low, high]
+	if not _any_heat:
+		tiers = ""                 # arcade loops: heat climbs in play, nothing to explain here
+	elif _heat > _heat_unlocked:
+		tiers += "\n(God Mode: heat %d isn't unlocked yet)" % _heat
+	_tier_label.text = tiers
+	_tier_label.visible = tiers != ""
 
 
 func _history_panel() -> Control:
@@ -296,8 +307,6 @@ func _button(text: String, color: Color, size: Vector2) -> Button:
 	b.mouse_entered.connect(func(): if not b.disabled: b.grab_focus())
 	_buttons.append(b)
 	return b
-
-
 
 
 func _on_tree() -> void:
