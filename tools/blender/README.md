@@ -4,7 +4,7 @@ Started Dec 16 2026 as a test of pre-rendered 3D art. Dave's call after the
 test: backgrounds, menu art and store art come from Blender; paddles and the
 ball stay code-drawn.
 
-**In the game:** `assets/art/arena_floor.jpg`, the arena floor, drawn under the
+**In the game:** `assets/art/arena_floor.webp`, the arena floor, drawn under the
 code grid (main.gd `_draw_background`; Art lab "Arena floor" turns it off).
 Re-render it with:
 
@@ -29,6 +29,15 @@ paddle colour. Then run `godot --headless --path . --import` and
 
 **Test only** (in `renders/`, not used by the game): the sprites and the
 brighter background below. `tools/.gdignore` keeps Godot from importing them.
+
+**Scale and format (2.0.13):** everything renders at 3 PNG pixels per game
+pixel (`PP_SCALE`, default 3; `match_art.gd SCALE` must match), so the art
+stays sharp full screen up to 1440p. Opaque images (floors, menu backdrop)
+are lossless WebP, not JPEG. The game imports `assets/art/` with mipmaps and
+draws with the Linear Mipmap filter, so the big renders shrink cleanly in a
+small window. With the Flatpak Blender, give the scripts full paths:
+
+    flatpak run org.blender.Blender -b -P $PWD/tools/blender/match_art.py -- $PWD/assets/art
 
 ## What it renders
 

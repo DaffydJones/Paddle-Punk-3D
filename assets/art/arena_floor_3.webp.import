@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c15lckaf2ibng"
-path="res://.godot/imported/arena_floor_3.jpg-c88bef8f6fd327c0b0392ae40bb817fe.ctex"
+uid="uid://bv123aps0yf3b"
+path="res://.godot/imported/arena_floor_3.webp-224f41ff4d7baabfe8e6cebf8c65270d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/arena_floor_3.jpg"
-dest_files=["res://.godot/imported/arena_floor_3.jpg-c88bef8f6fd327c0b0392ae40bb817fe.ctex"]
+source_file="res://assets/art/arena_floor_3.webp"
+dest_files=["res://.godot/imported/arena_floor_3.webp-224f41ff4d7baabfe8e6cebf8c65270d.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

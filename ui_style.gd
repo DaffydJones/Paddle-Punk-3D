@@ -226,14 +226,14 @@ static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
 	parent.add_child(dim)
 	if not art:
 		return
-	for file in (["menu_backdrop.jpg", "menu_frame.png"] if scenic else ["menu_frame.png"]):
+	for file in (["menu_backdrop.webp", "menu_frame.png"] if scenic else ["menu_frame.png"]):
 		var t := TextureRect.new()
 		t.texture = art_texture(file)
 		t.set_anchors_preset(Control.PRESET_FULL_RECT)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_SCALE
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if file.ends_with(".jpg"):
+		if file.ends_with(".webp"):
 			t.modulate = Color(BACKDROP_LIGHT, BACKDROP_LIGHT, BACKDROP_LIGHT, dim_alpha)
 		parent.add_child(t)
 

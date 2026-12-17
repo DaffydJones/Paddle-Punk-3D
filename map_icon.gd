@@ -141,7 +141,7 @@ func _draw_preview() -> void:
 		var c := col.darkened(0.15) if def.has("shadow") and i == 1 else col
 		if art and MatchArt.has_paddle(id):
 			# As main.gd _draw_art_paddle: the glow, then chrome and tube.
-			draw_texture_rect(_glow_tex(), r.grow(22.0), false, Color(c, c.a * 0.6))
+			draw_texture_rect(_glow_tex(), r.grow(16.0), false, Color(c, c.a * 0.5))
 			MatchArt.paddle(self, r, id, c, 0.0, t)
 		else:
 			_game_paddle(r, c)

@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.13 | Dec 16 | Crispness pass: MSAA, 3x art, lossless floors, MSDF titles |
 | 2.0.12 | Dec 16 | Art lab removed: the final art and sound |
 | 2.0.11 | Dec 16 | Three sound packs: Neon Arcade Synth, JDSherbert FULL, more Circuit Neon |
 | 2.0.10 | Dec 16 | WASD moves around the menus |
@@ -242,6 +243,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## 2.0.13: crispness pass (Dec 16)
+
+- **Dave:** "what else can we do to make it look more crisp", then "do all of them" to Claude's list of five.
+- **Claude:** turned on 2D MSAA (4x), re-rendered all the Blender art at 3x with mipmaps and a Linear Mipmap filter, switched the floors and menu backdrop from JPEG to lossless WebP, made Neon Sans an MSDF font, and tightened the glow behind paddles. Before / after at 1920x1080: `docs/ui-art/crisp-before-after.png`.
+- **Claude:** kept the 9-slice menu frames at their old scale (their pixel size sets their on-screen size). Flagged the cost: the art grew from 3.7 MB to 18 MB, so the web build downloads more.
 
 ## 2.0.12: the final art and sound, Art lab removed (Dec 16)
 

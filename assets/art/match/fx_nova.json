@@ -1,7 +1,7 @@
 {
- "frame_width": 256,
- "frame_height": 256,
+ "frame_width": 384,
+ "frame_height": 384,
  "frames": 14,
  "fps": 30,
- "scale": 2.0
+ "scale": 3.0
 }

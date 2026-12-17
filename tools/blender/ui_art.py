@@ -13,7 +13,7 @@ come from Blender; text stays code-drawn so it's crisp):
     ui_grabber.png, ui_grabber_hot.png   slider knob
     ui_rule.png     a short neon rail with chrome end caps (under titles)
     title_plate.png the marquee behind "PADDLE PUNK" (two paddles, a ball)
-    menu_backdrop.jpg  1152 x 648: a metal floor running to a neon horizon
+    menu_backdrop.webp 3456 x 1944: a metal floor running to a neon horizon
     menu_frame.png  1152 x 648 overlay: chrome corner brackets and rails
 
 Run (Blender 4.2+, or `pip install bpy` with Python 3.13):
@@ -320,8 +320,9 @@ def render_title(out):
 def render_backdrop(out):
     """Full-screen menu backdrop: the arena's metal floor running away to
     a violet horizon, a cyan and a magenta light rail along the floor's
-    edges, a ring gate on the horizon. Kept dark (text goes on top)."""
-    S.SCALE = 1.0
+    edges, a ring gate on the horizon. Kept dark (text goes on top).
+    Rendered at 3x (S.SCALE), so it stays sharp full screen."""
+    S.SCALE = 3.0
     scene = S.reset_scene()
     scene.render.film_transparent = False
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.002, 0.01, 1.0)
@@ -392,7 +393,7 @@ def render_backdrop(out):
     cam.rotation_euler = (math.radians(84), 0, 0)
     S.link(cam)
     scene.camera = cam
-    scene.render.resolution_x, scene.render.resolution_y = S.FIELD
+    scene.render.resolution_x, scene.render.resolution_y = int(S.FIELD[0] * S.SCALE), int(S.FIELD[1] * S.SCALE)
     scene.cycles.samples = 96
     px = S.render_rgba(scene, os.path.join(out, "_raw_backdrop.png"))
     px[..., 3] = 1.0
@@ -400,15 +401,15 @@ def render_backdrop(out):
     px[..., 3] = 1.0
     path = os.path.join(out, "menu_backdrop.png")
     S.save_png(px, path)
-    # Opaque: ship it as a JPEG (the PNG is only a step).
+    # Opaque: ship it as lossless WebP (the PNG is only a step).
     img = bpy.data.images.load(path)
-    img.file_format = "JPEG"
-    scene.render.image_settings.file_format = "JPEG"
+    img.file_format = "WEBP"
+    scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.color_mode = "RGB"
-    scene.render.image_settings.quality = 90
-    img.save_render(os.path.join(out, "menu_backdrop.jpg"), scene=scene)
+    scene.render.image_settings.quality = 100
+    img.save_render(os.path.join(out, "menu_backdrop.webp"), scene=scene)
     os.remove(path)
-    print("wrote", os.path.join(out, "menu_backdrop.jpg"))
+    print("wrote", os.path.join(out, "menu_backdrop.webp"))
 
 
 def render_frame(out):

@@ -13,7 +13,7 @@ screen) or on the store page before release.
 | Synthwave & Retrowave Music Pack, Janevo (`assets/music/janevo/`) | Music | Commercial use OK; no re-uploading the tracks on their own (`LICENSE.txt` there) | Welcome, not required: "Music by Janevo". **Tracks are in YouTube Content ID**: trailers and let's plays may get a claim; the author releases it on request (see LICENSE.txt) |
 
 Art made for the game (no outside assets, nothing AI-made): the arena floor
-(`assets/art/arena_floor.jpg`) is rendered in Blender by
+(`assets/art/arena_floor.webp`) is rendered in Blender by
 `tools/blender/paddle_punk_sprites.py` from primitives and procedural shaders.
 
 The Art lab was removed in 2.0.12: these are the packs the game uses (main.gd `ART`).

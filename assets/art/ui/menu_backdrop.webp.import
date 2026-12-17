@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://de7ts74pgpcem"
-path="res://.godot/imported/menu_backdrop.jpg-9c9fec1f8179e01bc5af26d07e90cbc6.ctex"
+uid="uid://0epwjw43srqj"
+path="res://.godot/imported/menu_backdrop.webp-335b265fc4a0f568c5b0b8dc2751816e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/ui/menu_backdrop.jpg"
-dest_files=["res://.godot/imported/menu_backdrop.jpg-9c9fec1f8179e01bc5af26d07e90cbc6.ctex"]
+source_file="res://assets/art/ui/menu_backdrop.webp"
+dest_files=["res://.godot/imported/menu_backdrop.webp-335b265fc4a0f568c5b0b8dc2751816e.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -14,7 +14,7 @@ const FRAME := Vector2(40, 124)       # a paddle frame, game px (paddle 16 x 100
 const MARGIN := 12.0
 const PADDLE_W := 16.0
 const CAP := 14.0                     # paddle end (cap + tube tip) kept unstretched
-const SCALE := 2.0                    # PNG px per game px
+const SCALE := 3.0                    # PNG px per game px (tools/blender PP_SCALE)
 const FX_RADIUS := 60.0               # outer radius of the last fx frame, game px
 const FX_FRAME := 128.0
 const ANIMATED := {pendulum = [12, 5.73], tide = [12, 3.82], vortex = [12, 5.73]}   # frames, fps (paddles.json)
@@ -156,7 +156,7 @@ static func ball(ci: CanvasItem, r: float, spinning: bool, spin_angle: float) ->
 		if sheet == null:
 			return false
 		var frame := int(fposmod(spin_angle, TAU) / TAU * 12.0) % 12
-		ci.draw_texture_rect_region(sheet, Rect2(-size / 2.0, -size / 2.0, size, size), Rect2(frame * 96, 0, 96, 96))
+		ci.draw_texture_rect_region(sheet, Rect2(-size / 2.0, -size / 2.0, size, size), Rect2(frame * 48.0 * SCALE, 0, 48.0 * SCALE, 48.0 * SCALE))
 		return true
 	var tex := _tex("ball.png")
 	if tex == null:

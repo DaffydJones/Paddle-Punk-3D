@@ -30,7 +30,7 @@ import sys
 import bpy
 import numpy as np
 
-SCALE = float(os.environ.get("PP_SCALE", 2))   # PNG pixels per game pixel (2 = sharp at 1080p and up)
+SCALE = float(os.environ.get("PP_SCALE", 3))   # PNG pixels per game pixel (3 = sharp up to 1440p, fine at 4K)
 SAMPLES = 48              # Cycles samples per frame (denoised)
 BG_LIGHT = 1.8e7          # background key light, W (raise or lower if the floor is too dark or bright)
 
@@ -600,7 +600,7 @@ def render_arena_floor(out):
     """The floor the game draws under its grid (main.gd _draw_background):
     tiles, grooves and bolts only, kept dark so the ball stays the brightest
     thing on screen. No rails, midline or coloured seams: the game draws
-    those itself in the floor's colour. Saved as a JPEG (opaque, small)."""
+    those itself in the floor's colour. Saved as lossless WebP."""
     scene = reset_scene()
     scene.render.film_transparent = False
     W, H = FIELD
@@ -632,10 +632,10 @@ def render_arena_floor(out):
     box.visible_camera = False
     camera(scene, W, H)
     scene.cycles.samples = 64
-    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.color_mode = "RGB"
-    scene.render.image_settings.quality = 92
-    scene.render.filepath = os.path.join(out, "arena_floor.jpg")
+    scene.render.image_settings.quality = 100       # 100 = lossless WebP (no JPEG noise in the dark tiles)
+    scene.render.filepath = os.path.join(out, "arena_floor.webp")
     bpy.ops.render.render(write_still=True)
     print("wrote", scene.render.filepath)
 

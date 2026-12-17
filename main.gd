@@ -4171,7 +4171,7 @@ func _draw_tracer(b: Ball) -> void:
 
 ## The glow and vignette, made once from gradients, and the arena floor.
 func _make_art_textures() -> void:
-	for path in ["res://assets/art/arena_floor.jpg", "res://assets/art/arena_floor_2.jpg", "res://assets/art/arena_floor_3.jpg"]:
+	for path in ["res://assets/art/arena_floor.webp", "res://assets/art/arena_floor_2.webp", "res://assets/art/arena_floor_3.webp"]:
 		floor_texs.append(load(path) if ResourceLoader.exists(path) else null)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
@@ -4286,8 +4286,8 @@ func _paddle_art_id(p: Paddle, marked: bool) -> String:
 ## paddle), then the chrome and its lit tube in the paddle's colour.
 func _draw_art_paddle(p: Paddle, id: String, color: Color, flash: float) -> void:
 	var r := p.rect()
-	var spread := 22.0 + 12.0 * flash
-	draw_texture_rect(glow_tex, r.grow(spread), false, Color(color, color.a * (0.6 + 0.3 * flash)))
+	var spread := 16.0 + 12.0 * flash       # tighter than the classic 22 px halo: crisper edges (2.0.13)
+	draw_texture_rect(glow_tex, r.grow(spread), false, Color(color, color.a * (0.5 + 0.3 * flash)))
 	MatchArt.paddle(self, r, id, color, flash, clock)
 
 

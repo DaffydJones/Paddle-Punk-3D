@@ -2,8 +2,8 @@
 
 Renders into assets/art/ (the game loads these; main.gd / marks.gd / fx.gd):
 
-    floors     arena_floor.jpg (floor 1, from paddle_punk_sprites.py), arena_floor_2.jpg
-               (hex plates), arena_floor_3.jpg (circuit board)
+    floors     arena_floor.webp (floor 1, from paddle_punk_sprites.py), arena_floor_2.webp
+               (hex plates), arena_floor_3.webp (circuit board); lossless WebP
     rails      match/rail_metal.png + rail_light.png: the top and bottom walls
     paddles    match/paddle_<id>_metal.png + _light.png for every opponent mark
                (marks.gd), plus paddle_plain (no mark: the player and the
@@ -741,9 +741,9 @@ def floor_light(scene):
 
 def write_floor(scene, out, name):
     scene.cycles.samples = 64
-    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.color_mode = "RGB"
-    scene.render.image_settings.quality = 92
+    scene.render.image_settings.quality = 100       # 100 = lossless WebP (no JPEG noise in the dark tiles)
     scene.render.filepath = os.path.join(out, name)
     bpy.ops.render.render(write_still=True)
     print("wrote", scene.render.filepath)
@@ -754,9 +754,9 @@ def render_floors(out, which=None):
     if "1" in which:
         pps.render_arena_floor(out)
     if "2" in which:
-        hex_floor(out, "arena_floor_2.jpg")
+        hex_floor(out, "arena_floor_2.webp")
     if "3" in which:
-        circuit_floor(out, "arena_floor_3.jpg")
+        circuit_floor(out, "arena_floor_3.webp")
 
 
 def render_ball(out):
