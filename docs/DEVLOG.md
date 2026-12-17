@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D art pass 4 | Dec 17 | Blender goal gate over the far end, lit in the opponent's colour; sky tinted per floor |
 | 3D art pass 3 | Dec 17 | Hit sparks fly up in 3D, goal light walls, opponents' marks on their paddle ends |
 | 3D art pass 2 | Dec 17 | Closer, detailed skyline; Blender Architect walls and Fortress blocks; chrome lighting |
 | 3D art pass | Dec 17 | Blender sky and skyline, Blender rails and posts, paddle housings, ball glow, floor reflections, 3D title tag |
@@ -247,6 +248,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: fourth art pass (Dec 17, PR 5)
+
+- **Dave:** merged PR 4 and asked Claude to continue the art pass.
+- **Claude:** picked a set piece and floor mood. A Blender gate now stands over the far goal line: chrome pylons, braces and a beam with a chevron sign, lit in the opponent's colour. It flares white-hot when you score. The sky leans slightly toward each floor's colour, using a small sky shader in place of the stock panorama material.
+- **On its own:** left out a matching gate at your own end, because it would sit across the bottom of the screen right under the camera.
 
 ## Paddle Punk 3D: third art pass (Dec 17, PR 4)
 
