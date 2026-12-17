@@ -30,7 +30,7 @@ func _run():
 	await _shot("01-title")
 	main.menu_node.queue_free()
 	main._new_run(0)
-	for spec in [["sniper",1,1.2], ["architect",2,2.5], ["hydra",3,3.0]]:
+	for spec in [["sniper",1,1.2], ["architect",2,2.5], ["fortress",2,2.0], ["hydra",3,3.0]]:
 		_fight(spec[0], spec[1])
 		await create_timer(spec[2]).timeout
 		main.pointer_active = true

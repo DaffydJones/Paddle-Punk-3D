@@ -161,9 +161,18 @@ const PRI_ABOVE := 1
 const REFLECT_DIM := 0.55          # twins are this bright (the floor then dims them further)
 
 const SKY_ENERGY := 0.55          # the panorama is lit for Blender's Standard view; Filmic + glow brighten it
-const SKY_YAW := 0.0               # turns the panorama so its city faces down the field
+const SKY_YAW := PI                # turns the panorama so its city (Blender +X) faces down the field
 const SET_SCENE := "res://assets/art/3d/arena_set.glb"
 const SKY_TEX := "res://assets/art/3d/sky.webp"
+const BLOCKS_SCENE := "res://assets/art/3d/arena_blocks.glb"
+
+# Armour pieces (arena_blocks.glb): mesh node name, and its modelled size in
+# field px (depth along the field, length across it).
+enum Armour { WALL, FORTRESS }
+const ARMOUR := {
+	Armour.WALL: {node = "Wall", depth = 16.0, length = 90.0},
+	Armour.FORTRESS: {node = "FortressBlock", depth = 10.0, length = 79.0},
+}
 
 var main: Node                     # main.gd
 var viewport: SubViewport          # the field drawing
@@ -182,6 +191,7 @@ var _balls: Array[MeshInstance3D] = []
 var _block_twins: Array[MeshInstance3D] = []
 var _ball_twins: Array[MeshInstance3D] = []
 var _glows: Array[MeshInstance3D] = []
+var _armour: Dictionary = {}       # Armour kind -> {mesh, offset, glow_surface, pool: [[real, twin, glow_mat, twin_glow_mat]], n}
 var _glow_mat_base: ShaderMaterial
 var _rail_tint_mats: Array = []    # their energies, in the same order as _rail_mats
 var _twin_tints: Array = []        # [reflection material, the lit material it copies]
@@ -214,6 +224,7 @@ func _ready() -> void:
 	_build_ground()
 	_build_field(tex)
 	_build_rails()
+	_load_armour()
 
 	_block_mat_base = ShaderMaterial.new()
 	_block_mat_base.shader = _shader(BLOCK_SHADER)
@@ -284,6 +295,18 @@ func _build_environment() -> void:
 	env.fog_light_color = Color(0.22, 0.07, 0.26)
 	env.fog_density = 0.006
 	env.fog_sky_affect = 0.0
+	# A dim violet key light from above the far end and a cyan fill from
+	# behind you, so the chrome (kerbs, posts, armour) reads.
+	var key := DirectionalLight3D.new()
+	key.light_color = Color(0.75, 0.55, 1.0)
+	key.light_energy = 0.9
+	key.rotation_degrees = Vector3(-38.0, 160.0, 0.0)
+	add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.4, 0.9, 1.0)
+	fill.light_energy = 0.35
+	fill.rotation_degrees = Vector3(-25.0, -15.0, 0.0)
+	add_child(fill)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -443,12 +466,19 @@ func pointer_lane(screen: Vector2, field_x: float) -> float:
 
 
 func begin_frame() -> void:
+	for kind in _armour:
+		_armour[kind].n = 0
 	_n_blocks = 0
 	_n_balls = 0
 	_trails.clear()
 
 
 func end_frame() -> void:
+	for kind in _armour:
+		var a: Dictionary = _armour[kind]
+		for i in range(a.n, a.pool.size()):
+			a.pool[i][0].visible = false
+			a.pool[i][2].visible = false
 	for i in range(_n_blocks, _blocks.size()):
 		_blocks[i].visible = false
 		_block_twins[i].visible = false
@@ -531,6 +561,80 @@ func add_block(rect: Rect2, color: Color, flash: float, height := PADDLE_H) -> v
 		m.set_shader_parameter("tint", color)
 		m.set_shader_parameter("flash", flash)
 	_n_blocks += 1
+
+
+## The Architect's walls and The Fortress's blocks: Blender meshes
+## (arena3d_art.py "blocks"), chrome with lit seams tinted per instance.
+func _load_armour() -> void:
+	var root: Node3D = load(BLOCKS_SCENE).instantiate()
+	for kind in ARMOUR:
+		var src := root.find_child(ARMOUR[kind].node, true, false) as MeshInstance3D
+		if src == null:
+			continue
+		var glow_surface := -1
+		for i in src.mesh.get_surface_count():
+			var m := src.mesh.surface_get_material(i)
+			if m != null and m.resource_name.contains("Glow"):
+				glow_surface = i
+		var off := src.transform.origin
+		_armour[kind] = {mesh = src.mesh, offset = Vector3(0.0, off.y, off.z), basis = src.transform.basis,
+				glow_surface = glow_surface, pool = [], n = 0}
+	root.free()
+
+
+func _armour_glow(twin: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.render_priority = PRI_TWIN if twin else PRI_ABOVE
+	return m
+
+
+## An armour piece standing over `rect` (field px), lit in `color` (its alpha
+## dims the seams: a cracked wall glows less), `flash` 0..1 brightening it.
+## Falls back to a plain slab if the mesh isn't there.
+func add_armour(kind: int, rect: Rect2, color: Color, flash: float) -> void:
+	if not _armour.has(kind):
+		add_block(rect, color, flash, BLOCK_H)
+		return
+	var a: Dictionary = _armour[kind]
+	if a.n == a.pool.size():
+		var entry := []
+		for twin in [false, true]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = a.mesh
+			var gm := _armour_glow(twin)
+			if a.glow_surface >= 0:
+				mi.set_surface_override_material(a.glow_surface, gm)
+			if twin:
+				for i in a.mesh.get_surface_count():
+					if i != a.glow_surface and a.mesh.surface_get_material(i) is StandardMaterial3D:
+						var cm: StandardMaterial3D = a.mesh.surface_get_material(i).duplicate()
+						cm.albedo_color *= Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
+						mi.set_surface_override_material(i, cm)
+			add_child(mi)
+			entry.append(mi)
+			entry.append(gm)
+		a.pool.append(entry)
+	var e: Array = a.pool[a.n]
+	a.n += 1
+	var spec: Dictionary = ARMOUR[kind]
+	var turn := Basis(Vector3.UP, PI / 2.0)
+	var sc := Vector3(rect.size.y / spec.length, 1.0, rect.size.x / spec.depth)
+	var b3: Basis = Basis.from_scale(sc) * turn * a.basis
+	var origin: Vector3 = Basis.from_scale(sc) * (turn * a.offset)
+	var at := to_3d(rect.get_center())
+	var energy := (1.6 + 3.0 * flash) * color.a
+	for k in 2:
+		var mi: MeshInstance3D = e[k * 2]
+		var gm: StandardMaterial3D = e[k * 2 + 1]
+		var t := Transform3D(b3, origin)
+		if k == 1:
+			t = Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3.ZERO) * t
+		mi.transform = Transform3D(t.basis, t.origin + at)
+		mi.visible = true
+		var c := color.lerp(Color.WHITE, 0.5 * flash)
+		var dim := REFLECT_DIM if k == 1 else 1.0
+		gm.albedo_color = Color(c.r * energy * dim, c.g * energy * dim, c.b * energy * dim)
 
 
 ## A ball at field point `pos`, radius `r` px.

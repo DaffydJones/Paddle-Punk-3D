@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D art pass 2 | Dec 17 | Closer, detailed skyline; Blender Architect walls and Fortress blocks; chrome lighting |
 | 3D art pass | Dec 17 | Blender sky and skyline, Blender rails and posts, paddle housings, ball glow, floor reflections, 3D title tag |
 | 3D 3.0.0-dev | Dec 17 | Paddle Punk 3D: the game played from the itch cover's camera angle (new repo) |
 | 2.0.13 | Dec 16 | Crispness pass: MSAA, 3x art, lossless floors, MSDF titles |
@@ -245,6 +246,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: second art pass (Dec 17, PR 3)
+
+- **Dave:** picked all three of Claude's follow-ups: a closer, more detailed skyline, and Blender art for the Architect walls and the Fortress blocks.
+- **Claude:** the Blender sky now has a near city 150 to 300 m out, ahead of you and to the sides. It has stepped towers with window grids, neon rims and edges, vertical signs, antennas with red beacons and a few skybridges, in front of the far ring. The Architect's wall is a Blender armoured slab with ribs, rivets, a lit seam and a lit spine. The Fortress block is a chrome brick with a lit slot and glowing end caps. Both glow in their colour, dimmer as a wall cracks and brighter when hit, and both reflect in the floor.
+- **On its own:** kept the near city low so it never climbs behind the score. Fixed the panorama facing the wrong way (the denser side now faces down the field). Added a dim violet key light and a cyan fill so the chrome kerbs, posts and armour read.
 
 ## Paddle Punk 3D: first art pass (Dec 17, PR 2)
 
