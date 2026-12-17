@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D 3.0.0-dev | Dec 17 | Paddle Punk 3D: the game played from the itch cover's camera angle (new repo) |
 | 2.0.13 | Dec 16 | Crispness pass: MSAA, 3x art, lossless floors, MSDF titles |
 | 2.0.12 | Dec 16 | Art lab removed: the final art and sound |
 | 2.0.11 | Dec 16 | Three sound packs: Neon Arcade Synth, JDSherbert FULL, more Circuit Neon |
@@ -243,6 +244,15 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: the cover's camera angle (Dec 17, new repo, PR 1)
+
+- **Dave:** started a new repo, paddle-punk-3d, to import the base game and play it from the same angle as the itch.io cover (behind and above your paddle, looking down a neon arena). The original repo stays as it is.
+- **Claude:** imported the whole base game with its git history (2.0.13) and kept every rule, opponent and system the same. Only the presentation changed: the field is drawn as before but laid on a 3D floor, paddles, Architect walls and Fortress blocks stand up as glowing slabs whose tops show the old drawing (so marks and flashes carry over), balls are glowing spheres, and around it are the cover's grid floor, neon rails, end posts, distant towers and dusk sky, with bloom. The camera matches the cover's (2.7 m up, 7.6 m back, the field shortened in depth by the same 0.72 so the far paddle reads).
+- **Claude:** steering now goes left and right on screen (A/D, the arrows, the stick's x and the d-pad; W/S and up/down still work). The mouse steers by its left / right position. No gameplay rule changed.
+- **On its own:** renamed the project to "Paddle Punk 3D" (so its save file is separate from the 2D game's), set the version to 3.0.0-dev, made the floor grid brighter so it reads like the cover, moved screen shake to the camera, added scripts/shot_3d.gd for screenshots and docs/3D.md.
+- **Dave:** will make a dedicated itch page for the 3D game and added the BUTLER_API_KEY secret; asked Claude to finish what was missing before an art pass.
+- **Claude:** the ball's streak now flies with it in 3D (a camera-facing ribbon; the floor keeps a faint copy like a reflection). Menus drop the painted backdrop: the live 3D arena with the demo rally shows through a lighter dim, and the camera drifts slowly around it on menus, gliding back behind your paddle when a match starts. The itch workflow takes the page in its Run box (or an ITCH_TARGET variable) and refuses the 2D game's page, as does scripts/playtest_build.sh. Export names are now "Paddle Punk 3D".
 
 ## 2.0.13: crispness pass (Dec 16)
 
