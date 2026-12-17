@@ -44,6 +44,7 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float flash = 0.0;
 uniform float energy = 1.4;
 uniform vec4 map = vec4(0.01, 0.72, 1152.0, 648.0);
+uniform vec2 rect_x = vec2(0.0, 16.0);   // the block's left edge and width along the field, px
 varying vec3 wpos;
 varying vec3 lnorm;
 varying float hfrac;
@@ -70,6 +71,15 @@ void fragment() {
 		float strip = smoothstep(0.08, 0.14, hfrac) * (1.0 - smoothstep(0.2, 0.26, hfrac));
 		vec3 chrome = vec3(0.05, 0.05, 0.07) * (0.6 + 0.8 * hfrac);
 		col = chrome + base * (0.12 + 1.9 * lip + 1.4 * strip) * energy;
+		if (abs(lnorm.z) > 0.5) {
+			// Ends (the face toward you): the paddle's own 2D drawing, its marks
+			// included, stood up between the foot strip and the lip, so an
+			// opponent reads from the far end of the field.
+			float band = smoothstep(0.24, 0.3, hfrac) * (1.0 - smoothstep(0.76, 0.82, hfrac));
+			vec2 f = vec2(rect_x.x + rect_x.y * clamp((hfrac - 0.27) / 0.52, 0.0, 1.0), wpos.x / map.x + map.w * 0.5);
+			vec3 t = texture(field_tex, f / map.zw).rgb;
+			col = mix(col, max(t * energy, chrome), band * 0.9);
+		}
 	}
 	ALBEDO = col * dim;
 	ALPHA = tint.a;
@@ -160,6 +170,45 @@ const PRI_FIELD := -1
 const PRI_ABOVE := 1
 const REFLECT_DIM := 0.55          # twins are this bright (the floor then dims them further)
 
+# Hit sparks fly up off the floor; a goal raises a light wall on its goal line.
+const SPARK_TEX := "res://assets/art/match/fx_spark.png"
+const SPARK_MAX := 256
+const SPARK_AGE := 0.35            # main's SPARK_LIFE, s
+const SPARK_FALL := 1400.0         # px/s²
+const CURTAIN_H := 1.1             # m
+const SPARK_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform sampler2D tex : source_color, filter_linear;
+varying vec4 col;
+void vertex() {
+	// Camera-facing quad, turned to the spark's screen direction and stretched along it.
+	float c = cos(INSTANCE_CUSTOM.x), s = sin(INSTANCE_CUSTOM.x);
+	vec2 v = VERTEX.xy * vec2(INSTANCE_CUSTOM.y, 1.0) * INSTANCE_CUSTOM.z;
+	v = vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+	vec3 w = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * v.x + INV_VIEW_MATRIX[1].xyz * v.y;
+	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);
+	col = COLOR;
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	ALBEDO = col.rgb * t.rgb * t.a * col.a * 2.0;
+}
+"""
+const CURTAIN_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float strength = 0.0;
+uniform float time = 0.0;
+void fragment() {
+	float rise = pow(UV.y, 1.6);                       // bright at the floor, gone at the top
+	float scan = 0.7 + 0.3 * sin(UV.y * 70.0 - time * 14.0);
+	float ends = smoothstep(0.0, 0.04, UV.x) * smoothstep(1.0, 0.96, UV.x);
+	ALBEDO = tint.rgb * strength * rise * scan * ends * 1.4;
+}
+"""
+
 const SKY_ENERGY := 0.55          # the panorama is lit for Blender's Standard view; Filmic + glow brighten it
 const SKY_YAW := PI                # turns the panorama so its city (Blender +X) faces down the field
 const SET_SCENE := "res://assets/art/3d/arena_set.glb"
@@ -201,6 +250,10 @@ var _trail_mesh: ImmediateMesh   # every ball's streak, rebuilt each frame
 var _trails: Array = []            # this frame's trails: [points (field px), radius]
 var _rail_mats: Array[StandardMaterial3D] = []
 var _ground_mat: ShaderMaterial
+var _sparks: MultiMeshInstance3D
+var _n_sparks := 0
+var _curtains: Array[ShaderMaterial] = []   # goal edge 0 (player's) and 1
+var _curtain_a := [0.0, 0.0]
 
 
 func _ready() -> void:
@@ -225,6 +278,8 @@ func _ready() -> void:
 	_build_field(tex)
 	_build_rails()
 	_load_armour()
+	_build_sparks()
+	_build_curtains()
 
 	_block_mat_base = ShaderMaterial.new()
 	_block_mat_base.shader = _shader(BLOCK_SHADER)
@@ -470,6 +525,8 @@ func begin_frame() -> void:
 		_armour[kind].n = 0
 	_n_blocks = 0
 	_n_balls = 0
+	_n_sparks = 0
+	_curtain_a = [0.0, 0.0]
 	_trails.clear()
 
 
@@ -487,6 +544,10 @@ func end_frame() -> void:
 		_ball_twins[i].visible = false
 		_glows[i].visible = false
 	_build_trails()
+	_sparks.multimesh.visible_instance_count = _n_sparks
+	for e in 2:
+		_curtains[e].set_shader_parameter("strength", _curtain_a[e])
+		_curtains[e].set_shader_parameter("time", _time)
 
 
 ## A pooled mesh with its own copy of `base`; `twin` = the mirrored
@@ -560,6 +621,7 @@ func add_block(rect: Rect2, color: Color, flash: float, height := PADDLE_H) -> v
 		var m: ShaderMaterial = mi.material_override
 		m.set_shader_parameter("tint", color)
 		m.set_shader_parameter("flash", flash)
+		m.set_shader_parameter("rect_x", Vector2(rect.position.x, rect.size.x))
 	_n_blocks += 1
 
 
@@ -677,6 +739,75 @@ func set_tint(c: Color, rail_alpha: float) -> void:
 	for pair in _twin_tints:
 		pair[0].albedo_color = pair[1].albedo_color * Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
 	_ground_mat.set_shader_parameter("line_color", c)
+
+
+func _build_sparks() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var mat := ShaderMaterial.new()
+	mat.shader = _shader(SPARK_SHADER)
+	mat.set_shader_parameter("tex", load(SPARK_TEX))
+	mat.render_priority = PRI_ABOVE + 1
+	quad.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = SPARK_MAX
+	mm.visible_instance_count = 0
+	_sparks = MultiMeshInstance3D.new()
+	_sparks.multimesh = mm
+	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sparks.extra_cull_margin = 16384.0
+	add_child(_sparks)
+
+
+## A light wall standing on each goal line, lit by goal_curtain.
+func _build_curtains() -> void:
+	for e in 2:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(FIELD.y * U + 0.1, CURTAIN_H)
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader(CURTAIN_SHADER)
+		mat.render_priority = PRI_ABOVE + 1
+		quad.material = mat
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = to_3d(Vector2(0.0 if e == 0 else FIELD.x, FIELD.y / 2.0), CURTAIN_H / U / 2.0)
+		add_child(mi)
+		_curtains.append(mat)
+
+
+## Light the goal line of `edge` (0 = the player's end) at strength `a` this frame.
+func goal_curtain(edge: int, a: float, color: Color) -> void:
+	# The player's own goal line is right under the camera: keep it softer.
+	_curtain_a[edge] = maxf(_curtain_a[edge], a * (0.3 if edge == 0 else 1.0))
+	_curtains[edge].set_shader_parameter("tint", color)
+
+
+## One hit spark this frame: it flies along `vel` on the field and arcs up and
+## down off the hit. No random numbers (the game's RNG stays untouched): each
+## spark's lift comes from its own speed.
+func add_spark(pos: Vector2, vel: Vector2, life_frac: float, color: Color) -> void:
+	if _n_sparks >= SPARK_MAX:
+		return
+	var age := (1.0 - life_frac) * SPARK_AGE
+	var up := 160.0 + 320.0 * fposmod(vel.length() * 0.37, 1.0)
+	var h := maxf(2.0, BALL_Y + up * age - 0.5 * SPARK_FALL * age * age)
+	var p := to_3d(pos, h)
+	var vy := up - SPARK_FALL * age
+	var a := camera.unproject_position(p)
+	var b := camera.unproject_position(to_3d(pos + vel * 0.02, h + vy * 0.02))
+	var d := b - a
+	var ang := -atan2(d.y, d.x) if d.length_squared() > 0.01 else 0.0
+	var k := 0.5 + 0.5 * life_frac
+	var mm := _sparks.multimesh
+	mm.set_instance_transform(_n_sparks, Transform3D(Basis.IDENTITY, p))
+	mm.set_instance_color(_n_sparks, Color(color, life_frac))
+	mm.set_instance_custom_data(_n_sparks, Color(ang, 1.8, 18.0 * U * k, 0.0))
+	_n_sparks += 1
 
 
 func _process(delta: float) -> void:

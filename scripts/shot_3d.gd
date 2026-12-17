@@ -35,4 +35,16 @@ func _run():
 		await create_timer(spec[2]).timeout
 		main.pointer_active = true
 		await _shot("match-" + spec[0])
+	# Effects: a burst of hit sparks mid-field and a goal at the far end.
+	_fight("sniper", 1)
+	await create_timer(1.0).timeout
+	for i in 3:
+		main._spawn_sparks(Vector2(300 + 120 * i, 200 + 110 * i), Vector2(-1, 0.3 * (i - 1)), Color(0.2, 0.95, 1.0), 14)
+	main.goal_flash[1] = 1.0
+	await create_timer(0.08).timeout
+	await _shot("fx-sparks-goal")
+	main._spawn_sparks(Vector2(120, 324), Vector2(1, 0), Color(1.0, 0.3, 0.8), 16)
+	main.goal_flash[0] = 1.0
+	await create_timer(0.12).timeout
+	await _shot("fx-own-goal")
 	quit()

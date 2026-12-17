@@ -4003,6 +4003,7 @@ func _draw_scene() -> void:
 				a *= 0.35
 			var gx := 0.0 if edge == 0 else FIELD.x - 6.0
 			var scorer_color := _paddle_color(1 - edge)
+			arena.goal_curtain(edge, a, scorer_color)
 			cv.draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
 			cv.draw_rect(Rect2(gx, 0, 6.0, FIELD.y), Color(scorer_color, 0.9 * a))
 
@@ -4103,10 +4104,11 @@ func _draw_scene() -> void:
 	var fx_art := _art("effects")
 	for s in sparks:
 		var life_frac: float = s.life / SPARK_LIFE
+		arena.add_spark(s.pos, s.vel, life_frac, s.color)   # 3D: they fly up off the hit
 		if fx_art:
-			MatchArt.spark(cv, s.pos, s.vel, life_frac, s.color)
+			MatchArt.spark(cv, s.pos, s.vel, life_frac, Color(s.color, 0.35))   # …and glint on the floor
 		else:
-			cv.draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac))
+			cv.draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac * 0.35))
 	for ring in rings:
 		var t: float = 1.0 - ring.life / ring.max_life     # 0 -> 1 as it expands
 		if fx_art:
