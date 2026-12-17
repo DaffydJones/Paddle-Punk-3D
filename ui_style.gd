@@ -17,6 +17,7 @@ static var art := true             # Blender UI art on (Art lab "Menus and HUD")
 const ART_DIR := "res://assets/art/ui/"
 const ART_PAD := 10                 # glow round a panel's body (ui_art.py PANEL_PAD)
 const ART_MARGIN := 22              # 9-slice corner: pad + chamfer + rim
+const MENU_DIM_3D := 0.72          # 3D: menus dim the live arena at most this much
 const BACKDROP_LIGHT := 0.5        # menu backdrop brightness (text sits on it)
 static var _textures := {}
 
@@ -218,7 +219,12 @@ static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14,
 ## the menu backdrop (a metal floor running to a neon horizon) at the dim's
 ## strength, so an attract rally still shows through, and the chrome corner
 ## frame on top. `scenic` = false: dim and frame only.
+## 3D: the live arena (with the demo rally and a drifting camera) is the
+## scenery now, so the painted menu backdrop is left out and the dim is
+## capped at MENU_DIM_3D so the arena shows through.
 static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
+	if scenic:
+		dim_alpha = minf(dim_alpha, MENU_DIM_3D)
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.02, dim_alpha)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -226,7 +232,7 @@ static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
 	parent.add_child(dim)
 	if not art:
 		return
-	for file in (["menu_backdrop.webp", "menu_frame.png"] if scenic else ["menu_frame.png"]):
+	for file in ["menu_frame.png"]:
 		var t := TextureRect.new()
 		t.texture = art_texture(file)
 		t.set_anchors_preset(Control.PRESET_FULL_RECT)

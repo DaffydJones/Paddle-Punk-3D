@@ -38,7 +38,10 @@ if [[ "${1:-}" == "--push" || "${1:-}" == "--push-web" ]]; then
 	if [[ -z "${ITCH_TARGET:-}" && -f .itch_target ]]; then
 		ITCH_TARGET="$(tr -d '[:space:]' < .itch_target)"
 	fi
-	: "${ITCH_TARGET:?set ITCH_TARGET or write yourname/paddle-punk into .itch_target}"
+	: "${ITCH_TARGET:?set ITCH_TARGET or write yourname/your-3d-page into .itch_target}"
+	case "${ITCH_TARGET,,}" in      # Paddle Punk 3D: never the 2D game's page
+		*/paddle-punk) echo "$ITCH_TARGET is the 2D game's page; Paddle Punk 3D needs its own" >&2; exit 1 ;;
+	esac
 	butler push build/web "$ITCH_TARGET:html5" --userversion "$VERSION"
 	if [[ "$1" == "--push-web" ]]; then
 		echo "Pushed $VERSION to $ITCH_TARGET (channel html5 only)."

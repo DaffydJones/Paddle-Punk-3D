@@ -1,12 +1,19 @@
-# Upload the web build to itch.io (DESIGN.md "Public web page").
+# Upload the Paddle Punk 3D web build to its own itch.io page (docs/3D.md).
 # Run it from GitHub: Actions > "Upload web build to itch.io" > Run workflow.
-# Needs one repository secret, BUTLER_API_KEY (an itch.io API key from
-# https://itch.io/user/settings/api-keys). Only the html5 channel is pushed:
-# the public page is web play only.
+# Needs the repository secret BUTLER_API_KEY (an itch.io API key from
+# https://itch.io/user/settings/api-keys) and the itch page to push to, as
+# user/game: type it in the Run workflow box, or set it once as the
+# repository variable ITCH_TARGET. Only the html5 channel is pushed.
+# It refuses the 2D game's page (…/paddle-punk), so it can never overwrite it.
 name: Upload web build to itch.io
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: "itch page as user/game (empty = the ITCH_TARGET variable)"
+        required: false
+        default: ""
 
 concurrency:
   group: itch-web
@@ -14,7 +21,7 @@ concurrency:
 
 env:
   GODOT_VERSION: "4.7.2"
-  ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+  ITCH_TARGET: ${{ inputs.target || vars.ITCH_TARGET }}
 
 jobs:
   web:
@@ -27,7 +34,10 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           if [ -z "$BUTLER_API_KEY" ]; then echo "::error::Add the BUTLER_API_KEY repository secret"; exit 1; fi
-          if [ -z "$ITCH_TARGET" ]; then echo "::error::Set the ITCH_TARGET repository variable (yourname/paddle-punk)"; exit 1; fi
+          if [ -z "$ITCH_TARGET" ]; then echo "::error::Type the itch page (user/game) when running, or set the ITCH_TARGET repository variable"; exit 1; fi
+          case "${ITCH_TARGET,,}" in
+            */paddle-punk|*/paddle-punk:*) echo "::error::$ITCH_TARGET is the 2D game's page; Paddle Punk 3D needs its own"; exit 1 ;;
+          esac
 
       - name: Install Godot and the web export template
         run: |

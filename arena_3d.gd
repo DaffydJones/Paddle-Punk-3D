@@ -122,6 +122,10 @@ var viewport: SubViewport          # the field drawing
 var field_canvas: Node2D           # main draws the field on this
 var camera: Camera3D
 var shake_amount := 0.0            # 0..1, set by main (shake²)
+var menu_mode := false             # set by main: a menu is up (title, wheel, tree…), so the camera drifts
+const MENU_GLIDE := 1.2            # seconds to glide between the menu and match cameras
+var _menu_t := 1.0                 # starts on the title
+var _time := 0.0
 
 var _block_mat_base: ShaderMaterial
 var _ball_mat_base: ShaderMaterial
@@ -129,6 +133,8 @@ var _blocks: Array[MeshInstance3D] = []
 var _balls: Array[MeshInstance3D] = []
 var _n_blocks := 0
 var _n_balls := 0
+var _trail_mesh: ImmediateMesh   # every ball's streak, rebuilt each frame
+var _trails: Array = []            # this frame's trails: [points (field px), radius]
 var _rail_mats: Array[StandardMaterial3D] = []
 var _ground_mat: ShaderMaterial
 
@@ -162,6 +168,21 @@ func _ready() -> void:
 	_block_mat_base.set_shader_parameter("map", Vector4(U, DEPTH, FIELD.x, FIELD.y))
 	_ball_mat_base = ShaderMaterial.new()
 	_ball_mat_base.shader = _shader(BALL_SHADER)
+
+	_trail_mesh = ImmediateMesh.new()
+	var trail_mi := MeshInstance3D.new()
+	trail_mi.mesh = _trail_mesh
+	var tm := StandardMaterial3D.new()
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tm.vertex_color_use_as_albedo = true
+	tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	tm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tm.no_depth_test = false
+	tm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	trail_mi.material_override = tm
+	trail_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trail_mi)
 
 	camera = Camera3D.new()
 	camera.fov = CAM_FOV
@@ -351,6 +372,7 @@ func pointer_lane(screen: Vector2, field_x: float) -> float:
 func begin_frame() -> void:
 	_n_blocks = 0
 	_n_balls = 0
+	_trails.clear()
 
 
 func end_frame() -> void:
@@ -358,6 +380,47 @@ func end_frame() -> void:
 		_blocks[i].visible = false
 	for i in range(_n_balls, _balls.size()):
 		_balls[i].visible = false
+	_build_trails()
+
+
+## A ball's streak (oldest point first), drawn at the ball's height.
+func add_trail(points: Array, r: float) -> void:
+	if points.size() >= 2:
+		_trails.append([points.duplicate(), r])
+
+
+## Each streak is a ribbon turned to face the camera, thin and dim at the
+## tail, as wide as the ball and bright at the head.
+func _build_trails() -> void:
+	_trail_mesh.clear_surfaces()
+	if _trails.is_empty():
+		return
+	var cam := camera.global_position
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t in _trails:
+		var pts: Array = t[0]
+		var r: float = t[1]
+		var n := pts.size()
+		var prev_l := Vector3.ZERO
+		var prev_r := Vector3.ZERO
+		var prev_c := Color()
+		for i in n:
+			var k := float(i) / (n - 1)
+			var p := to_3d(pts[i], BALL_Y)
+			var along := to_3d(pts[mini(i + 1, n - 1)], BALL_Y) - to_3d(pts[maxi(i - 1, 0)], BALL_Y)
+			var side := along.cross(cam - p).normalized()
+			var w := r * U * (0.15 + 0.85 * k)
+			var lp := p - side * w
+			var rp := p + side * w
+			var c := Color(1.0 * 1.6, 0.95 * 1.6, 0.55 * 1.6, 0.7 * k * k)
+			if i > 0:
+				for v in [[prev_l, prev_c], [prev_r, prev_c], [rp, c], [prev_l, prev_c], [rp, c], [lp, c]]:
+					_trail_mesh.surface_set_color(v[1])
+					_trail_mesh.surface_add_vertex(v[0])
+			prev_l = lp
+			prev_r = rp
+			prev_c = c
+	_trail_mesh.surface_end()
 
 
 ## A paddle, wall or block standing on the field over `rect` (field px).
@@ -411,6 +474,14 @@ func set_tint(c: Color, rail_alpha: float) -> void:
 	_ground_mat.set_shader_parameter("line_color", c)
 
 
-func _process(_delta: float) -> void:
-	var off := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * SHAKE_3D * shake_amount
-	camera.position = CAM_POS + off
+func _process(delta: float) -> void:
+	_time += delta
+	_menu_t = move_toward(_menu_t, 1.0 if menu_mode else 0.0, delta / MENU_GLIDE)
+	var game := Transform3D(Basis.from_euler(Vector3(deg_to_rad(CAM_PITCH), 0.0, 0.0)), CAM_POS)
+	# Menus: the camera drifts slowly around the demo rally, a little higher.
+	var sway := sin(_time * 0.12)
+	var menu_pos := Vector3(sway * 3.2, 3.4 + 0.3 * sin(_time * 0.21), 7.2 + 0.8 * cos(_time * 0.12))
+	var menu := Transform3D.IDENTITY.translated(menu_pos).looking_at(Vector3(sway * 0.6, 0.0, -1.5), Vector3.UP)
+	var t := game.interpolate_with(menu, smoothstep(0.0, 1.0, _menu_t))
+	t.origin += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * SHAKE_3D * shake_amount
+	camera.transform = t

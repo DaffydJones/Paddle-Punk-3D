@@ -526,6 +526,7 @@ func _snap_drawn(p: Paddle) -> void:
 func _process(delta: float) -> void:
 	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
 	arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
+	arena.menu_mode = attract or state == State.MAP or state == State.RUN_OVER
 	for b in balls:
 		b.squash_timer = maxf(b.squash_timer - delta, 0.0)
 	for p in paddles:
@@ -4129,11 +4130,13 @@ func _draw_scene() -> void:
 	for b in balls:
 		# Trail: a tapered streak, oldest point first, thicker and brighter
 		# toward the ball.
+		# 3D: the streak flies with the ball; the floor keeps a faint copy
+		# under it, like a reflection.
 		var n: int = b.trail.size()
+		arena.add_trail(b.trail, r)
 		for i in n - 1:
 			var k := float(i + 1) / n
-			cv.draw_line(b.trail[i], b.trail[i + 1], Color(COLOR_BALL, 0.4 * k), r * 2.0 * (0.2 + 0.7 * k))
-			cv.draw_circle(b.trail[i + 1], r * (0.2 + 0.7 * k), Color(COLOR_BALL, 0.4 * k))   # round joints
+			cv.draw_line(b.trail[i], b.trail[i + 1], Color(COLOR_BALL, 0.12 * k), r * 2.0 * (0.2 + 0.7 * k))
 
 		# Ball, squashed briefly on impact.
 		var squash_k: float = b.squash_timer / SQUASH_TIME
