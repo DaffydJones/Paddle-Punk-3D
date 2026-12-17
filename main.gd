@@ -45,9 +45,13 @@ const Twists := preload("res://twists.gd")
 const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
-		reduce_flashing = false, sfx_pack = "synth", ui_sounds = "off", music_pack = "original",
-		arena = "blender", marks = "blender", effects = "blender", paddle_art = "classic", ui_art = "blender"}
-		# from sfx_pack on: Art lab (sfx.gd, music.gd, arena floor + rails, opponent paddles, effects, paddles & ball, menus and HUD)
+		reduce_flashing = false}
+## The game's art and sound (Dave, Dec 16, picked in the old Art lab):
+## Circuit Neon game sounds, Neon Arcade Synth menu sounds, Janevo music and
+## the Blender art everywhere. Fixed: always written over the saved settings.
+## ("synth" / "off" / "original" / "classic" still work, for screenshots.)
+const ART := {sfx_pack = "circuit_neon", ui_sounds = "neon_arcade", music_pack = "janevo",
+		arena = "blender", marks = "blender", effects = "blender", paddle_art = "blender", ui_art = "blender"}
 const Ball := preload("res://ball.gd")
 const Paddle := preload("res://paddle.gd")
 
@@ -369,6 +373,7 @@ func _ready() -> void:
 	for k in DEFAULT_SETTINGS:
 		if not settings.has(k):
 			settings[k] = DEFAULT_SETTINGS[k]
+	settings.merge(ART, true)         # the fixed art and sound packs
 	settings.full_info = save.data.full_info
 	save.data.settings = settings
 	_apply_settings()
@@ -4263,7 +4268,7 @@ func _draw_curved_paddle(p: Paddle, face: String, color: Color, flash: float) ->
 ## (arena: floors + rails; marks: opponent paddles; effects; paddle_art: your
 ## paddle and the ball, off by default.)
 func _art(part: String) -> bool:
-	return settings.get(part, DEFAULT_SETTINGS[part]) == "blender"
+	return settings.get(part, ART[part]) == "blender"
 
 
 ## Which Blender paddle to draw for `p` ("" = the classic code-drawn one):

@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## Settings screen, opened from the title or the pause menu: volumes,
-## fullscreen, screen shake, reduce flashing, design info (FULL / HIDDEN), the
-## Art lab (asset packs under test) and the controls.
+## fullscreen, screen shake, reduce flashing, design info (FULL / HIDDEN) and
+## the controls. (The Art lab was removed in 2.0.12: the art and sound packs
+## are fixed in main.gd ART.)
 ## Edits the `settings` dictionary it's given in place and emits `changed`
 ## after every edit (main.gd applies and saves); emits `closed` on Back / Esc.
 ## Keeps working while the game is paused.
@@ -17,29 +18,11 @@ const CONTROLS := [
 	["Active upgrade", "Space, Shift, left click, gamepad A or RB, or a second finger"],
 	["Pause", "Esc, gamepad Start"],
 	["Versus", "player 1: W / S or 1st gamepad · player 2: ↑ / ↓ or 2nd gamepad"],
-	["Menus", "arrow keys + Enter, gamepad, or mouse"],
+	["Menus", "arrow keys or WASD + Enter, gamepad, or mouse"],
 ]
 
 var _settings: Dictionary
 var _back: Button
-var lab_only := false              # the Art lab sub-screen (asset packs under test)
-
-## Art lab (2026-12 art pass): itch.io packs under test, switchable in play.
-## Each row: settings key, name, then [id, label] options (ids in sfx.gd).
-const LAB_ROWS := [
-	["sfx_pack", "Game sounds", [["synth", "Synth (built in)"], ["circuit_neon", "Circuit Neon"],
-			["neon_arcade", "Neon Arcade Synth"]]],
-	["ui_sounds", "Menu sounds", [["off", "Off"], ["jdsherbert", "Sci-Fi UI (JDSherbert)"],
-			["neon_arcade", "Neon Arcade Synth"]]],
-	["music_pack", "Music", [["original", "Original (built in)"], ["janevo", "Synthwave & Retrowave (Janevo)"],
-			["circuit_neon", "Circuit Neon"]]],
-	["arena", "Arena floor", [["blender", "Blender floors + rails"], ["classic", "Classic grid"]]],
-	["marks", "Opponents", [["blender", "Blender paddles + walls"], ["classic", "Classic"]]],
-	["effects", "Effects", [["blender", "Blender bursts + sparks"], ["classic", "Classic"]]],
-	["paddle_art", "Your paddle & ball", [["classic", "Classic"], ["blender", "Blender"]]],
-	["ui_art", "Menus and HUD", [["blender", "Chrome and neon (Blender)"], ["classic", "Classic flat"]]],
-]
-
 
 ## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing, full_info (bools)}.
 func setup(settings: Dictionary) -> void:
@@ -47,13 +30,10 @@ func setup(settings: Dictionary) -> void:
 
 
 func _ready() -> void:
-	layer = 21 if lab_only else 20  # above the pause menu (the Art lab above Settings)
+	layer = 20                     # above the pause menu
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var column := UI.menu_column(self, 0.94, 10)
-	if lab_only:
-		_build_lab(column)
-		return
 	var title := UI.label("SETTINGS", 40, COLOR_HEAD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
@@ -86,13 +66,10 @@ func _ready() -> void:
 
 	_back = UI.menu_button("Back", UI.COLOR_TEXT, Vector2(200, 46))
 	_back.pressed.connect(_close)
-	var lab := UI.menu_button("Art lab  ›", COLOR_HEAD, Vector2(200, 46))
-	lab.pressed.connect(_open_lab.bind(lab))
 	var back_row := HBoxContainer.new()
 	back_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	back_row.add_theme_constant_override("separation", 20)
 	back_row.add_child(_back)
-	back_row.add_child(lab)
 	column.add_child(back_row)
 	first.grab_focus()
 
@@ -147,78 +124,6 @@ func _toggle_row(grid: GridContainer, text: String, key: String, on_text: String
 		show.call()
 		changed.emit())
 	grid.add_child(b)
-
-
-## The Art lab sub-screen: one row per LAB_ROWS entry, then Back.
-func _build_lab(column: VBoxContainer) -> void:
-	var title := UI.label("ART LAB", 40, COLOR_HEAD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-	column.add_child(UI.title_rule(COLOR_HEAD))
-	var note := UI.label("Asset packs being tested for the art pass. Switch them while playing to compare.", 16, UI.COLOR_DIM)
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(note)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 12)
-	column.add_child(grid)
-	var first: Button = null
-	for row in LAB_ROWS:
-		var b := _cycle_row(grid, row[1], row[0], row[2])
-		if first == null:
-			first = b
-	_back = UI.menu_button("Back", UI.COLOR_TEXT, Vector2(200, 46))
-	_back.pressed.connect(_close)
-	var back_row := CenterContainer.new()
-	back_row.add_child(_back)
-	column.add_child(back_row)
-	first.grab_focus()
-
-
-func _open_lab(from: Button) -> void:
-	var lab = load("res://settings_menu.gd").new()
-	lab.setup(_settings)
-	lab.lab_only = true
-	lab.changed.connect(func(): changed.emit())
-	lab.closed.connect(func(): if is_instance_valid(from): from.grab_focus())
-	add_child(lab)
-	set_process_unhandled_input(false)
-	lab.tree_exited.connect(func(): set_process_unhandled_input(true))
-
-
-## Name, then a button that steps through `options` ([id, label] pairs).
-func _cycle_row(grid: GridContainer, text: String, key: String, options: Array) -> Button:
-	grid.add_child(_name_label(text))
-	var b := UI.menu_button("", UI.COLOR_TEXT, Vector2(372, 38), 17)
-	var index := func() -> int:
-		for i in options.size():
-			if options[i][0] == _settings.get(key, options[0][0]):
-				return i
-		return 0
-	var show := func(): b.text = "%s  ›" % options[index.call()][1]
-	show.call()
-	b.pressed.connect(func():
-		_settings[key] = options[(index.call() + 1) % options.size()][0]
-		show.call()
-		changed.emit()
-		if key == "ui_art":
-			_rebuild_lab.call_deferred())   # show the new menu look at once
-	grid.add_child(b)
-	b.set_meta("key", key)
-	return b
-
-
-## Builds the Art lab again in the menu look just picked, focus kept on
-## the "Menus and HUD" row.
-func _rebuild_lab() -> void:
-	for c in get_children():
-		c.queue_free()
-	await get_tree().process_frame
-	_build_lab(UI.menu_column(self, 0.94, 10))
-	for b in find_children("*", "Button", true, false):
-		if b.get_meta("key", "") == "ui_art":
-			b.grab_focus()
 
 
 func _name_label(text: String) -> Label:

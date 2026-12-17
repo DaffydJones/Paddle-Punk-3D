@@ -62,18 +62,6 @@ const PACKS := {
 			["res://assets/music/janevo/fast_retrowave.ogg", -4.5, 0],
 		],
 	},
-	"circuit_neon": {         # Circuit Neon Audio Pack, Happy Toons Studio (16-bar loops)
-		title = ["res://assets/music/circuit_neon/title_theme.ogg", 3.4, 128],
-		shop = ["res://assets/music/circuit_neon/shop_glow.ogg", 3.0, 96],
-		victory = ["res://assets/music/circuit_neon/victory_loop.ogg", 4.0, 132],
-		game_over = ["res://assets/music/circuit_neon/game_over.ogg", -0.2, 80],
-		floors = [
-			["res://assets/music/circuit_neon/stage_pulse.ogg", 2.6, 140],
-			["res://assets/music/circuit_neon/stage_orbit.ogg", 3.8, 118],
-			["res://assets/music/circuit_neon/tension_scan.ogg", 3.7, 100],
-			["res://assets/music/circuit_neon/boss_circuit.ogg", 1.8, 160],
-		],
-	},
 }
 const FINAL_FLOOR := 3          # floors per loop (Opponents.FINAL_FLOOR)
 ## Screen tracks a pack may have (2.0.11): the skill tree, and the results

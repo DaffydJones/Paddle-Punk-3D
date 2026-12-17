@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.12 | Dec 16 | Art lab removed: the final art and sound |
 | 2.0.11 | Dec 16 | Three sound packs: Neon Arcade Synth, JDSherbert FULL, more Circuit Neon |
 | 2.0.10 | Dec 16 | WASD moves around the menus |
 | 2.0.9 | Dec 16 | Blender paddles on the wheel, map and Compendium |
@@ -241,6 +242,11 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## 2.0.12: the final art and sound, Art lab removed (Dec 16)
+
+- **Dave:** sent a screenshot of the Art lab set the way he wants it: "that the setting I want for the game, you can get rid of the art lab and implement this".
+- **Claude:** fixed those choices in `main.gd` (Circuit Neon game sounds, Neon Arcade Synth menu sounds, Janevo music, Blender art for everything including your paddle and ball), removed the Art lab screen from Settings, and deleted the pack files nothing plays any more. The Retrowave Arcade music PR (#35) was closed unmerged, since Janevo is the music.
 
 ## 2.0.11: three sound packs (Dec 16)
 

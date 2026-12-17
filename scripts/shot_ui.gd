@@ -45,9 +45,6 @@ func _run():
 	await _shot("01-title", 2.0)
 	main._open_settings(main.menu_node)
 	await _shot("02-settings")
-	var settings_menu := _top()
-	settings_menu._open_lab(Button.new())
-	await _shot("03-art-lab")
 	for c in main.get_children():
 		if c is CanvasLayer and c.get_script() == main.SettingsMenu:
 			c.queue_free()
