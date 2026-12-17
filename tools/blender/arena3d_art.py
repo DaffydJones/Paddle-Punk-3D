@@ -2,15 +2,19 @@
 
 Parts:
   sky  - an equirectangular dusk panorama seen from the arena: black-violet
-         sky with stars, a magenta glow on the horizon and a ring of distant
-         neon towers fading into haze. Used as the PanoramaSky in arena_3d.gd.
+         sky with stars, a magenta glow on the horizon, a near city (stepped
+         towers with window grids, neon rims, signs, antennas, skybridges)
+         and a ring of distant neon towers fading into haze. Used as the PanoramaSky in arena_3d.gd.
          -> assets/art/3d/sky.webp
   set  - the arena's set pieces as glTF: a chrome kerb (unit length, scaled
          in game), an end post with a cap, and the rail tube.
          -> assets/art/3d/arena_set.glb
+  blocks - The Architect's armoured wall and The Fortress's block, chrome
+         with white lit seams (tinted in game).
+         -> assets/art/3d/arena_blocks.glb
 
 Run (Blender 4.2+, tested on 5.3.1 via `pip install bpy` on Python 3.13):
-    python tools/blender/arena3d_art.py [sky] [set]
+    python tools/blender/arena3d_art.py [sky] [set] [blocks]
     PP_PREVIEW=0.25 renders the sky small with few samples.
 
 Axes: Blender +X is the direction you play towards (the far paddle), +Z is up.
@@ -172,6 +176,162 @@ def neon_mat(name, color, strength, haze_start=180.0, haze_end=700.0):
     return m
 
 
+def window_mat(name, lit=(1.0, 0.72, 0.5), cool=(0.35, 0.8, 1.0), haze_start=120.0, haze_end=520.0):
+    """Dark chrome tower skin with a grid of windows, some lit warm, a few
+    cool, fading into the haze with distance. Windows come from world
+    coordinates, so any box gets them at about 1.6 m x 2.4 m."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    N, L = nt.nodes.new, nt.links.new
+    out = N("ShaderNodeOutputMaterial")
+    tc = N("ShaderNodeTexCoord")
+    sep = N("ShaderNodeSeparateXYZ")
+    L(tc.outputs["Object"], sep.inputs[0])
+    # u = along the face (x + y works for either face direction), v = height.
+    u = N("ShaderNodeMath"); u.operation = "ADD"
+    L(sep.outputs["X"], u.inputs[0]); L(sep.outputs["Y"], u.inputs[1])
+    uv = N("ShaderNodeCombineXYZ")
+    su = N("ShaderNodeMath"); su.operation = "DIVIDE"; su.inputs[1].default_value = 1.6
+    sv = N("ShaderNodeMath"); sv.operation = "DIVIDE"; sv.inputs[1].default_value = 2.4
+    L(u.outputs[0], su.inputs[0]); L(sep.outputs["Z"], sv.inputs[0])
+    L(su.outputs[0], uv.inputs["X"]); L(sv.outputs[0], uv.inputs["Y"])
+    # Cell id -> random: which windows are lit.
+    fl = N("ShaderNodeVectorMath"); fl.operation = "FLOOR"
+    L(uv.outputs[0], fl.inputs[0])
+    wn = N("ShaderNodeTexWhiteNoise"); wn.noise_dimensions = "3D"
+    L(fl.outputs[0], wn.inputs["Vector"])
+    # Window shape inside each cell: a rectangle with a frame.
+    fr = N("ShaderNodeVectorMath"); fr.operation = "FRACTION"
+    L(uv.outputs[0], fr.inputs[0])
+    fsep = N("ShaderNodeSeparateXYZ"); L(fr.outputs[0], fsep.inputs[0])
+    def band(inp, lo, hi):
+        a = N("ShaderNodeMath"); a.operation = "GREATER_THAN"; a.inputs[1].default_value = lo
+        b = N("ShaderNodeMath"); b.operation = "LESS_THAN"; b.inputs[1].default_value = hi
+        L(inp, a.inputs[0]); L(inp, b.inputs[0])
+        c = N("ShaderNodeMath"); c.operation = "MULTIPLY"
+        L(a.outputs[0], c.inputs[0]); L(b.outputs[0], c.inputs[1])
+        return c.outputs[0]
+    shape = N("ShaderNodeMath"); shape.operation = "MULTIPLY"
+    L(band(fsep.outputs["X"], 0.18, 0.82), shape.inputs[0]); L(band(fsep.outputs["Y"], 0.3, 0.75), shape.inputs[1])
+    lit_sel = N("ShaderNodeMath"); lit_sel.operation = "GREATER_THAN"; lit_sel.inputs[1].default_value = 0.8
+    L(wn.outputs["Value"], lit_sel.inputs[0])
+    on = N("ShaderNodeMath"); on.operation = "MULTIPLY"
+    L(shape.outputs[0], on.inputs[0]); L(lit_sel.outputs[0], on.inputs[1])
+    # Warm or cool by another channel of the noise.
+    hue = N("ShaderNodeSeparateColor"); L(wn.outputs["Color"], hue.inputs[0])
+    cool_sel = N("ShaderNodeMath"); cool_sel.operation = "GREATER_THAN"; cool_sel.inputs[1].default_value = 0.8
+    L(hue.outputs[0], cool_sel.inputs[0])
+    col = N("ShaderNodeMix"); col.data_type = "RGBA"
+    col.inputs[6].default_value = (*lit, 1); col.inputs[7].default_value = (*cool, 1)
+    L(cool_sel.outputs[0], col.inputs["Factor"])
+    em = N("ShaderNodeEmission"); L(col.outputs[2], em.inputs["Color"])
+    stren = N("ShaderNodeMath"); stren.operation = "MULTIPLY"; stren.inputs[1].default_value = 1.6
+    L(on.outputs[0], stren.inputs[0]); L(stren.outputs[0], em.inputs["Strength"])
+    bsdf = N("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = (0.014, 0.012, 0.022, 1)
+    bsdf.inputs["Metallic"].default_value = 0.75
+    bsdf.inputs["Roughness"].default_value = 0.3
+    add = N("ShaderNodeAddShader"); L(bsdf.outputs[0], add.inputs[0]); L(em.outputs[0], add.inputs[1])
+    haze = N("ShaderNodeEmission"); haze.inputs["Color"].default_value = (*HAZE, 1)
+    lp = N("ShaderNodeLightPath")
+    rng = N("ShaderNodeMapRange")
+    rng.inputs["From Min"].default_value = haze_start
+    rng.inputs["From Max"].default_value = haze_end
+    rng.inputs["To Max"].default_value = 0.85
+    L(lp.outputs["Ray Length"], rng.inputs["Value"])
+    mix = N("ShaderNodeMixShader")
+    L(rng.outputs["Result"], mix.inputs["Fac"]); L(add.outputs[0], mix.inputs[1]); L(haze.outputs[0], mix.inputs[2])
+    L(mix.outputs[0], out.inputs["Surface"])
+    return m
+
+
+def build_near_city(rnd):
+    """The closer ring (150-300 m), mostly ahead and to the sides: stepped
+    towers with window grids, neon edges and bands, vertical signs, antennas
+    with red beacons, and a few skybridges."""
+    skin = window_mat("NearSkin")
+    cols = [CYAN, MAGENTA, VIOLET, MAGENTA, ORANGE, CYAN]
+    neon = [neon_mat("NearNeon%d" % i, c, 7.0, 120.0, 520.0) for i, c in enumerate(cols)]
+    beacon = neon_mat("NearBeacon", (1.0, 0.12, 0.18), 14.0, 120.0, 520.0)
+    placed = []
+    for i in range(80):
+        ang = rnd.uniform(-1.9, 1.9)              # ahead and to the sides, not behind you
+        dist = rnd.uniform(150.0, 300.0)
+        x, y = math.cos(ang) * dist, math.sin(ang) * dist
+        if any(math.hypot(x - px, y - py) < pw for px, py, pw in placed):
+            continue
+        w = rnd.uniform(7.0, 16.0)
+        d = w * rnd.uniform(0.7, 1.3)
+        h = rnd.uniform(6.0, 19.0) * (1.5 if rnd.random() < 0.15 else 1.0)
+        rot = rnd.uniform(0, math.pi / 2)
+        placed.append((x, y, max(w, d) * 0.9))
+        c = rnd.randrange(len(cols))
+        z0 = -0.5
+        tiers = rnd.choice([1, 2, 2, 3])
+        tw, td, th = w, d, h / tiers * rnd.uniform(1.1, 1.4)
+        for k in range(tiers):
+            th_k = th if k < tiers - 1 else max(h - (z0 + 0.5), th * 0.6)
+            t = pp.add_box("NearTower", (tw, td, th_k), (x, y, z0 + th_k / 2))
+            t.rotation_euler.z = rot
+            t.data.materials.append(skin)
+            # Neon rim round the top of each tier.
+            rim = pp.add_box("Rim", (tw * 1.01, td * 1.01, 0.35), (x, y, z0 + th_k - 0.2))
+            rim.rotation_euler.z = rot
+            rim.data.materials.append(neon[c])
+            z0 += th_k
+            tw *= rnd.uniform(0.6, 0.8)
+            td *= rnd.uniform(0.6, 0.8)
+        top = z0
+        cx, cy = math.cos(rot), math.sin(rot)
+        # Neon edge strips on two corners of the base tier.
+        if rnd.random() < 0.6:
+            for sgn in (1, -1):
+                ex = x + sgn * ((w / 2) * cx - (d / 2) * cy)
+                ey = y + sgn * ((w / 2) * cy + (d / 2) * cx)
+                v = pp.add_box("Edge", (0.3, 0.3, th * 0.95), (ex, ey, th * 0.47))
+                v.data.materials.append(neon[c])
+        # A vertical sign on the face toward the arena.
+        if rnd.random() < 0.45:
+            sh = rnd.uniform(4.0, 9.0)
+            sz = rnd.uniform(4.0, max(4.5, th - sh))
+            # the face that looks back toward the arena
+            fx, fy = -x / dist, -y / dist
+            sx = x + fx * (max(w, d) / 2 + 0.6)
+            sy = y + fy * (max(w, d) / 2 + 0.6)
+            sign = pp.add_box("Sign", (0.4, 2.2, sh), (sx, sy, sz + sh / 2))
+            sign.rotation_euler.z = math.atan2(fy, fx)
+            sign.data.materials.append(neon[rnd.randrange(len(cols))])
+            for b in range(int(sh / 2.2)):
+                bar = pp.add_box("SignBar", (0.45, 1.6, 0.25), (sx, sy, sz + 1.1 + b * 2.2))
+                bar.rotation_euler.z = math.atan2(fy, fx)
+                bar.data.materials.append(beacon if rnd.random() < 0.2 else neon[c])
+        # Antenna with a beacon.
+        if rnd.random() < 0.5:
+            ah = rnd.uniform(3.0, 8.0)
+            a = pp.add_box("Antenna", (0.25, 0.25, ah), (x, y, top + ah / 2))
+            a.data.materials.append(skin)
+            b = pp.add_box("Beacon", (0.7, 0.7, 0.7), (x, y, top + ah))
+            b.data.materials.append(beacon)
+    # Skybridges between a few neighbours.
+    for _ in range(10):
+        if len(placed) < 2:
+            break
+        a, b = rnd.sample(placed, 2)
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        span = math.hypot(dx, dy)
+        if span > 60.0 or span < 12.0:
+            continue
+        z = rnd.uniform(5.0, 11.0)
+        br = pp.add_box("Bridge", (span, 2.0, 1.4), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z))
+        br.rotation_euler.z = math.atan2(dy, dx)
+        br.data.materials.append(skin)
+        st = pp.add_box("BridgeLight", (span, 2.05, 0.2), ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z - 0.6))
+        st.rotation_euler.z = math.atan2(dy, dx)
+        st.data.materials.append(neon[rnd.randrange(len(cols))])
+
+
 def build_skyline(rnd):
     body = tower_mat("Tower")
     neon_cols = [CYAN, MAGENTA, VIOLET, VIOLET, MAGENTA, ORANGE]
@@ -241,6 +401,7 @@ def render_sky():
     rnd = random.Random(11)
     sky_world(scene)
     build_skyline(rnd)
+    build_near_city(random.Random(23))
     cam_data = bpy.data.cameras.new("Pano")
     cam_data.type = "PANO"
     cam_data.panorama_type = "EQUIRECTANGULAR"
@@ -253,8 +414,8 @@ def render_sky():
     scene.cycles.device = "CPU"
     scene.cycles.samples = 24 if PREVIEW >= 1.0 else 12
     scene.cycles.use_denoising = True
-    scene.render.resolution_x = int(3072 * PREVIEW)
-    scene.render.resolution_y = int(1536 * PREVIEW)
+    scene.render.resolution_x = int(4096 * PREVIEW)
+    scene.render.resolution_y = int(2048 * PREVIEW)
     scene.render.image_settings.file_format = "PNG"
     scene.view_settings.view_transform = "Standard"
     os.makedirs(OUT, exist_ok=True)
@@ -319,13 +480,108 @@ def export_set():
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
     print("wrote", path)
 
+# --------------------------------------------------------------------------
+# The Architect's walls and The Fortress's blocks
+
+def _join(objs, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    for o in objs:
+        for m in o.modifiers:
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    obj = bpy.context.active_object
+    obj.name = name
+    return obj
+
+
+def build_wall(chrome_m, glow_m):
+    """The Architect's wall: an armoured slab 16 x 90 x 26 game px (depth x
+    length x height), origin on the floor. Chrome body with a chamfered top,
+    three ribs across it, rivets, a lit seam all round near the base and a
+    lit spine along the top. Length runs along Blender Y."""
+    U = 0.01
+    D, Lg, H = 16 * U * 0.72, 90 * U, 26 * U
+    parts = []
+    body = pp.add_box("WallBody", (D * 0.86, Lg, H * 0.86), (0, 0, H * 0.43), bevel=1.0 * U, segments=2)
+    body.data.materials.append(chrome_m)
+    parts.append(body)
+    cap = pp.add_box("WallCap", (D * 0.6, Lg * 0.97, H * 0.14), (0, 0, H * 0.86 + H * 0.06), bevel=1.2 * U, segments=2)
+    cap.data.materials.append(chrome_m)
+    parts.append(cap)
+    for k in (-1, 0, 1):    # ribs across the slab
+        rib = pp.add_box("Rib", (D, 5 * U, H * 0.9), (0, k * Lg * 0.32, H * 0.45), bevel=0.8 * U, segments=2)
+        rib.data.materials.append(chrome_m)
+        parts.append(rib)
+        for side in (-1, 1):
+            for z in (0.3, 0.65):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.9 * U,
+                                                     location=(side * D * 0.5, k * Lg * 0.32, H * z))
+                r = bpy.context.active_object
+                r.data.materials.append(chrome_m)
+                parts.append(r)
+    seam = pp.add_box("Seam", (D * 0.9, Lg * 1.005, 1.2 * U), (0, 0, H * 0.16))
+    seam.data.materials.append(glow_m)
+    parts.append(seam)
+    spine = pp.add_box("Spine", (D * 0.22, Lg * 0.9, 1.0 * U), (0, 0, H + 0.3 * U))
+    spine.data.materials.append(glow_m)
+    parts.append(spine)
+    for k in (-0.5, 0.5):   # panel slits between the ribs
+        sl = pp.add_box("Slit", (D * 0.9, Lg * 0.18, 0.8 * U), (0, k * Lg * 0.32, H * 0.55))
+        sl.data.materials.append(glow_m)
+        parts.append(sl)
+    return _join(parts, "Wall")
+
+
+def build_fortress_block():
+    """The Fortress's block: 10 x 79 x 26 game px, a chrome brick with a lit
+    slot down its face and glowing end caps."""
+    U = 0.01
+    D, Lg, H = 10 * U * 0.72, 79 * U, 26 * U
+    chrome_m = bpy.data.materials["ArmourChrome"]
+    glow_m = bpy.data.materials["ArmourGlow"]
+    parts = []
+    body = pp.add_box("BlockBody", (D * 0.9, Lg * 0.94, H * 0.9), (0, 0, H * 0.45), bevel=0.9 * U, segments=2)
+    body.data.materials.append(chrome_m)
+    parts.append(body)
+    top = pp.add_box("BlockTop", (D * 0.7, Lg * 0.9, H * 0.12), (0, 0, H * 0.94), bevel=0.8 * U, segments=2)
+    top.data.materials.append(chrome_m)
+    parts.append(top)
+    slot = pp.add_box("BlockSlot", (D * 0.95, Lg * 0.7, 1.4 * U), (0, 0, H * 0.5))
+    slot.data.materials.append(glow_m)
+    parts.append(slot)
+    for k in (-1, 1):
+        endc = pp.add_box("BlockEnd", (D * 0.96, 3 * U, H * 0.96), (0, k * Lg * 0.485, H * 0.48), bevel=0.6 * U, segments=2)
+        endc.data.materials.append(glow_m)
+        parts.append(endc)
+    return _join(parts, "FortressBlock")
+
+
+def export_blocks():
+    clear()
+    chrome_m = pp.metal_mat("ArmourChrome", (0.32, 0.32, 0.38), 0.3)
+    glow_m = pp.emission_mat("ArmourGlow", (1, 1, 1), 1.0)
+    w = build_wall(chrome_m, glow_m)
+    f = build_fortress_block()
+    f.location.x = 2.0          # side by side in the file; the game reads each mesh by name
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, "arena_blocks.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
+    print("wrote", path)
+
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     if "--" in sys.argv:
         args = sys.argv[sys.argv.index("--") + 1:]
-    parts = args or ["sky", "set"]
+    parts = args or ["sky", "set", "blocks"]
     if "set" in parts:
         export_set()
+    if "blocks" in parts:
+        export_blocks()
     if "sky" in parts:
         render_sky()

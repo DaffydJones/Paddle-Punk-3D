@@ -4080,7 +4080,7 @@ func _draw_scene() -> void:
 		for w in walls:
 			var strength: float = float(w.hp) / _wall_hp()
 			_draw_glow_block(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
-			arena.add_block(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash), Arena3D.BLOCK_H)
+			arena.add_armour(Arena3D.Armour.WALL, w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
 			for i in w.hp:
 				cv.draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
@@ -4097,7 +4097,7 @@ func _draw_scene() -> void:
 			for i in Opponents.FORTRESS_BLOCKS:
 				if fortress[c][i]:
 					_draw_glow_block(_fortress_rect(c, i), Color(_paddle_color(1), 0.85))
-					arena.add_block(_fortress_rect(c, i), Color(_paddle_color(1), 0.85), 0.0, Arena3D.BLOCK_H)
+					arena.add_armour(Arena3D.Armour.FORTRESS, _fortress_rect(c, i), Color(_paddle_color(1), 0.85), 0.0)
 
 	# Sparks are small and drawn under the balls so they never hide them.
 	var fx_art := _art("effects")
