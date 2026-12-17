@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D opponents and menus | Dec 17 | All 32 opponents checked in 3D (Eclipse goes dark, Squeeze and Shield Wall stand up); the wheel turns on a drum over the arena; game-over crane shot |
 | 3D art pass 4 | Dec 17 | Blender goal gate over the far end, lit in the opponent's colour; sky tinted per floor |
 | 3D art pass 3 | Dec 17 | Hit sparks fly up in 3D, goal light walls, opponents' marks on their paddle ends |
 | 3D art pass 2 | Dec 17 | Closer, detailed skyline; Blender Architect walls and Fortress blocks; chrome lighting |
@@ -248,6 +249,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: opponents and menus in 3D (Dec 17, PR 6)
+
+- **Claude:** offered four next steps: an itch upload to playtest, checking every opponent's trick in 3D, camera feel, and 3D menus.
+- **Dave:** picked the opponent check and 3D menus. He kept camera feel for later, to test at home.
+- **Claude:** captured all 32 opponents from the 3D camera. Most tricks read as they are. Three needed work: The Eclipse now really puts the lights out (grid, sky, gate and lights all dim, not just the field). The Squeeze's closing walls and the Shield Wall now stand up as walls of light instead of lines on the floor. The opponent wheel now turns on a drum standing over the arena, with the camera facing it and dark bands top and bottom so the title reads. On game over the camera cranes slowly up and back over the field.
+- **On its own:** the score HUD steps aside while the wheel or the game-over screen is up. Added scripts/shot_opponents_3d.gd (one shot per opponent).
 
 ## Paddle Punk 3D: fourth art pass (Dec 17, PR 5)
 

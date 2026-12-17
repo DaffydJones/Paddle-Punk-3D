@@ -241,6 +241,29 @@ var field_canvas: Node2D           # main draws the field on this
 var camera: Camera3D
 var shake_amount := 0.0            # 0..1, set by main (shake²)
 var menu_mode := false             # set by main: a menu is up (title, wheel, tree…), so the camera drifts
+# What the menu camera looks at: the demo rally (drift), the opponent wheel's
+# drum, or the game-over crane shot.
+enum Stage { DRIFT, WHEEL, RESULTS }
+const REEL_R := 6.0                # drum radius, m
+const REEL_ARC := 1.72             # radians of the drum the wheel's window covers
+const REEL_H := 2.2                # m
+const REEL_FRONT := Vector3(0.0, 1.55, -0.6)   # the drum's front face (its centre is REEL_R behind)
+const REEL_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform sampler2D reel : source_color, filter_linear;
+uniform vec4 rim : source_color = vec4(1.0, 0.85, 0.3, 1.0);
+uniform float time = 0.0;
+void fragment() {
+	vec4 c = texture(reel, UV);
+	float side = smoothstep(0.0, 0.16, UV.x) * smoothstep(1.0, 0.84, UV.x);   // cards fade round the drum
+	float band = smoothstep(0.035, 0.0, UV.y) + smoothstep(0.965, 1.0, UV.y);  // lit rims top and bottom
+	float scan = 0.92 + 0.08 * sin(UV.y * 260.0 - time * 6.0);
+	vec3 col = c.rgb * scan + rim.rgb * band * 2.2;
+	ALBEDO = col;
+	ALPHA = clamp(c.a * 0.94 + band + 0.1, 0.0, 1.0) * side;
+}
+"""
 const MENU_GLIDE := 1.2            # seconds to glide between the menu and match cameras
 var _menu_t := 1.0                 # starts on the title
 var _time := 0.0
@@ -265,6 +288,17 @@ var _ground_mat: ShaderMaterial
 var _sparks: MultiMeshInstance3D
 var _sky_mat: ShaderMaterial
 var _gate_mat: StandardMaterial3D
+var _lights: Array[DirectionalLight3D] = []
+var _line_color := Color(0.2, 0.95, 1.0)
+var stage := Stage.DRIFT           # set by main / the wheel
+var _menu_pose := Transform3D.IDENTITY
+var _stage_clock := 0.0            # seconds in the current stage (the crane rises with it)
+var _last_stage := Stage.DRIFT
+var _reel: MeshInstance3D
+var darkness := 0.0                # set by main: 1 = The Eclipse has the lights out
+var _dark := 0.0                   # eased toward darkness
+var _barriers: Array[MeshInstance3D] = []
+var _n_barriers := 0
 var _gate_color := Color(1.0, 0.25, 0.75)
 var _n_sparks := 0
 var _curtains: Array[ShaderMaterial] = []   # goal edge 0 (player's) and 1
@@ -375,11 +409,13 @@ func _build_environment() -> void:
 	key.light_energy = 0.9
 	key.rotation_degrees = Vector3(-38.0, 160.0, 0.0)
 	add_child(key)
+	_lights.append(key)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = Color(0.4, 0.9, 1.0)
 	fill.light_energy = 0.35
 	fill.rotation_degrees = Vector3(-25.0, -15.0, 0.0)
 	add_child(fill)
+	_lights.append(fill)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -551,6 +587,7 @@ func begin_frame() -> void:
 	_n_blocks = 0
 	_n_balls = 0
 	_n_sparks = 0
+	_n_barriers = 0
 	_curtain_a = [0.0, 0.0]
 	_trails.clear()
 
@@ -570,7 +607,15 @@ func end_frame() -> void:
 		_glows[i].visible = false
 	_build_trails()
 	_sparks.multimesh.visible_instance_count = _n_sparks
-	var flare: float = GATE_GLOW * (1.0 + 2.0 * _curtain_a[1])
+	for i in range(_n_barriers, _barriers.size()):
+		_barriers[i].visible = false
+	# The Eclipse: the grid, the gate, the sky and the lights all go down.
+	var lit := 1.0 - _dark
+	_ground_mat.set_shader_parameter("line_color", _line_color * (1.0 - 0.85 * _dark))
+	_sky_mat.set_shader_parameter("energy", SKY_ENERGY * (1.0 - 0.6 * _dark))
+	_lights[0].light_energy = 0.9 * lit
+	_lights[1].light_energy = 0.35 * lit
+	var flare: float = GATE_GLOW * (1.0 + 2.0 * _curtain_a[1]) * (1.0 - 0.8 * _dark)
 	_gate_mat.albedo_color = Color(_gate_color.r * flare, _gate_color.g * flare, _gate_color.b * flare)
 	for e in 2:
 		_curtains[e].set_shader_parameter("strength", _curtain_a[e])
@@ -765,7 +810,7 @@ func set_tint(c: Color, rail_alpha: float) -> void:
 		_rail_mats[i].albedo_color = Color(c.r * e, c.g * e, c.b * e)
 	for pair in _twin_tints:
 		pair[0].albedo_color = pair[1].albedo_color * Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
-	_ground_mat.set_shader_parameter("line_color", c)
+	_line_color = c
 	# The sky leans a little toward the floor's colour (cyan, magenta, amber…).
 	var t := Vector3(c.r, c.g, c.b) / maxf(0.001, maxf(c.r, maxf(c.g, c.b)))
 	_sky_mat.set_shader_parameter("tint", Vector3.ONE.lerp(t, SKY_TINT))
@@ -845,14 +890,112 @@ func add_spark(pos: Vector2, vel: Vector2, life_frac: float, color: Color) -> vo
 	_n_sparks += 1
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	_menu_t = move_toward(_menu_t, 1.0 if menu_mode else 0.0, delta / MENU_GLIDE)
-	var game := Transform3D(Basis.from_euler(Vector3(deg_to_rad(CAM_PITCH), 0.0, 0.0)), CAM_POS)
-	# Menus: the camera drifts slowly around the demo rally, a little higher.
+## A raised glowing barrier along `rect` (field px): Shield Wall, the
+## Squeeze's closing walls. Additive, so it reads as light, not a solid.
+func add_barrier(rect: Rect2, color: Color, height := 18.0) -> void:
+	if _n_barriers >= _barriers.size():
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE
+		mi.mesh = box
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.render_priority = PRI_ABOVE
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_barriers.append(mi)
+	var b := _barriers[_n_barriers]
+	_n_barriers += 1
+	var centre := to_3d(rect.get_center(), height / 2.0)
+	b.position = centre
+	b.scale = Vector3(rect.size.y * U, height * U, rect.size.x * U * DEPTH)
+	var e := 0.55 * color.a
+	(b.material_override as StandardMaterial3D).albedo_color = Color(color.r * e, color.g * e, color.b * e)
+	b.visible = true
+
+
+## The opponent wheel's reel as a drum standing over the arena: `tex` is the
+## wheel's card strip (a SubViewport), wrapped round the front of a cylinder.
+func show_reel(tex: Texture2D, rim: Color) -> void:
+	hide_reel()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg := 48
+	var verts := []
+	for i in seg + 1:
+		var u := float(i) / seg
+		var a := (u - 0.5) * REEL_ARC
+		var x := REEL_R * sin(a)
+		var z := REEL_R * cos(a) - REEL_R
+		verts.append([Vector3(x, REEL_H / 2.0, z), Vector3(x, -REEL_H / 2.0, z), u])
+	for i in seg:
+		var a0: Array = verts[i]
+		var a1: Array = verts[i + 1]
+		for v in [[a0[0], Vector2(a0[2], 0)], [a1[0], Vector2(a1[2], 0)], [a0[1], Vector2(a0[2], 1)],
+				[a1[0], Vector2(a1[2], 0)], [a1[1], Vector2(a1[2], 1)], [a0[1], Vector2(a0[2], 1)]]:
+			st.set_uv(v[1])
+			st.add_vertex(v[0])
+	_reel = MeshInstance3D.new()
+	_reel.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	m.shader = _shader(REEL_SHADER)
+	m.set_shader_parameter("reel", tex)
+	m.set_shader_parameter("rim", rim)
+	m.render_priority = PRI_ABOVE + 2
+	_reel.material_override = m
+	_reel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_reel.position = REEL_FRONT
+	add_child(_reel)
+
+
+func hide_reel() -> void:
+	if _reel != null:
+		_reel.queue_free()
+		_reel = null
+
+
+## Where the menu camera wants to be for the current stage.
+func _stage_pose() -> Transform3D:
+	match stage:
+		Stage.WHEEL:
+			# Square on to the drum, low enough to see the arena under it.
+			var sw := sin(_time * 0.25) * 0.25
+			var eye := REEL_FRONT + Vector3(sw, 0.05, 4.55)
+			return Transform3D.IDENTITY.translated(eye).looking_at(REEL_FRONT + Vector3(sw * 0.4, 0.0, 0.0), Vector3.UP)
+		Stage.RESULTS:
+			# Game over: a slow crane up and back from your end, looking down the field.
+			var k := 1.0 - exp(-_stage_clock * 0.18)
+			var eye := Vector3(sin(_time * 0.08) * 1.2, 3.2 + 3.2 * k, 7.6 + 3.0 * k)
+			return Transform3D.IDENTITY.translated(eye).looking_at(Vector3(0.0, 0.0, -0.5 - 1.0 * k), Vector3.UP)
+	# Drift slowly around the demo rally, a little higher.
 	var sway := sin(_time * 0.12)
 	var menu_pos := Vector3(sway * 3.2, 3.4 + 0.3 * sin(_time * 0.21), 7.2 + 0.8 * cos(_time * 0.12))
-	var menu := Transform3D.IDENTITY.translated(menu_pos).looking_at(Vector3(sway * 0.6, 0.0, -1.5), Vector3.UP)
-	var t := game.interpolate_with(menu, smoothstep(0.0, 1.0, _menu_t))
+	return Transform3D.IDENTITY.translated(menu_pos).looking_at(Vector3(sway * 0.6, 0.0, -1.5), Vector3.UP)
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	_dark = move_toward(_dark, darkness, delta / 0.6)
+	if stage != _last_stage:
+		_last_stage = stage
+		_stage_clock = 0.0
+	_stage_clock += delta
+	if _reel != null:
+		(_reel.material_override as ShaderMaterial).set_shader_parameter("time", _time)
+	var was_in_game := _menu_t <= 0.0
+	_menu_t = move_toward(_menu_t, 1.0 if menu_mode else 0.0, delta / MENU_GLIDE)
+	var game := Transform3D(Basis.from_euler(Vector3(deg_to_rad(CAM_PITCH), 0.0, 0.0)), CAM_POS)
+	# The menu pose eases between stages, so the camera never jumps.
+	var target := _stage_pose()
+	if was_in_game or _menu_pose == Transform3D.IDENTITY:
+		_menu_pose = target
+	else:
+		_menu_pose = _menu_pose.interpolate_with(target, 1.0 - exp(-delta * 2.2))
+	var t := game.interpolate_with(_menu_pose, smoothstep(0.0, 1.0, _menu_t))
 	t.origin += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * SHAKE_3D * shake_amount
 	camera.transform = t

@@ -527,6 +527,15 @@ func _process(delta: float) -> void:
 	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
 	arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
 	arena.menu_mode = attract or state == State.MAP or state == State.RUN_OVER
+	if state == State.RUN_OVER and not attract:
+		arena.stage = Arena3D.Stage.RESULTS     # game over: the camera cranes up and away
+	elif arena.stage == Arena3D.Stage.RESULTS:
+		arena.stage = Arena3D.Stage.DRIFT
+	# 3D menus (wheel drum, game-over crane): the score HUD steps aside.
+	var hud_on: bool = arena.stage == Arena3D.Stage.DRIFT
+	player_score_label.visible = hud_on
+	ai_score_label.visible = hud_on
+	score_label.visible = hud_on and not attract and not versus   # as _update_labels has it
 	for b in balls:
 		b.squash_timer = maxf(b.squash_timer - delta, 0.0)
 	for p in paddles:
@@ -1494,6 +1503,7 @@ func _show_wheel() -> void:
 	balls.clear()
 	var wheel := Wheel.new()
 	wheel.sfx = sfx                # ticks as cards pass, a sound as it lands
+	wheel.arena = arena            # 3D: the reel turns on a drum over the arena
 	map_node = wheel
 	var title := "FLOOR %d/%d  ·  %s" % [floor_number, _final_floor(), _stop_title()]
 	var lines := []
@@ -3435,7 +3445,7 @@ func _show_run_end_buttons(won: bool) -> void:
 func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	var accent: Color = _floor_tint() if won else COLOR_LOSE
 	var n := layer.get_child_count()
-	UIStyle.backdrop(layer, 0.55 if won else 0.8)
+	UIStyle.backdrop(layer, 0.55 if won else 0.62)   # 3D: light enough to see the crane shot
 	for i in layer.get_child_count() - n:     # under the buttons
 		layer.move_child(layer.get_child(layer.get_child_count() - 1), 0)
 	var col := VBoxContainer.new()
@@ -4012,8 +4022,10 @@ func _draw_scene() -> void:
 	if state == State.SERVING or state == State.PLAYING:
 		if shields[0] > 0 and not sabotaged.has("shield_wall"):
 			_draw_glow_rect(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
+			arena.add_barrier(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
 		if shields[1] > 0:
 			_draw_glow_rect(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
+			arena.add_barrier(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
 
 	# The Squeeze: the closed-in strips are filled, with a bright edge.
 	if squeeze > 0.0 and (state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0):
@@ -4022,6 +4034,8 @@ func _draw_scene() -> void:
 		cv.draw_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, squeeze), Color(sq_color, 0.12))
 		_draw_glow_rect(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
 		_draw_glow_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
+		arena.add_barrier(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
+		arena.add_barrier(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
 
 	# The Vortex: a faint rim and spinning arcs (they turn the way the ball bends).
 	if state == State.SERVING or state == State.PLAYING:
@@ -4261,6 +4275,7 @@ func _draw_field() -> void:
 		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
 	arena.set_tint(_floor_tint(), alpha)
 	arena.set_gate_color(_paddle_color(1))
+	arena.darkness = 1.0 if opponent.has("eclipse_light") and state != State.MAP else 0.0
 	if alpha <= 0.0:
 		return
 	if _art("arena"):

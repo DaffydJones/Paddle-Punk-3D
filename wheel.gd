@@ -50,6 +50,7 @@ var _stop_to := 0.0
 var _stop_time := 0.0
 var _stop_t := 0.0
 var _landed_at := 0.0
+var arena: Node = null             # Paddle Punk 3D: the reel turns on a drum over the arena
 var sfx: Node = null               # main.gd's sfx.gd: tick and land sounds
 var _last_tick := 0                # card index last under the pointer (for ticks)
 var _strip: Control
@@ -77,7 +78,25 @@ func setup(cards: Array, title: String, subtitle: String, respins: int, nudge: b
 
 func _ready() -> void:
 	layer = 10
-	UI.backdrop(self, 0.93)
+	UI.backdrop(self, 0.93 if arena == null else 0.3)
+	if arena != null:
+		# Dark bands top and bottom (over the match HUD), so the title reads
+		# and the arena shows through the middle.
+		for band in [[0.0, 190.0, false], [520.0, 128.0, true]]:
+			var g := Gradient.new()
+			g.set_color(0, Color(0.0, 0.0, 0.03, 0.0 if band[2] else 0.94))
+			g.set_color(1, Color(0.0, 0.0, 0.03, 0.94 if band[2] else 0.0))
+			var gt := GradientTexture2D.new()
+			gt.gradient = g
+			gt.fill_from = Vector2(0, 0)
+			gt.fill_to = Vector2(0, 1)
+			var r := TextureRect.new()
+			r.texture = gt
+			r.position = Vector2(0, band[0])
+			r.size = Vector2(1152, band[1])
+			r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(r)
 
 	var title := UI.neon_label(_title, 40, UI.COLOR_BOSS if _boss else Color(0.2, 0.95, 1.0), 6, false)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -95,7 +114,22 @@ func _ready() -> void:
 	clip.position = Vector2(0, REEL_Y - 20)
 	clip.size = Vector2(1152, CARD_SIZE.y + 40)
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(clip)
+	if arena != null:
+		# 3D: the strip is drawn off screen and wrapped round the arena's drum.
+		var vp := SubViewport.new()
+		vp.size = Vector2i(clip.size) * 2
+		vp.transparent_bg = true
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
+		add_child(vp)
+		vp.canvas_transform = Transform2D().scaled(Vector2(2, 2))
+		clip.position = Vector2.ZERO
+		vp.add_child(clip)
+		arena.show_reel(vp.get_texture(), UI.COLOR_BOSS if _boss else Color(1.0, 0.85, 0.3))
+		arena.stage = arena.Stage.WHEEL
+	else:
+		add_child(clip)
 	_strip = Control.new()
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip.add_child(_strip)
@@ -140,6 +174,13 @@ func _ready() -> void:
 	_buttons.add_child(_nudge_right)
 	_pos = randf() * n
 	_start_spin()
+
+
+func _exit_tree() -> void:
+	if arena != null:
+		arena.hide_reel()
+		if arena.stage == arena.Stage.WHEEL:
+			arena.stage = arena.Stage.DRIFT
 
 
 func _start_spin() -> void:

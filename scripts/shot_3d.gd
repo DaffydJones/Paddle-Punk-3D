@@ -47,4 +47,19 @@ func _run():
 	main.goal_flash[0] = 1.0
 	await create_timer(0.12).timeout
 	await _shot("fx-own-goal")
+	# Menus in 3D: the opponent wheel's drum, spinning then landed.
+	main._start_floor()
+	main._show_wheel()
+	await create_timer(1.6).timeout
+	await _shot("wheel-spin")
+	main.map_node.stop()
+	await create_timer(5.5).timeout
+	await _shot("wheel-landed")
+	# Game over: the camera cranes up and away.
+	main.map_node._confirm()
+	await create_timer(1.5).timeout
+	main.state = main.State.RUN_OVER
+	main._finish_run(false)
+	await create_timer(7.0).timeout
+	await _shot("game-over")
 	quit()
