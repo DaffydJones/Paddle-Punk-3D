@@ -27,8 +27,10 @@ var lab_only := false              # the Art lab sub-screen (asset packs under t
 ## Art lab (2026-12 art pass): itch.io packs under test, switchable in play.
 ## Each row: settings key, name, then [id, label] options (ids in sfx.gd).
 const LAB_ROWS := [
-	["sfx_pack", "Game sounds", [["synth", "Synth (built in)"], ["circuit_neon", "Circuit Neon"]]],
-	["ui_sounds", "Menu sounds", [["off", "Off"], ["jdsherbert", "Sci-Fi UI (JDSherbert)"]]],
+	["sfx_pack", "Game sounds", [["synth", "Synth (built in)"], ["circuit_neon", "Circuit Neon"],
+			["neon_arcade", "Neon Arcade Synth"]]],
+	["ui_sounds", "Menu sounds", [["off", "Off"], ["jdsherbert", "Sci-Fi UI (JDSherbert)"],
+			["neon_arcade", "Neon Arcade Synth"]]],
 	["music_pack", "Music", [["original", "Original (built in)"], ["janevo", "Synthwave & Retrowave (Janevo)"],
 			["circuit_neon", "Circuit Neon"]]],
 	["arena", "Arena floor", [["blender", "Blender floors + rails"], ["classic", "Classic grid"]]],

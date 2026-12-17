@@ -7,7 +7,8 @@ extends CanvasLayer
 ## Fight, Respin (charges from the skill tree) or Nudge (one card left or
 ## right, once a floor, from the skill tree).
 ## Cards show names and the live paddle preview only (with design info on,
-## the twist line too). Emits respin_used / nudge_used when a charge is
+## the twist line too). With `sfx` set (main.gd) it ticks as each card
+## passes the pointer and plays "land" when it stops. Emits respin_used / nudge_used when a charge is
 ## spent and `chosen(index)` (into the cards it was given) once, then
 ## removes itself.
 
@@ -49,6 +50,8 @@ var _stop_to := 0.0
 var _stop_time := 0.0
 var _stop_t := 0.0
 var _landed_at := 0.0
+var sfx: Node = null               # main.gd's sfx.gd: tick and land sounds
+var _last_tick := 0                # card index last under the pointer (for ticks)
 var _strip: Control
 var _slots: Array = []             # [card control, card index]
 var _buttons: HBoxContainer
@@ -164,6 +167,11 @@ func _process(delta: float) -> void:
 			_pos = lerpf(_stop_from, _stop_to, 1.0 - pow(1.0 - k, 3.0))
 			if _stop_t >= _stop_time:
 				_land()
+	if _phase != Phase.LANDED and sfx != null:
+		var card := posmod(floori(_pos + 0.5), _cards.size())
+		if card != _last_tick:
+			_last_tick = card
+			sfx.play("tick")
 	_place()
 
 
@@ -199,6 +207,8 @@ func stop() -> void:
 func _land() -> void:
 	_phase = Phase.LANDED
 	_landed_at = Time.get_ticks_msec() / 1000.0
+	if sfx != null:
+		sfx.play("land")
 	_pos = fposmod(_stop_to, _cards.size())
 	_highlight()
 	_buttons.visible = true

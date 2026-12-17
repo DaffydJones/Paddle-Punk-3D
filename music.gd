@@ -5,8 +5,8 @@ extends Node
 ## the game ships no audio files. Rendering is spread over frames (a few ms
 ## each) so it never hitches the game; finished tracks are kept.
 ##
-## want(id) crossfades to a track ("title", "floor1".."floor8", or "" for
-## silence) as soon as it's rendered. bar_position() tells The Conductor
+## want(id) crossfades to a track ("title", "floor1".."floor8", "shop",
+## "victory", "game_over", or "" for silence) as soon as it's rendered. bar_position() tells The Conductor
 ## where the music is, so its tempo switches land on the bar lines.
 
 const RATE := 22050                # mono, 16-bit: plenty for this sound, half the work
@@ -64,6 +64,9 @@ const PACKS := {
 	},
 	"circuit_neon": {         # Circuit Neon Audio Pack, Happy Toons Studio (16-bar loops)
 		title = ["res://assets/music/circuit_neon/title_theme.ogg", 3.4, 128],
+		shop = ["res://assets/music/circuit_neon/shop_glow.ogg", 3.0, 96],
+		victory = ["res://assets/music/circuit_neon/victory_loop.ogg", 4.0, 132],
+		game_over = ["res://assets/music/circuit_neon/game_over.ogg", -0.2, 80],
 		floors = [
 			["res://assets/music/circuit_neon/stage_pulse.ogg", 2.6, 140],
 			["res://assets/music/circuit_neon/stage_orbit.ogg", 3.8, 118],
@@ -73,6 +76,10 @@ const PACKS := {
 	},
 }
 const FINAL_FLOOR := 3          # floors per loop (Opponents.FINAL_FLOOR)
+## Screen tracks a pack may have (2.0.11): the skill tree, and the results
+## screen after a won or lost game. Without one, the track named here plays
+## (the title music in the skill tree, silence on results, as before).
+const SCREEN_FALLBACK := {shop = "title", victory = "", game_over = ""}
 
 var pack := "original"             # Art lab: "original" or a PACKS key
 var loop_index := 0                # loops cleared this game (set by main), for pack playlists
@@ -85,7 +92,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _tweens := {}                  # player -> its running fade, so a reused player's old fade can't stop it
 var _active := 0                   # which player is the current one
 var _current := ""                 # id playing (or fading in)
-var _wanted := ""                  # id asked for
+var _wanted := ""                  # id asked for, after SCREEN_FALLBACK
+var _asked := ""                   # id asked for, as asked (kept across pack switches)
 
 
 func _ready() -> void:
@@ -101,6 +109,9 @@ func _ready() -> void:
 ## Play this track (crossfading), or "" to fade out. Starts rendering it if
 ## needed; it starts once ready.
 func want(id: String) -> void:
+	_asked = id
+	if SCREEN_FALLBACK.has(id) and (pack == "original" or not PACKS[pack].has(id)):
+		id = SCREEN_FALLBACK[id]
 	_wanted = id
 	if id == "" or pack != "original" or _cache.has(id):
 		_switch()
@@ -141,7 +152,7 @@ func set_pack(id: String) -> void:
 	if id == pack:
 		return
 	pack = id
-	var again := _wanted
+	var again := _asked
 	_current = "-"                 # force _switch to restart even on the same id
 	if again == "":
 		_switch()
@@ -152,7 +163,9 @@ func set_pack(id: String) -> void:
 ## This pack's [file, dB, bpm] for a track id ("title", "floorN").
 func _pack_entry(id: String) -> Array:
 	var p: Dictionary = PACKS[pack]
-	if id == "title" or not id.begins_with("floor"):
+	if p.has(id):
+		return p[id]
+	if not id.begins_with("floor"):
 		return p.title
 	var floors: Array = p.floors
 	return floors[(loop_index * FINAL_FLOOR + int(id.trim_prefix("floor")) - 1) % floors.size()]

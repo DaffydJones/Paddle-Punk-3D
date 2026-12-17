@@ -1476,6 +1476,7 @@ func _show_wheel() -> void:
 	state = State.MAP
 	balls.clear()
 	var wheel := Wheel.new()
+	wheel.sfx = sfx                # ticks as cards pass, a sound as it lands
 	map_node = wheel
 	var title := "FLOOR %d/%d  ·  %s" % [floor_number, _final_floor(), _stop_title()]
 	var lines := []
@@ -1526,6 +1527,8 @@ func _on_opponent_chosen(choice) -> void:
 		choice = Opponents.make(choice, "", floor_number, heat)
 	opponent = choice
 	opponent_id = choice.id
+	if opponent.get("boss", false):
+		sfx.play("boss_in")
 	_start_match()
 
 
@@ -2372,6 +2375,8 @@ func _fade_afterimages(delta: float) -> void:
 func _after_hit(b: Ball, side: int, motion: float, out_dir: int) -> void:
 	b.last_hitter = side
 	rally_hits += 1
+	if rally_hits % Sfx.RALLY_STEP == 0:
+		sfx.play_step("rally", floori(rally_hits / float(Sfx.RALLY_STEP)) - 1)   # rising every few hits
 	stretch_hits[side] += 1
 	if side_stacks(side, "recoil") > 0:
 		recoil_timers[side] = Upgrades.RECOIL_TIME
@@ -2872,7 +2877,7 @@ func _score(side: int, b: Ball = null) -> void:
 			if not opponent.get("boss", false):
 				used.append(opponent.key)
 			matches_won += 1
-			sfx.play("win")
+			sfx.play("boss_down" if opponent.get("boss", false) else "win")
 			last_sparks = _pay_boss_sparks() if opponent.get("boss", false) else 0
 			_check_unlocks()
 			loop_note = ""
@@ -3126,6 +3131,7 @@ func _loadout_paddle() -> String:
 ## pre-run screen; `back_to` opens again when it closes.
 func _open_skill_tree(back_to: Callable) -> void:
 	var screen := SkillTree.new()
+	music.want("shop")             # a pack's shop track, else the title music plays on
 	screen.setup(save)
 	screen.bought.connect(func(_id: String): sfx.play("buy"))
 	screen.denied.connect(func(): sfx.play("denied"))
@@ -3179,7 +3185,7 @@ func _loop_cleared() -> void:
 ## were banked as they were earned.
 func _finish_run(won := false) -> void:
 	save.clear_run()
-	music.want("")                 # a lost game fades to silence
+	music.want("victory" if won else "game_over")   # packs without these fade to silence
 	run_end_note = ""
 	var paddles_new: Array = _check_score_unlock()
 	if not paddles_new.is_empty():

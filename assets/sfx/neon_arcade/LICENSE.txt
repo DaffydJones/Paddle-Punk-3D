@@ -1,0 +1,21 @@
+NEON ARCADE SYNTH SFX - LICENSE
+================================
+
+All sounds in this pack were created from scratch by the author using
+code-based synthesis (Web Audio). No third-party samples were used.
+
+YOU MAY:
+  - Use the sounds in unlimited personal and commercial projects
+    (games, apps, videos, streams, prototypes, game jams).
+  - Edit, layer, pitch or process the sounds as you like.
+  - Ship the sounds inside your compiled/packaged project.
+
+YOU MAY NOT:
+  - Resell, redistribute or share the sounds on their own, or as part of
+    another sound pack or asset pack (edited or not).
+  - Claim the sounds as your own original asset work.
+
+Credit is not required, but always appreciated:
+  "Sound effects: Neon Arcade Synth SFX by Nightknot"
+
+The free sampler follows the same license.

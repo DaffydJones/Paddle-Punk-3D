@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.0.11 | Dec 16 | Three sound packs: Neon Arcade Synth, JDSherbert FULL, more Circuit Neon |
 | 2.0.10 | Dec 16 | WASD moves around the menus |
 | 2.0.9 | Dec 16 | Blender paddles on the wheel, map and Compendium |
 | 2.0.8 | Dec 16 | Blender art for the menus and HUD |
@@ -240,6 +241,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## 2.0.11: three sound packs (Dec 16)
+
+- **Dave:** put three packs in Downloads (Circuit Neon Audio Pack, JDSherbert Sci-Fi UI SFX Pack FULL, Neon Arcade Synth SFX) and said "add all of them to the game".
+- **Claude:** added **Neon Arcade Synth** as a game-sound and menu-sound choice in the Art lab, moved the menu pack to JDSherbert's FULL version (adds menu open / close sounds), and brought in Circuit Neon's three unused loops: shop_glow plays in the skill tree, victory_loop and game_over on the results screen. Loudness matched to the sounds already in the game.
+- **Claude:** used the packs' new kinds of sound on moments that had none: the wheel ticks as cards pass and lands with a sound, a boss gets an entrance and a defeat sound, and long rallies get a rising sound every 5 hits. Every pack has these, the built-in synth too, so nothing goes quiet when you switch.
+- **On its own:** kept the defaults as they were (Synth sounds, menu sounds off, original music); only the files the game uses are in `assets/`. Checked every pack loads its files and the loop, daily and serve tests still pass. Not listened to: pick favourites in the Art lab.
 
 ## 2.0.10: WASD moves around the menus (Dec 16)
 
