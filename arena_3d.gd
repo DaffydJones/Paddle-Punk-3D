@@ -209,6 +209,18 @@ void fragment() {
 }
 """
 
+const SKY_SHADER := """
+shader_type sky;
+uniform sampler2D pano : source_color, filter_linear;
+uniform vec3 tint = vec3(1.0);
+uniform float energy = 1.0;
+void sky() {
+	COLOR = texture(pano, SKY_COORDS).rgb * tint * energy;
+}
+"""
+const SKY_TINT := 0.22             # how far the sky leans toward the floor's colour
+const GATE_GLOW := 2.2             # the far gate's lit strips (x3 on a goal)
+
 const SKY_ENERGY := 0.55          # the panorama is lit for Blender's Standard view; Filmic + glow brighten it
 const SKY_YAW := PI                # turns the panorama so its city (Blender +X) faces down the field
 const SET_SCENE := "res://assets/art/3d/arena_set.glb"
@@ -251,6 +263,9 @@ var _trails: Array = []            # this frame's trails: [points (field px), ra
 var _rail_mats: Array[StandardMaterial3D] = []
 var _ground_mat: ShaderMaterial
 var _sparks: MultiMeshInstance3D
+var _sky_mat: ShaderMaterial
+var _gate_mat: StandardMaterial3D
+var _gate_color := Color(1.0, 0.25, 0.75)
 var _n_sparks := 0
 var _curtains: Array[ShaderMaterial] = []   # goal edge 0 (player's) and 1
 var _curtain_a := [0.0, 0.0]
@@ -326,9 +341,12 @@ func _shader(code: String) -> Shader:
 
 func _build_environment() -> void:
 	# The Blender-rendered dusk panorama (tools/blender/arena3d_art.py "sky").
-	var sky_mat := PanoramaSkyMaterial.new()
-	sky_mat.panorama = load(SKY_TEX)
-	sky_mat.energy_multiplier = SKY_ENERGY
+	# A sky shader rather than PanoramaSkyMaterial, so each floor can tint it.
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = _shader(SKY_SHADER)
+	_sky_mat.set_shader_parameter("pano", load(SKY_TEX))
+	_sky_mat.set_shader_parameter("energy", SKY_ENERGY)
+	var sky_mat := _sky_mat
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()
@@ -442,6 +460,13 @@ func _build_rails() -> void:
 				_place(piece.call("Post"), Vector3(x, 0.0, z), Vector3.ONE, mirror, null)
 				_place(piece.call("PostCap"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 2.0))
 				_place(piece.call("PostRing"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 1.5))
+	# The gate over the far goal line, lit in the opponent's colour (its
+	# reflection follows through _twin_tints).
+	var gz := -(FIELD.x / 2.0 * U * DEPTH + 0.25)
+	_gate_mat = _emissive(_gate_color, GATE_GLOW)
+	for mirror in [1.0, -1.0]:
+		_place(piece.call("Gate"), Vector3(0.0, 0.0, gz), Vector3.ONE, mirror, null)
+		_place(piece.call("GateGlow"), Vector3(0.0, 0.0, gz), Vector3.ONE, mirror, _gate_mat)
 	set_root.free()
 
 
@@ -545,6 +570,8 @@ func end_frame() -> void:
 		_glows[i].visible = false
 	_build_trails()
 	_sparks.multimesh.visible_instance_count = _n_sparks
+	var flare: float = GATE_GLOW * (1.0 + 2.0 * _curtain_a[1])
+	_gate_mat.albedo_color = Color(_gate_color.r * flare, _gate_color.g * flare, _gate_color.b * flare)
 	for e in 2:
 		_curtains[e].set_shader_parameter("strength", _curtain_a[e])
 		_curtains[e].set_shader_parameter("time", _time)
@@ -739,6 +766,14 @@ func set_tint(c: Color, rail_alpha: float) -> void:
 	for pair in _twin_tints:
 		pair[0].albedo_color = pair[1].albedo_color * Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
 	_ground_mat.set_shader_parameter("line_color", c)
+	# The sky leans a little toward the floor's colour (cyan, magenta, amber…).
+	var t := Vector3(c.r, c.g, c.b) / maxf(0.001, maxf(c.r, maxf(c.g, c.b)))
+	_sky_mat.set_shader_parameter("tint", Vector3.ONE.lerp(t, SKY_TINT))
+
+
+## The far gate's glow: the opponent's colour.
+func set_gate_color(c: Color) -> void:
+	_gate_color = c
 
 
 func _build_sparks() -> void:

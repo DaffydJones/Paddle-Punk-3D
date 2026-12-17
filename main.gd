@@ -4260,6 +4260,7 @@ func _draw_field() -> void:
 	if opponent.has("eclipse_light") and state != State.MAP:
 		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
 	arena.set_tint(_floor_tint(), alpha)
+	arena.set_gate_color(_paddle_color(1))
 	if alpha <= 0.0:
 		return
 	if _art("arena"):
