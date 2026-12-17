@@ -281,8 +281,10 @@ var camera: Camera3D
 var shake_amount := 0.0            # 0..1, set by main (shake²)
 var menu_mode := false             # set by main: a menu is up (title, wheel, tree…), so the camera drifts
 # What the menu camera looks at: the demo rally (drift), the opponent wheel's
-# drum, or the game-over crane shot.
-enum Stage { DRIFT, WHEEL, RESULTS }
+# drum, the game-over crane, a match win (low swing to your paddle), the
+# daily run won (high circle), the skill tree (up at the sky), the Compendium
+# (a dolly along the rail) or Settings (close on your paddle).
+enum Stage { DRIFT, WHEEL, RESULTS, VICTORY, CHAMPION, TREE, GALLERY, SETTINGS }
 const REEL_R := 6.0                # drum radius, m
 const REEL_ARC := 1.72             # radians of the drum the wheel's window covers
 const REEL_H := 2.2                # m
@@ -1050,6 +1052,33 @@ func _stage_pose() -> Transform3D:
 			var sw := sin(_time * 0.25) * 0.25
 			var eye := REEL_FRONT + Vector3(sw, 0.05, 4.55)
 			return Transform3D.IDENTITY.translated(eye).looking_at(REEL_FRONT + Vector3(sw * 0.4, 0.0, 0.0), Vector3.UP)
+		Stage.VICTORY:
+			# A low swing round from behind your paddle to its side.
+			var k := smoothstep(0.0, 1.0, minf(_stage_clock / 1.3, 1.0))
+			var ang := lerpf(0.0, 0.85, k)
+			var at := Vector3(0.0, 0.25, 3.8)
+			var eye := at + Vector3(sin(ang) * 3.2, 0.9 - 0.3 * k, cos(ang) * 3.2)
+			return Transform3D.IDENTITY.translated(eye).looking_at(at + Vector3(0.0, 0.0, -2.5 * k), Vector3.UP)
+		Stage.CHAMPION:
+			# The daily run won: a high, slow circle round the whole arena.
+			var ang := _stage_clock * 0.16
+			var eye := Vector3(sin(ang) * 8.5, 5.5, cos(ang) * 8.5)
+			return Transform3D.IDENTITY.translated(eye).looking_at(Vector3.ZERO, Vector3.UP)
+		Stage.TREE:
+			# Low over your end, tilted up at the sky and the skyline.
+			var sw := sin(_time * 0.1) * 0.6
+			var eye := Vector3(sw, 0.6, 6.5)
+			return Transform3D.IDENTITY.translated(eye).looking_at(Vector3(sw * 2.0, 5.5, -20.0), Vector3.UP)
+		Stage.GALLERY:
+			# A slow dolly along the left rail, looking across the field.
+			var z := 3.2 * sin(_time * 0.07)
+			var eye := Vector3(-4.6, 1.1, z + 1.0)
+			return Transform3D.IDENTITY.translated(eye).looking_at(Vector3(1.5, 0.2, z - 0.5), Vector3.UP)
+		Stage.SETTINGS:
+			# Close and low on your paddle.
+			var sw := sin(_time * 0.15) * 0.4
+			var eye := Vector3(1.6 + sw, 0.55, 5.7)
+			return Transform3D.IDENTITY.translated(eye).looking_at(Vector3(0.0, 0.2, 3.8), Vector3.UP)
 		Stage.RESULTS:
 			# Game over: a slow crane up and back from your end, looking down the field.
 			var k := 1.0 - exp(-_stage_clock * 0.18)

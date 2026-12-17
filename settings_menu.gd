@@ -14,17 +14,16 @@ const UI := preload("res://ui_style.gd")
 const Settings := preload("res://settings.gd")
 const COLOR_HEAD := Color(0.2, 0.95, 1.0)
 const CONTROLS := [
-	["Move", "W / S, ↑ / ↓, left stick, d-pad, mouse or touch"],
+	["Move", "A / D, ← / →, left stick, d-pad, mouse or touch"],
 	["Active upgrade", "Space, Shift, left click, gamepad A or RB, or a second finger"],
 	["Pause", "Esc, gamepad Start"],
-	["Versus", "player 1: W / S or 1st gamepad · player 2: ↑ / ↓ or 2nd gamepad"],
 	["Menus", "arrow keys or WASD + Enter, gamepad, or mouse"],
 ]
 
 var _settings: Dictionary
 var _back: Button
 
-## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing, full_info (bools)}.
+## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing (bools)}.
 func setup(settings: Dictionary) -> void:
 	_settings = settings
 
@@ -49,8 +48,6 @@ func _ready() -> void:
 	_slider_row(grid, "Screen shake", "shake")
 	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
 	_toggle_row(grid, "Reduce flashing", "reduce_flashing", "On (softer flashes)", "Off")
-	if not Settings.release:       # release builds always hide design info
-		_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
 
 	var controls := UI.label("CONTROLS", 18, COLOR_HEAD)
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

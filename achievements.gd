@@ -24,7 +24,6 @@ const ALL := {
 	"BEAT_COLLECTOR": {name = "Nothing to Collect", desc = "Beat The Collector"},
 	"BEAT_ECLIPSE": {name = "Lights On", desc = "Beat The Eclipse"},
 	"ALL_PADDLES": {name = "Full Rack", desc = "Unlock every starting paddle"},
-	"VERSUS": {name = "Couch Rivals", desc = "Finish a versus match"},
 }
 
 

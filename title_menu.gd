@@ -1,13 +1,11 @@
 extends CanvasLayer
 ## Title screen (the main menu), shown when the game starts, after quitting
 ## a game and from Menu on the game-over screen: Play (to the pre-run
-## screen), Skill tree (upgrades and loadout, skill_tree.gd), Versus (local
-## 2-player), Compendium, Settings, Quit (not in the web build, where closing
+## screen), Skill tree (upgrades and loadout, skill_tree.gd), Compendium, Settings, Quit (not in the web build, where closing
 ## the tab does that).
 
 signal play
 signal skill_tree                  # the skill tree: Upgrades and Loadout tabs
-signal versus                      # local 2-player versus (bonus mode)
 signal compendium                  # everything met, taken and found (compendium.gd)
 signal settings_requested
 signal quit_game
@@ -51,7 +49,6 @@ func _ready() -> void:
 	column.add_child(gap)
 	_add(column, "Play (continue your run)" if _has_saved_run else "Play", UI.COLOR_TEXT, play)
 	_add(column, "Skill tree", Color(0.45, 1.0, 0.5), skill_tree)
-	_add(column, "Versus (2 players)", COLOR_SUB, versus)
 	_add(column, "Compendium", Color(1.0, 0.85, 0.3), compendium)
 	_add(column, "Settings", UI.COLOR_DIM, settings_requested)
 	if not OS.has_feature("web"):

@@ -27,7 +27,6 @@ const GodMode := preload("res://god_mode.gd")
 const RunSetup := preload("res://run_setup.gd")
 const SaveData := preload("res://save_data.gd")
 const Paddles := preload("res://paddles.gd")
-const VersusSetup := preload("res://versus_setup.gd")
 const SteamScript := preload("res://steam.gd")
 const Achievements := preload("res://achievements.gd")
 const Scoring := preload("res://scoring.gd")
@@ -148,6 +147,7 @@ var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted whe
 var vignette_tex: GradientTexture2D  # darkens the field's edges
 var floor_texs: Array[Texture2D] = []   # Blender-rendered arena floors, one per floor (tools/blender/match_art.py)
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
+var _menu_up_3d := false           # a menu is over the arena (the score HUD steps aside)
 var arena: Arena3D                 # Paddle Punk 3D: the 3D view the field is shown in (arena_3d.gd)
 var cv: CanvasItem = self          # what the field is drawn on: the 3D view's floor canvas
 var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
@@ -161,7 +161,7 @@ var goal_flash: Array[float] = [0.0, 0.0]     # [left edge, right edge]
 var sparks := []                   # each: {pos, vel, life, color}
 var rings := []                    # expanding outlines, each: {pos, life, max_life, radius, color}
 
-enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON, VERSUS_OVER }
+enum State { MAP, SERVING, PLAYING, MATCH_WON, SECOND_WIND, RUN_OVER, RUN_WON }
 
 var state := State.MAP
 var end_timer: SceneTreeTimer = null  # the wait after a match (pick or replay), while it runs
@@ -276,7 +276,6 @@ var off_speed_count := [0, 0]      # Off-Speed: each side's returns this match (
 var ray := [0.0, 0.0]              # Shrink Ray: fraction taken off each side's paddle this point
 var afterimages: Array = []        # Afterimage: fading paddle copies (also in `paddles`)
 var run_meta := {}                 # basics from the skill tree: paddle_size, paddle_speed, return_speed, edge_window (fractions)
-var versus := false                # local 2-player versus (bonus mode): the right paddle is player 2
 var sprint := false                # Sprint (before 2.0): always false now; every game is 3-floor loops
 var daily := false                 # Daily run: today's seeded loop with a seeded loadout, the same for everyone
 var daily_date := ""               # …its UTC date, which seeds every draw
@@ -299,7 +298,6 @@ var last_stand := false            # Last Stand: this match is a Second Wind rep
 var last_stand_next := false       # …set when the replay is queued
 var solo_pad := -1                 # solo play: the gamepad in use (last to press a button or push a stick hard); -1 = first connected
 var touch_seen := false            # a touch screen was used: taps steer, a second finger fires the Active
-var versus_target := 5             # …first to this many points
 var run_log: Array = []            # one line per match played this run, for the run summary
 var run_end_layer: CanvasLayer = null   # Copy run summary / Continue buttons after a run
 var settings := {}                 # player settings (save.data.settings), see DEFAULT_SETTINGS
@@ -371,20 +369,13 @@ func _ready() -> void:
 	steam.sync(save.data, Upgrades.UNLOCKED_BY, _all_paddles_unlocked())
 	Settings.release = (not OS.is_debug_build() and not OS.has_feature("playtest")) \
 			or OS.get_cmdline_user_args().has("--release")
-	if Settings.release:
-		save.data.full_info = false        # finished game: learn by playing
-	elif not save.data.has("full_info"):
-		# First launch: start hidden, like the finished game. The public itch.io
-		# page replaced the friends-only A/B test (Dec 3); players can still
-		# switch to full design info in Settings or on the pre-run screen.
-		save.data.full_info = false
-		save.save_file()
+	save.data.erase("full_info")     # the design info option is gone (Dave, Dec 17)
 	settings = save.data.get("settings", {})
 	for k in DEFAULT_SETTINGS:
 		if not settings.has(k):
 			settings[k] = DEFAULT_SETTINGS[k]
 	settings.merge(ART, true)         # the fixed art and sound packs
-	settings.full_info = save.data.full_info
+	settings.erase("full_info")
 	save.data.settings = settings
 	_apply_settings()
 	_show_title()
@@ -526,16 +517,12 @@ func _snap_drawn(p: Paddle) -> void:
 func _process(delta: float) -> void:
 	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
 	arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
-	arena.menu_mode = attract or state == State.MAP or state == State.RUN_OVER
-	if state == State.RUN_OVER and not attract:
-		arena.stage = Arena3D.Stage.RESULTS     # game over: the camera cranes up and away
-	elif arena.stage == Arena3D.Stage.RESULTS:
-		arena.stage = Arena3D.Stage.DRIFT
-	# 3D menus (wheel drum, game-over crane): the score HUD steps aside.
-	var hud_on: bool = arena.stage == Arena3D.Stage.DRIFT
+	_stage_3d()
+	# 3D menus and screens: the score HUD steps aside (it stays for a match win).
+	var hud_on: bool = not _menu_up_3d and (arena.stage == Arena3D.Stage.DRIFT or arena.stage == Arena3D.Stage.VICTORY)
 	player_score_label.visible = hud_on
 	ai_score_label.visible = hud_on
-	score_label.visible = hud_on and not attract and not versus   # as _update_labels has it
+	score_label.visible = hud_on and not attract   # as _update_labels has it
 	for b in balls:
 		b.squash_timer = maxf(b.squash_timer - delta, 0.0)
 	for p in paddles:
@@ -575,13 +562,45 @@ func _update_phantom(delta: float) -> void:
 	phantom_alpha = move_toward(phantom_alpha, 1.0 if shown else 0.0, delta / Opponents.PHANTOM_FADE)
 
 
+## 3D: which shot the camera takes for what's on screen. The wheel sets its
+## own (its drum); everything else is picked here.
+func _stage_3d() -> void:
+	var st := Arena3D.Stage.DRIFT
+	var menu_up := false
+	var flat := false
+	for c in get_children():
+		if c is SkillTree:
+			st = Arena3D.Stage.TREE
+		elif c is Compendium:
+			st = Arena3D.Stage.GALLERY
+		elif c is SettingsMenu and st == Arena3D.Stage.DRIFT:
+			st = Arena3D.Stage.SETTINGS
+		elif c is Wheel:
+			st = Arena3D.Stage.WHEEL
+		elif c is TwistPicker or c is RunSetup or c is TitleMenu:
+			flat = true                # flat menus: the arena drifts behind them
+	_menu_up_3d = flat or st != Arena3D.Stage.DRIFT
+	if st != Arena3D.Stage.DRIFT:
+		menu_up = true
+	elif attract:
+		pass
+	elif state == State.RUN_OVER:
+		st = Arena3D.Stage.RESULTS         # game over: the camera cranes up and away
+	elif state == State.RUN_WON:
+		st = Arena3D.Stage.CHAMPION        # the daily run won: a high circle over the arena
+	elif state == State.MATCH_WON:
+		st = Arena3D.Stage.VICTORY         # a low swing round to your paddle
+	arena.stage = st
+	arena.menu_mode = attract or menu_up or st != Arena3D.Stage.DRIFT or state == State.MAP
+
+
 ## Mouse and touch steering (solo only). Moving the mouse or dragging a
 ## finger hands the paddle to the pointer; a key or stick takes it back.
 func _input(event: InputEvent) -> void:
 	if (event is InputEventJoypadButton and event.pressed) \
 			or (event is InputEventJoypadMotion and absf(event.axis_value) > PAD_CLAIM):
 		solo_pad = event.device    # a drifting stick never gets this far, so it can't take over
-	if versus or attract or not (state == State.SERVING or state == State.PLAYING):
+	if attract or not (state == State.SERVING or state == State.PLAYING):
 		if event is InputEventScreenTouch:
 			touch_seen = true
 		return                     # pointer moves on menus don't take the paddle
@@ -590,7 +609,7 @@ func _input(event: InputEvent) -> void:
 		if event.index == 0:
 			pointer_y = arena.pointer_lane(event.position, player_paddle.x)
 			pointer_active = true
-		elif event is InputEventScreenTouch and event.pressed and state == State.PLAYING and not versus:
+		elif event is InputEventScreenTouch and event.pressed and state == State.PLAYING:
 			_use_active()          # a second finger fires the Active
 	elif event is InputEventMouseMotion and not touch_seen and event.relative.length() > 1.0:
 		pointer_y = arena.pointer_lane(event.position, player_paddle.x)
@@ -599,12 +618,12 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-			and not touch_seen and state == State.PLAYING and not versus:
+			and not touch_seen and state == State.PLAYING:
 		_use_active()              # left click (touch taps steer instead)
 	elif event.is_action_pressed("pause") and _can_pause():
 		get_viewport().set_input_as_handled()
 		_open_pause()
-	elif state == State.PLAYING and not versus and event.is_action_pressed("active"):
+	elif state == State.PLAYING and event.is_action_pressed("active"):
 		_use_active()
 	elif dev_build and state == State.MAP and event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_F1 \
@@ -629,15 +648,10 @@ func _apply_settings() -> void:
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
-	if Settings.release:
-		settings.full_info = false
-	Settings.full_info = settings.full_info
 	Settings.reduce_flashing = settings.reduce_flashing
-	save.data.full_info = settings.full_info
 
 
 func _show_title() -> void:
-	versus = false
 	if is_instance_valid(run_end_layer):
 		run_end_layer.queue_free()
 	state = State.MAP              # nothing in play behind the screen
@@ -650,9 +664,6 @@ func _show_title() -> void:
 	title.play.connect(func():
 		title.queue_free()
 		_show_run_setup())
-	title.versus.connect(func():
-		title.queue_free()
-		_show_versus_setup())
 	title.skill_tree.connect(func():
 		title.queue_free()
 		_open_skill_tree(_show_title))
@@ -729,9 +740,14 @@ func _open_settings(back_to: Node) -> void:
 	var menu := SettingsMenu.new()
 	menu.setup(settings)
 	menu.changed.connect(func(): _apply_settings())
+	# 3D: the screen underneath steps aside so the arena shows round Settings.
+	if back_to is CanvasLayer:
+		back_to.visible = false
 	menu.closed.connect(func():
 		save.save_file()
 		if is_instance_valid(back_to):
+			if back_to is CanvasLayer:
+				back_to.visible = true
 			back_to.refocus())
 	add_child(menu)
 
@@ -753,7 +769,6 @@ func _open_pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var menu := PauseMenu.new()
-	menu.versus = versus
 	menu.resumed.connect(_close_pause)
 	menu.settings_requested.connect(_open_settings.bind(menu))
 	menu.quit_to_title.connect(_quit_to_title)
@@ -968,7 +983,7 @@ func _coin_gain_mult() -> float:
 ## takes them back. Fractions carry over to the next payout. Returns the
 ## whole coins paid now. Nothing in God Mode or the demo rally.
 func _earn_coins(base: float) -> int:
-	if god_mode or attract or versus:
+	if god_mode or attract:
 		return 0
 	coin_frac += base * _coin_gain_mult()
 	var n := floori(coin_frac + 0.0001)
@@ -1010,8 +1025,6 @@ func _pay_boss_sparks() -> int:
 ## Points a side needs to win the match (Overtime lowers yours; the Long
 ## Game twist adds one for both sides).
 func _win_target(side: int) -> int:
-	if versus:
-		return versus_target
 	return maxi(1, WIN_SCORE + (1 if _twist("long_game") else 0) - side_stacks(side, "overtime"))
 
 
@@ -1186,10 +1199,6 @@ func _announce_combo(id: String) -> void:
 	var title := UIStyle.label("COMBO: %s" % c.name.to_upper(), 40, Color(1.0, 0.85, 0.3))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	if Settings.full_info:
-		var d := UIStyle.label(c.desc, 18, UIStyle.COLOR_TEXT)
-		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(d)
 	add_child(layer)
 	col.modulate.a = 0.0
 	var t := layer.create_tween()
@@ -1629,7 +1638,7 @@ func _move_player(delta: float) -> void:
 	var dir := _input_dir(0)
 	if dir != 0.0:
 		pointer_active = false     # keys or a stick take over from the mouse
-	elif pointer_active and not versus:
+	elif pointer_active:
 		# Head for the pointer at the paddle's normal top speed (Quick Feet and
 		# Dash still count), arriving exactly instead of overshooting.
 		var step := _paddle_speed(0) * delta
@@ -1639,15 +1648,12 @@ func _move_player(delta: float) -> void:
 	_move_twins(0, delta)
 
 
-## Up / down input for a human paddle, -1..1. Alone you can use W/S or the
-## arrows and any gamepad; in versus, player 1 (side 0) has W/S and the first
-## gamepad, player 2 (side 1) the arrows and the second.
+## Steering input for your paddle, -1..1: A/D, the arrows, W/S and the
+## gamepad in use.
 func _input_dir(side: int) -> float:
 	# 3D: the paddle moves across the screen, so left / right (A/D, the
 	# arrows, the stick's x) steer it; up / down still work as before.
 	var keys := [[KEY_A, KEY_LEFT, KEY_W, KEY_UP], [KEY_D, KEY_RIGHT, KEY_S, KEY_DOWN]]
-	if versus:
-		keys = [[KEY_A, KEY_W], [KEY_D, KEY_S]] if side == 0 else [[KEY_LEFT, KEY_UP], [KEY_RIGHT, KEY_DOWN]]
 	var dir := 0.0
 	if keys[0].any(func(k): return Input.is_physical_key_pressed(k)):
 		dir -= 1.0
@@ -1655,9 +1661,7 @@ func _input_dir(side: int) -> float:
 		dir += 1.0
 	# Gamepad: left stick or d-pad.
 	var pads := Input.get_connected_joypads()
-	if versus:
-		pads = pads.slice(side, side + 1)
-	elif pads.has(solo_pad):
+	if pads.has(solo_pad):
 		pads = [solo_pad]          # solo: only the pad in use, so a second pad's drift can't nudge you
 	else:
 		pads = pads.slice(0, 1)
@@ -1673,9 +1677,6 @@ func _input_dir(side: int) -> float:
 
 
 func _move_ai(delta: float) -> void:
-	if versus:                     # player 2
-		_move_paddle(ai_paddle, ai_paddle.y + _input_dir(1) * _paddle_speed(1) * delta, delta)
-		return
 	if not drones.is_empty() and (state == State.PLAYING or state == State.SERVING):
 		_move_drones(delta)
 	# Chase the incoming ball that will arrive first; otherwise drift back to
@@ -2595,10 +2596,7 @@ func _collector_serve() -> void:
 			opponent[k] = Opponents.ALL[id][k]
 	blink_timer = opponent.get("blink_interval", 0.0)
 	pendulum_vel = 0.0
-	if not Settings.full_info:
-		return                     # hidden info: you work out what it borrowed
-	_add_banner("%s borrows: %s" % [opponent.name.to_upper(), ", ".join(picks.map(func(id):
-			return "%s (%s)" % [Opponents.ALL[id].name, Opponents.COLLECTOR_TWISTS[id].label]))])
+	# You work out what it borrowed by playing.
 
 
 ## The Champion learns Pulse Shot once you've scored enough.
@@ -2824,9 +2822,6 @@ func _score(side: int, b: Ball = null) -> void:
 		serve_timer = INF
 		reset_pending = true
 		return
-	if versus:
-		_versus_score(side, b)
-		return
 	if opponent.get("cabinet", false):
 		_on_goal(side, b)
 		if side == 1:                  # Arcade Cabinet: your miss ends the rally (no other cost)
@@ -2863,8 +2858,6 @@ func _score(side: int, b: Ball = null) -> void:
 		if opponent.has("phase2_text") and not phase2 and scores[0] == _win_target(0) - 1:
 			phase2 = true
 			phase_banner = "%s — PHASE 2" % opponent.name.to_upper()
-			if Settings.full_info:
-				phase_banner += "\n" + opponent.phase2_text   # hidden info: you find out in play
 			sfx.play("phase")
 			_start_phase2()
 		_champion_check()
@@ -3022,96 +3015,6 @@ func _start_match(resume := {}) -> void:
 		_save_run("match")
 
 
-# --- Versus (bonus mode) ------------------------------------------------------
-
-## Local 2-player versus (DESIGN.md "Roadmap": bonus mode): no upgrades, no
-## coins, nothing saved. Player 2 takes the right paddle.
-func _show_versus_setup() -> void:
-	versus = false
-	if is_instance_valid(run_end_layer):
-		run_end_layer.queue_free()
-	run_end_layer = null
-	music.want("title")
-	_start_attract()
-	var setup := VersusSetup.new()
-	setup.setup(int(save.data.get("versus_target", VersusSetup.DEFAULT_TARGET)))
-	setup.start.connect(func(target: int):
-		save.data.versus_target = target
-		save.save_file()
-		_start_versus(target))
-	setup.back.connect(_show_title)
-	add_child(setup)
-	menu_node = setup
-	_update_labels()
-
-
-func _start_versus(target: int) -> void:
-	_stop_attract()
-	if is_instance_valid(run_end_layer):
-		run_end_layer.queue_free()
-	run_end_layer = null
-	versus = true
-	versus_target = target
-	# Run state is only in memory here: a saved run reloads from its file.
-	owned = {}
-	twists = []
-	ai_owned = {}
-	active_id = ""
-	run_meta = {}
-	hot_streak = [0, 0]
-	coins = 0
-	opponent = {id = "versus", key = "versus", name = "Player 2", twist = "", tier = "",
-			speed = PLAYER_SPEED, height = 1.0, aim_error = 0.0, misread = 0.0, color = COLOR_AI}
-	opponent_id = "versus"
-	floor_number = randi_range(1, Opponents.FINAL_FLOOR)   # a random floor's look and music
-	_floor_music()
-	_start_match()
-
-
-## A versus point. First to `versus_target` wins; then Rematch or Title.
-func _versus_score(side: int, b: Ball) -> void:
-	scores[side] += 1
-	serve_dir = -1 if side == 1 else 1
-	_on_goal(side, b)
-	if scores[side] >= versus_target:
-		state = State.VERSUS_OVER
-		sfx.play("win")
-		steam.unlock("VERSUS")
-		_show_versus_end_buttons()
-	else:
-		sfx.play("goal")
-		state = State.SERVING
-		serve_timer = INF
-		reset_pending = true
-	_update_labels()
-
-
-func _show_versus_end_buttons() -> void:
-	run_end_layer = CanvasLayer.new()
-	run_end_layer.layer = 10
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 20)
-	row.position = Vector2(0, FIELD.y - 90)
-	row.size = Vector2(FIELD.x, 50)
-	run_end_layer.add_child(row)
-	var again := _end_button("Rematch", UIStyle.COLOR_TEXT)
-	again.pressed.connect(func(): _start_versus(versus_target))
-	row.add_child(again)
-	var title := _end_button("Back to title", UIStyle.COLOR_DIM)
-	title.pressed.connect(func():
-		balls.clear()
-		scores = [0, 0]
-		_show_title())
-	row.add_child(title)
-	add_child(run_end_layer)
-	again.disabled = true
-	title.disabled = true
-	await get_tree().create_timer(RUN_END_INPUT_DELAY).timeout
-	if is_instance_valid(again):
-		again.disabled = false
-		title.disabled = false
-		again.grab_focus()
 
 
 # --- Between runs (meta-progression) ---------------------------------------
@@ -3140,10 +3043,6 @@ func _show_run_setup() -> void:
 	setup.skill_tree_requested.connect(_open_skill_tree.bind(_show_run_setup))
 	setup.continue_run.connect(_continue_run)
 	setup.back.connect(_show_title)
-	setup.info_changed.connect(func(full: bool):
-		settings.full_info = full
-		_apply_settings()
-		save.save_file())
 	add_child(setup)
 	_update_labels()
 
@@ -3171,9 +3070,9 @@ func _open_skill_tree(back_to: Callable) -> void:
 
 
 ## Adds `base` x the multiplier to this game's score (not in the demo
-## rally or versus) and pops the score line.
+## rally) and pops the score line.
 func _add_score(base: int) -> void:
-	if attract or versus:
+	if attract:
 		return
 	run_score += Scoring.points(base, heat, score_streak, _twist_mult())
 	if is_instance_valid(score_label):
@@ -3258,8 +3157,8 @@ func _finish_run(won := false) -> void:
 ## "map" (the wheel for this stop, with its cards), "match" (between points,
 ## at this score), "won" (a won match, before the next stop) or "twist".
 func _save_run(phase := "map") -> void:
-	if attract or versus:
-		return                     # the demo rally and versus are never saved
+	if attract:
+		return                     # the demo rally is never saved
 	var run := {
 		phase = phase, heat = heat, paddle_id = paddle_id,
 		floor_number = floor_number, step = step, beaten = beaten, used = used,
@@ -3301,7 +3200,6 @@ func _saved_run_summary() -> String:
 ## Picks the saved game back up where it was left.
 func _continue_run() -> void:
 	_stop_attract()
-	versus = false
 	var run := save.load_run()
 	if run.is_empty():
 		_show_run_setup()
@@ -3380,8 +3278,8 @@ func _continue_run() -> void:
 func _run_summary(_won: bool) -> String:
 	var lines := [
 		"Paddle Punk game summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
-		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
-				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
+		"%s · heat %d · %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
+				paddle_def.name,
 				(" · GOD MODE" if god_mode else "") + (" · DAILY " + daily_date if daily else "")],
 		"Result: score %s · lost to %s on floor %d at heat %d, %d–%d" % [Scoring.format(run_score),
 				opponent.name, floor_number, heat, scores[0], scores[1]],
@@ -3461,7 +3359,7 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 		col.add_child(l)
 		return l
 	var lines: Array[Label] = []
-	lines.append(add.call("GAME OVER", 64, accent))
+	lines.append(add.call("RUN COMPLETE!" if won else "GAME OVER", 64, accent))
 	lines.append(add.call("SCORE %s" % Scoring.format(run_score), 40, Color(1.0, 0.85, 0.3)))
 	if daily_note != "":
 		lines.append(add.call(daily_note, 22, Color(1.0, 0.85, 0.3)))
@@ -3470,8 +3368,12 @@ func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	elif score_rank > 1:
 		lines.append(add.call("#%d on the %shigh scores" % [score_rank, ""],
 				20, Color(1.0, 0.85, 0.3)))
-	lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
-			24, UIStyle.COLOR_TEXT))
+	if won:
+		lines.append(add.call("Beat %s %d–%d on floor %d" % [opponent.name, scores[0], scores[1], floor_number],
+				24, UIStyle.COLOR_TEXT))
+	else:
+		lines.append(add.call("Beaten %d–%d by %s on floor %d" % [scores[1], scores[0], opponent.name, floor_number],
+				24, UIStyle.COLOR_TEXT))
 	lines.append(add.call("%d run%s cleared  ·  heat %d  ·  floor %d / %d  ·  %d match%s won" % [loops_cleared,
 			"" if loops_cleared == 1 else "s", heat, floor_number, _final_floor(), matches_won,
 			"" if matches_won == 1 else "es"], 18, UIStyle.COLOR_DIM))
@@ -3572,7 +3474,6 @@ func _upgrade_summary() -> String:
 ## the day's seeded loadout instead, the same for everyone.
 func _new_run(chosen_heat := 0, chosen_daily := false) -> void:
 	_stop_attract()
-	versus = false
 	sprint = false
 	daily = chosen_daily
 	daily_draws = {}
@@ -3710,16 +3611,11 @@ func _update_labels() -> void:
 	for l in [player_score_label, ai_score_label, match_label, coins_label, upgrades_label,
 			active_label, ai_upgrades_label, message_label, score_label]:
 		l.visible = not attract    # the demo rally shows no game text
-	score_label.visible = not attract and not versus
-	if versus:
-		_update_versus_labels()
-		return
+	score_label.visible = not attract
 	match_label.text = "%sFLOOR %d/%d  ·  %s" % ["DAILY  ·  " if daily else "", floor_number,
 			_final_floor(), _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
-		if Settings.full_info:
-			match_label.text += " (%s)" % opponent.tier.to_upper()   # AI tier: design info
 	if heat > 0:
 		match_label.text += "  ·  HEAT %d" % heat
 	if god_mode:
@@ -3749,8 +3645,7 @@ func _update_labels() -> void:
 		ai_names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
 	for id in ai_actives:
 		ai_names.append(Upgrades.ALL[id].name)
-	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP or not Settings.full_info \
-			else "%s: %s" % [opponent.name.to_upper(), "  ·  ".join(ai_names)]
+	ai_upgrades_label.text = ""      # names only: what the opponent holds is found out in play
 
 	match state:
 		State.MAP:
@@ -3776,34 +3671,18 @@ func _update_labels() -> void:
 			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
 				var hint := "VS %s" % opponent.name.to_upper()
-				if Settings.full_info:
-					hint += " — " + opponent.twist      # hidden info: just the name
 				if floor_number == 1 and step == 0 and matches_won == 0:
-					hint += "\nW/S, arrows, stick or mouse to move — first to %d" % _win_target(0)
+					hint += "\nA/D, arrows, stick or mouse to move — first to %d" % _win_target(0)
 					hint += "\nEsc to pause · one life: lose a match and the game is over"
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
-				if active_id != "" and not save.data.get("active_taught", false) and not versus:
+				if active_id != "" and not save.data.get("active_taught", false):
 					hint += "\n" + _active_lesson()
 				if phase_banner != "":
 					hint += "\n" + phase_banner      # e.g. The Saboteur's first switch-off
 				message_label.text = hint
 			else:
 				message_label.text = ""
-
-
-func _update_versus_labels() -> void:
-	match_label.text = "VERSUS  ·  FIRST TO %d" % versus_target
-	coins_label.text = ""
-	upgrades_label.text = ""
-	ai_upgrades_label.text = ""
-	match state:
-		State.VERSUS_OVER:
-			var winner := 1 if scores[0] > scores[1] else 2
-			message_label.text = "PLAYER %d WINS  %d–%d" % [winner, scores[0], scores[1]]
-		_:
-			message_label.text = "PLAYER 1: W / S  ·  PLAYER 2: ↑ / ↓\nFirst to %d" % versus_target \
-					if scores == [0, 0] else ""
 
 
 ## A score that just changed jumps up and settles back.
@@ -4079,7 +3958,7 @@ func _draw_scene() -> void:
 		if p.afterimage:
 			color.a *= 0.3 * minf(p.life / 0.2, 1.0)   # Afterimage: faint, fading at the end
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
-		var marked: bool = p.side == 1 and not p.afterimage and not versus and not attract
+		var marked: bool = p.side == 1 and not p.afterimage and not attract
 		var art_id := _paddle_art_id(p, marked)
 		arena.add_block(p.rect(), color, _flash_amount(p.flash))
 		if face != "":
@@ -4324,7 +4203,7 @@ func _art(part: String) -> bool:
 ## Which Blender paddle to draw for `p` ("" = the classic code-drawn one):
 ## the opponent's own mark when it carries one, else the plain paddle.
 func _paddle_art_id(p: Paddle, marked: bool) -> String:
-	if p.side == 1 and not versus and _art("marks"):
+	if p.side == 1 and _art("marks"):
 		var id := str(opponent.get("id", "")) if marked else "plain"
 		return id if MatchArt.has_paddle(id) else ""
 	if _art("paddle_art") and MatchArt.has_paddle("plain"):

@@ -272,10 +272,6 @@ static func combos_for(held: Dictionary) -> Array:
 	return out
 
 
-## What an upgrade does (design info). With info HIDDEN there's no text:
-## players find out by using it.
-static func describe(id: String) -> String:
-	return ALL[id].desc if Settings.full_info else ""
 
 
 static func is_active(id: String) -> bool:

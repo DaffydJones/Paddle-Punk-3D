@@ -127,7 +127,6 @@ func _ready() -> void:
 		clip.position = Vector2.ZERO
 		vp.add_child(clip)
 		arena.show_reel(vp.get_texture(), UI.COLOR_BOSS if _boss else Color(1.0, 0.85, 0.3))
-		arena.stage = arena.Stage.WHEEL
 	else:
 		add_child(clip)
 	_strip = Control.new()
@@ -179,8 +178,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if arena != null:
 		arena.hide_reel()
-		if arena.stage == arena.Stage.WHEEL:
-			arena.stage = arena.Stage.DRIFT
 
 
 func _start_spin() -> void:
@@ -335,13 +332,9 @@ func _make_card(def: Dictionary) -> Control:
 	if cabinet:
 		content.add_child(MapIcon.make("star", color))
 		content.add_child(UI.neon_label("Arcade Cabinet", 17, color))
-		if Settings.full_info:
-			content.add_child(_note("Bonus: a 20 s rally for score, then spin again"))
 	else:
 		content.add_child(MapIcon.paddle(def))
 		content.add_child(UI.neon_label(def.name, 17, color))
-		if Settings.full_info:     # hidden info: just the name
-			content.add_child(_note(def.get("twist", "")))
 	return card
 
 
