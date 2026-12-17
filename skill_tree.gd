@@ -15,6 +15,7 @@ const TreeData := preload("res://tree.gd")
 const Upgrades := preload("res://upgrades.gd")
 const Paddles := preload("res://paddles.gd")
 const UI := preload("res://ui_style.gd")
+const Settings := preload("res://settings.gd")
 
 const CELL := Vector2(186, 100)    # grid step of the tree canvas (wider gaps, Dave Dec 12)
 const NODE_SIZE := Vector2(150, 50)
@@ -55,7 +56,7 @@ func setup(save_data) -> void:
 
 func _ready() -> void:
 	layer = 20
-	UI.backdrop(self, 0.6)           # 3D: the sky shows through
+	UI.backdrop(self, 0.94 if Settings.classic else 0.6)   # 3D: the sky shows through
 
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)

@@ -13,6 +13,7 @@ const COLOR_DIM := Color(1, 1, 1, 0.55)
 const COLOR_BOSS := Color(1.0, 0.3, 0.3)
 
 
+const Settings := preload("res://settings.gd")
 static var art := true             # Blender UI art on (Art lab "Menus and HUD")
 const ART_DIR := "res://assets/art/ui/"
 const ART_PAD := 10                 # glow round a panel's body (ui_art.py PANEL_PAD)
@@ -223,7 +224,8 @@ static func menu_column(layer: CanvasLayer, dim_alpha := 0.88, separation := 14,
 ## scenery now, so the painted menu backdrop is left out and the dim is
 ## capped at MENU_DIM_3D so the arena shows through.
 static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
-	if scenic:
+	var classic: bool = Settings.classic   # Classic Mode: the 2D menus as they were
+	if scenic and not classic:
 		dim_alpha = minf(dim_alpha, MENU_DIM_3D)
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.0, 0.02, dim_alpha)
@@ -232,7 +234,7 @@ static func backdrop(parent: Node, dim_alpha: float, scenic := true) -> void:
 	parent.add_child(dim)
 	if not art:
 		return
-	for file in ["menu_frame.png"]:
+	for file in (["menu_backdrop.webp", "menu_frame.png"] if scenic and classic else ["menu_frame.png"]):
 		var t := TextureRect.new()
 		t.texture = art_texture(file)
 		t.set_anchors_preset(Control.PRESET_FULL_RECT)

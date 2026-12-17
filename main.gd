@@ -45,7 +45,7 @@ const TwistPicker := preload("res://twist_picker.gd")
 const Events := preload("res://events.gd")
 const Arena3D := preload("res://arena_3d.gd")
 const DEFAULT_SETTINGS := {master = 0.8, sfx = 1.0, music = 0.7, shake = 1.0, fullscreen = false,
-		reduce_flashing = false}
+		reduce_flashing = false, classic = false}
 ## The game's art and sound (Dave, Dec 16, picked in the old Art lab):
 ## Circuit Neon game sounds, Neon Arcade Synth menu sounds, Janevo music and
 ## the Blender art everywhere. Fixed: always written over the saved settings.
@@ -130,7 +130,8 @@ const COLOR_WALL := Color(1.0, 0.5, 0.15)       # The Architect's walls, orange
 # for the background grid and the top / bottom walls, so the run visibly moves on.
 const FLOOR_TINTS := [Color(0.2, 0.95, 1.0), Color(0.65, 0.4, 1.0), Color(1.0, 0.62, 0.2), Color(1.0, 0.3, 0.35)]
 const GRID_STEP := 48.0
-const GRID_ALPHA := 0.14             # 3D: brighter, so the arena grid reads at a glance like the cover (2D: 0.065)
+const GRID_ALPHA := 0.14             # 3D: brighter, so the arena grid reads at a glance like the cover
+const GRID_ALPHA_CLASSIC := 0.065   # Classic Mode: the 2D game's grid
 const BORDER_ALPHA := 0.55
 const SCREEN_FLASH_TIME := 0.25
 const SCORE_POP := 1.35            # a score label jumps to this scale when it changes
@@ -151,7 +152,8 @@ var floor_texs: Array[Texture2D] = []   # Blender-rendered arena floors, one per
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
 var _menu_up_3d := false           # a menu is over the arena (the score HUD steps aside)
 var arena: Arena3D                 # Paddle Punk 3D: the 3D view the field is shown in (arena_3d.gd)
-var cv: CanvasItem = self          # what the field is drawn on: the 3D view's floor canvas
+var cv: CanvasItem = self          # what the field is drawn on: the 3D view's floor canvas (Classic Mode: the screen)
+var is3d := true                   # the 3D view is on (false in Classic Mode, see _set_classic)
 var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
 var screen_flash := 0.0            # goal: brief full-field flash in the scorer's colour
 var screen_flash_color := Color.WHITE
@@ -382,6 +384,7 @@ func _ready() -> void:
 	settings.erase("full_info")
 	save.data.settings = settings
 	_apply_settings()
+	_set_classic(settings.classic)
 	_show_title()
 
 
@@ -520,10 +523,15 @@ func _snap_drawn(p: Paddle) -> void:
 ## Visual effects run every rendered frame, independent of the freeze.
 func _process(delta: float) -> void:
 	shake = maxf(shake - SHAKE_DECAY * delta, 0.0)
-	arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
-	_stage_3d()
-	# 3D menus and screens: the score HUD steps aside (it stays for a match win).
-	var hud_on: bool = not _menu_up_3d and (arena.stage == Arena3D.Stage.DRIFT or arena.stage == Arena3D.Stage.VICTORY)
+	var hud_on := true
+	if is3d:
+		arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
+		_stage_3d()
+		# 3D menus and screens: the score HUD steps aside (it stays for a match win).
+		hud_on = not _menu_up_3d and (arena.stage == Arena3D.Stage.DRIFT or arena.stage == Arena3D.Stage.VICTORY)
+	else:
+		# Classic Mode: the whole field shakes, as in the 2D game.
+		position = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * SHAKE_MAX_OFFSET * shake * shake
 	player_score_label.visible = hud_on
 	ai_score_label.visible = hud_on
 	score_label.visible = hud_on and not attract   # as _update_labels has it
@@ -548,7 +556,8 @@ func _process(delta: float) -> void:
 	_update_active_label()
 	_update_cursor()
 	queue_redraw()
-	cv.queue_redraw()
+	if is3d:
+		cv.queue_redraw()
 	background.queue_redraw()      # the floor tint changes between floors
 
 
@@ -611,13 +620,47 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		touch_seen = true
 		if event.index == 0:
-			pointer_y = arena.pointer_lane(event.position, player_paddle.x)
+			pointer_y = _pointer_lane(event.position)
 			pointer_active = true
 		elif event is InputEventScreenTouch and event.pressed and state == State.PLAYING:
 			_use_active()          # a second finger fires the Active
 	elif event is InputEventMouseMotion and not touch_seen and event.relative.length() > 1.0:
-		pointer_y = arena.pointer_lane(event.position, player_paddle.x)
+		pointer_y = _pointer_lane(event.position)
 		pointer_active = true
+
+
+## Where the pointer asks your paddle to go (field y): on the upright plane
+## through your paddle in 3D, straight from the screen in Classic Mode.
+func _pointer_lane(screen: Vector2) -> float:
+	if is3d:
+		return arena.pointer_lane(screen, player_paddle.x)
+	return screen.y - position.y
+
+
+## Classic Mode on or off (title screen button; saved in the settings). On:
+## the 3D arena leaves the tree and the field is drawn straight on screen,
+## as in the 2D game. Off: the field goes back onto the arena floor.
+func _set_classic(on: bool) -> void:
+	Settings.classic = on
+	settings.classic = on
+	is3d = not on
+	if on:
+		cv = self
+		if arena.is_inside_tree():
+			remove_child(arena)
+		background.reparent(self, false)
+		move_child(background, 0)
+	else:
+		position = Vector2.ZERO        # the 2D screen shake's offset
+		if not arena.is_inside_tree():
+			add_child(arena)
+			move_child(arena, 0)
+		cv = arena.field_canvas
+		background.reparent(arena.viewport, false)
+		arena.viewport.move_child(background, 1)
+	background.z_index = -2
+	background.queue_redraw()
+	queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -668,6 +711,11 @@ func _show_title() -> void:
 	title.play.connect(func():
 		title.queue_free()
 		_show_run_setup())
+	title.classic_toggled.connect(func():
+		_set_classic(not Settings.classic)
+		save.save_file()
+		title.queue_free()
+		_show_title())          # rebuilt, so the tag and the button's name follow
 	title.skill_tree.connect(func():
 		title.queue_free()
 		_open_skill_tree(_show_title))
@@ -745,7 +793,7 @@ func _open_settings(back_to: Node) -> void:
 	menu.setup(settings)
 	menu.changed.connect(func(): _apply_settings())
 	# 3D: the screen underneath steps aside so the arena shows round Settings.
-	if back_to is CanvasLayer:
+	if back_to is CanvasLayer and is3d:
 		back_to.visible = false
 	menu.closed.connect(func():
 		save.save_file()
@@ -1516,7 +1564,7 @@ func _show_wheel() -> void:
 	balls.clear()
 	var wheel := Wheel.new()
 	wheel.sfx = sfx                # ticks as cards pass, a sound as it lands
-	wheel.arena = arena            # 3D: the reel turns on a drum over the arena
+	wheel.arena = arena if is3d else null   # 3D: the reel turns on a drum over the arena
 	map_node = wheel
 	var title := "FLOOR %d/%d  ·  %s" % [floor_number, _final_floor(), _stop_title()]
 	var lines := []
@@ -1658,6 +1706,8 @@ func _input_dir(side: int) -> float:
 	# 3D: the paddle moves across the screen, so left / right (A/D, the
 	# arrows, the stick's x) steer it; up / down still work as before.
 	var keys := [[KEY_A, KEY_LEFT, KEY_W, KEY_UP], [KEY_D, KEY_RIGHT, KEY_S, KEY_DOWN]]
+	if not is3d:
+		keys = [[KEY_W, KEY_UP], [KEY_S, KEY_DOWN]]   # Classic Mode: up / down, as in the 2D game
 	var dir := 0.0
 	if keys[0].any(func(k): return Input.is_physical_key_pressed(k)):
 		dir -= 1.0
@@ -1670,12 +1720,12 @@ func _input_dir(side: int) -> float:
 	else:
 		pads = pads.slice(0, 1)
 	for pad in pads:
-		var stick := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+		var stick := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X if is3d else JOY_AXIS_LEFT_Y)
 		if absf(stick) > STICK_DEADZONE:
 			dir += stick
-		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT):
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT if is3d else JOY_BUTTON_DPAD_UP):
 			dir -= 1.0
-		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT):
+		if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT if is3d else JOY_BUTTON_DPAD_DOWN):
 			dir += 1.0
 	return clampf(dir, -1.0, 1.0)
 
@@ -3347,7 +3397,7 @@ func _show_run_end_buttons(won: bool) -> void:
 func _show_results(won: bool, layer: CanvasLayer, buttons: Control) -> void:
 	var accent: Color = _floor_tint() if won else COLOR_LOSE
 	var n := layer.get_child_count()
-	UIStyle.backdrop(layer, 0.55 if won else 0.62)   # 3D: light enough to see the crane shot
+	UIStyle.backdrop(layer, 0.55 if won else (0.62 if is3d else 0.8))   # 3D: light enough to see the crane shot
 	for i in layer.get_child_count() - n:     # under the buttons
 		layer.move_child(layer.get_child(layer.get_child_count() - 1), 0)
 	var col := VBoxContainer.new()
@@ -3653,7 +3703,7 @@ func _update_labels() -> void:
 
 	# 3D: the match-won camera frames your paddle in the middle, so the
 	# message drops onto the floor below it there.
-	message_label.position.y = MESSAGE_Y_WON if state == State.MATCH_WON else MESSAGE_Y
+	message_label.position.y = MESSAGE_Y_WON if state == State.MATCH_WON and is3d else MESSAGE_Y
 	match state:
 		State.MAP:
 			message_label.text = ""
@@ -3679,7 +3729,7 @@ func _update_labels() -> void:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
 				var hint := "VS %s" % opponent.name.to_upper()
 				if floor_number == 1 and step == 0 and matches_won == 0:
-					hint += "\nA/D, arrows, stick or mouse to move — first to %d" % _win_target(0)
+					hint += "\n%s, arrows, stick or mouse to move — first to %d" % ["A/D" if is3d else "W/S", _win_target(0)]
 					hint += "\nEsc to pause · one life: lose a match and the game is over"
 				elif _win_target(0) != WIN_SCORE:
 					hint += "\nYou need %d points (Overtime)" % _win_target(0)
@@ -3798,7 +3848,7 @@ func _on_goal(side: int, b: Ball) -> void:
 	goal_flash[edge] = FLASH_TIME * 2.0
 	var x := 0.0 if edge == 0 else FIELD.x
 	var burst_y := clampf(b.pos.y, 0.0, FIELD.y) if b != null else FIELD.y / 2.0
-	arena.goal_zap(edge, burst_y, _paddle_color(side))   # 3D: the goal laser zaps the ball
+	if is3d: arena.goal_zap(edge, burst_y, _paddle_color(side))   # 3D: the goal laser zaps the ball
 	_spawn_sparks(Vector2(x, burst_y), Vector2(1 if edge == 0 else -1, 0), _paddle_color(side), 48)
 	rings.append({pos = Vector2(x, burst_y), life = 0.45, max_life = 0.45, radius = 170.0, color = _paddle_color(side)})
 	screen_flash = SCREEN_FLASH_TIME
@@ -3839,11 +3889,14 @@ func _update_trail(b: Ball) -> void:
 ## On screen (over the 3D view): only HUD bits. The field is drawn by
 ## _draw_frame onto the arena floor.
 func _draw() -> void:
+	if not is3d:
+		_draw_frame()              # Classic Mode: the field is drawn right here
 	_draw_active_bar()
 
 
 func _draw_frame() -> void:
-	arena.begin_frame()
+	if is3d:
+		arena.begin_frame()
 	var f := Engine.get_physics_interpolation_fraction()
 	var real_balls := []
 	for b in balls:
@@ -3867,7 +3920,8 @@ func _draw_frame() -> void:
 	for entry in real_paddles:
 		entry[0].x = entry[1]
 		entry[0].y = entry[2]
-	arena.end_frame()
+	if is3d:
+		arena.end_frame()
 
 
 func _draw_scene() -> void:
@@ -3900,7 +3954,7 @@ func _draw_scene() -> void:
 				a *= 0.35
 			var gx := 0.0 if edge == 0 else FIELD.x - 6.0
 			var scorer_color := _paddle_color(1 - edge)
-			arena.goal_laser(edge, a, scorer_color)
+			if is3d: arena.goal_laser(edge, a, scorer_color)
 			cv.draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
 			cv.draw_rect(Rect2(gx, 0, 6.0, FIELD.y), Color(scorer_color, 0.9 * a))
 
@@ -3909,10 +3963,10 @@ func _draw_scene() -> void:
 	if state == State.SERVING or state == State.PLAYING:
 		if shields[0] > 0 and not sabotaged.has("shield_wall"):
 			_draw_glow_rect(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
-			arena.add_barrier(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
+			if is3d: arena.add_barrier(Rect2(SHIELD_X - 3.0, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[0]))
 		if shields[1] > 0:
 			_draw_glow_rect(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
-			arena.add_barrier(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
+			if is3d: arena.add_barrier(Rect2(FIELD.x - SHIELD_X, 0, 3.0, FIELD.y), Color(shield_color, 0.5 + 0.25 * shields[1]))
 
 	# The Squeeze: the closed-in strips are filled, with a bright edge.
 	if squeeze > 0.0 and (state == State.SERVING or state == State.PLAYING or freeze_timer > 0.0):
@@ -3921,8 +3975,8 @@ func _draw_scene() -> void:
 		cv.draw_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, squeeze), Color(sq_color, 0.12))
 		_draw_glow_rect(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
 		_draw_glow_rect(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
-		arena.add_barrier(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
-		arena.add_barrier(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
+		if is3d: arena.add_barrier(Rect2(0, squeeze - 3.0, FIELD.x, 3.0), Color(sq_color, 0.8))
+		if is3d: arena.add_barrier(Rect2(0, FIELD.y - squeeze, FIELD.x, 3.0), Color(sq_color, 0.8))
 
 	# The Vortex: a faint rim and spinning arcs (they turn the way the ball bends).
 	if state == State.SERVING or state == State.PLAYING:
@@ -3967,7 +4021,7 @@ func _draw_scene() -> void:
 		var face: String = paddle_def.get("face", "") if p == player_paddle else ""
 		var marked: bool = p.side == 1 and not p.afterimage and not attract
 		var art_id := _paddle_art_id(p, marked)
-		arena.add_block(p.rect(), color, _flash_amount(p.flash))
+		if is3d: arena.add_block(p.rect(), color, _flash_amount(p.flash))
 		if face != "":
 			_draw_curved_paddle(p, face, color, _flash_amount(p.flash))
 		elif art_id != "":
@@ -3982,7 +4036,7 @@ func _draw_scene() -> void:
 		for w in walls:
 			var strength: float = float(w.hp) / _wall_hp()
 			_draw_glow_block(w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
-			arena.add_armour(Arena3D.Armour.WALL, w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
+			if is3d: arena.add_armour(Arena3D.Armour.WALL, w.rect, Color(COLOR_WALL, 0.35 + 0.65 * strength), _flash_amount(w.flash))
 			for i in w.hp:
 				cv.draw_rect(Rect2(w.rect.position + Vector2(-6 + i * 10, -12), Vector2(6, 4)), COLOR_WALL)
 
@@ -3999,17 +4053,17 @@ func _draw_scene() -> void:
 			for i in Opponents.FORTRESS_BLOCKS:
 				if fortress[c][i]:
 					_draw_glow_block(_fortress_rect(c, i), Color(_paddle_color(1), 0.85))
-					arena.add_armour(Arena3D.Armour.FORTRESS, _fortress_rect(c, i), Color(_paddle_color(1), 0.85), 0.0)
+					if is3d: arena.add_armour(Arena3D.Armour.FORTRESS, _fortress_rect(c, i), Color(_paddle_color(1), 0.85), 0.0)
 
 	# Sparks are small and drawn under the balls so they never hide them.
 	var fx_art := _art("effects")
 	for s in sparks:
 		var life_frac: float = s.life / SPARK_LIFE
-		arena.add_spark(s.pos, s.vel, life_frac, s.color)   # 3D: they fly up off the hit
+		if is3d: arena.add_spark(s.pos, s.vel, life_frac, s.color)   # 3D: they fly up off the hit
 		if fx_art:
-			MatchArt.spark(cv, s.pos, s.vel, life_frac, Color(s.color, 0.35))   # …and glint on the floor
+			MatchArt.spark(cv, s.pos, s.vel, life_frac, Color(s.color, 0.35 if is3d else 1.0))   # …and glint on the floor
 		else:
-			cv.draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac * 0.35))
+			cv.draw_circle(s.pos, 1.5 + 1.5 * life_frac, Color(s.color, life_frac * (0.35 if is3d else 1.0)))
 	for ring in rings:
 		var t: float = 1.0 - ring.life / ring.max_life     # 0 -> 1 as it expands
 		if fx_art:
@@ -4036,15 +4090,17 @@ func _draw_scene() -> void:
 		# 3D: the streak flies with the ball; the floor keeps a faint copy
 		# under it, like a reflection.
 		var n: int = b.trail.size()
-		arena.add_trail(b.trail, r)
+		if is3d: arena.add_trail(b.trail, r)
 		for i in n - 1:
 			var k := float(i + 1) / n
-			cv.draw_line(b.trail[i], b.trail[i + 1], Color(COLOR_BALL, 0.12 * k), r * 2.0 * (0.2 + 0.7 * k))
+			cv.draw_line(b.trail[i], b.trail[i + 1], Color(COLOR_BALL, (0.12 if is3d else 0.4) * k), r * 2.0 * (0.2 + 0.7 * k))
+			if not is3d:
+				cv.draw_circle(b.trail[i + 1], r * (0.2 + 0.7 * k), Color(COLOR_BALL, 0.4 * k))   # round joints (Classic)
 
 		# Ball, squashed briefly on impact.
 		var squash_k: float = b.squash_timer / SQUASH_TIME
 		var ball_scale: Vector2 = Vector2.ONE.lerp(b.squash_scale, squash_k)
-		arena.add_ball(b.pos, r, ball_scale, 1.0, b.ghost_timer > 0.0, 7.0 + 5.0 * _speed_frac(b))
+		if is3d: arena.add_ball(b.pos, r, ball_scale, 1.0, b.ghost_timer > 0.0, 7.0 + 5.0 * _speed_frac(b))
 		cv.draw_set_transform(b.pos, 0.0, ball_scale)
 		if stasis_timer > 0.0:
 			cv.draw_arc(Vector2.ZERO, r + 7.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)   # Stasis
@@ -4143,7 +4199,7 @@ func _draw_background() -> void:
 	if floor_tex != null and _art("arena"):
 		var dim := 0.15 if eclipse else 1.0    # The Eclipse: the floor all but vanishes
 		background.draw_texture_rect(floor_tex, Rect2(Vector2.ZERO, FIELD), false, Color(dim, dim, dim))
-	var grid := Color(_floor_tint(), 0.0 if eclipse else GRID_ALPHA)   # The Eclipse: no grid
+	var grid := Color(_floor_tint(), 0.0 if eclipse else (GRID_ALPHA if is3d else GRID_ALPHA_CLASSIC))   # The Eclipse: no grid
 	var x := GRID_STEP / 2.0
 	while x < FIELD.x:
 		background.draw_line(Vector2(x, 0), Vector2(x, FIELD.y), grid, 1.0)
@@ -4160,9 +4216,9 @@ func _draw_field() -> void:
 	var alpha := BORDER_ALPHA
 	if opponent.has("eclipse_light") and state != State.MAP:
 		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
-	arena.set_tint(_floor_tint(), alpha)
-	arena.set_side_colors(_paddle_color(0), _paddle_color(1))
-	arena.darkness = 1.0 if opponent.has("eclipse_light") and state != State.MAP else 0.0
+	if is3d: arena.set_tint(_floor_tint(), alpha)
+	if is3d: arena.set_side_colors(_paddle_color(0), _paddle_color(1))
+	if is3d: arena.darkness = 1.0 if opponent.has("eclipse_light") and state != State.MAP else 0.0
 	if alpha <= 0.0:
 		return
 	if _art("arena"):
