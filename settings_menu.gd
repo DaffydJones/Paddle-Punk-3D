@@ -14,10 +14,9 @@ const UI := preload("res://ui_style.gd")
 const Settings := preload("res://settings.gd")
 const COLOR_HEAD := Color(0.2, 0.95, 1.0)
 const CONTROLS := [
-	["Move", "W / S, ↑ / ↓, left stick, d-pad, mouse or touch"],
+	["Move", "A / D, ← / →, left stick, d-pad, mouse or touch"],
 	["Active upgrade", "Space, Shift, left click, gamepad A or RB, or a second finger"],
 	["Pause", "Esc, gamepad Start"],
-	["Versus", "player 1: W / S or 1st gamepad · player 2: ↑ / ↓ or 2nd gamepad"],
 	["Menus", "arrow keys or WASD + Enter, gamepad, or mouse"],
 ]
 

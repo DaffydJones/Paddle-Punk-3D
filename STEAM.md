@@ -9,8 +9,7 @@ What's in the repo, and what only Dave can do. The game runs the same with or wi
   - Win a run; win at heat 1, 2, 3, 4 and 5.
   - Beat each of the 12 bosses.
   - Unlock every starting paddle.
-  - Finish a versus match.
-- **Hooks in `main.gd`**: bosses on a match win, run wins and heats in `_finish_run`, paddles after unlocks, versus at the end of a versus match. God Mode never unlocks achievements.
+- **Hooks in `main.gd`**: bosses on a match win, run wins and heats in `_finish_run`, paddles after unlocks. God Mode never unlocks achievements.
 - **Release builds**: export presets "Windows Desktop (Steam)" and "Linux (Steam)" (no `playtest` feature tag, so design info is always hidden; see DESIGN.md "Information shown"), and `scripts/steam_build.sh` to export both into `build/steam/`.
 - **`steam/app_id`** in `project.godot` (0 for now). `steam_appid.txt` is git-ignored for local testing.
 

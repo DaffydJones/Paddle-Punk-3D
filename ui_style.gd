@@ -17,7 +17,7 @@ static var art := true             # Blender UI art on (Art lab "Menus and HUD")
 const ART_DIR := "res://assets/art/ui/"
 const ART_PAD := 10                 # glow round a panel's body (ui_art.py PANEL_PAD)
 const ART_MARGIN := 22              # 9-slice corner: pad + chamfer + rim
-const MENU_DIM_3D := 0.72          # 3D: menus dim the live arena at most this much
+const MENU_DIM_3D := 0.62          # 3D: menus dim the live arena at most this much
 const BACKDROP_LIGHT := 0.5        # menu backdrop brightness (text sits on it)
 static var _textures := {}
 

@@ -55,7 +55,7 @@ func setup(save_data) -> void:
 
 func _ready() -> void:
 	layer = 20
-	UI.backdrop(self, 0.94)
+	UI.backdrop(self, 0.6)           # 3D: the sky shows through
 
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)

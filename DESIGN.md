@@ -85,7 +85,7 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | **Pre-polish design** | **Now:** built (Nov 25): 8-floor run, 6-stop map with the Shop-or-Elite fork, bands, all 20 opponents and 12 bosses with Elite versions, boss pools, 8-floor ramp, Pro tier, mid-run save. 29 upgrades. Next: playtest round 1 |
 | 8. Polish and Steam | Started Nov 25: title, pause and settings menus; music; art pass rounds 1–2 |
 
-**Versus (built Dec 1):** local 2-player versus from the title screen ("Versus (2 players)"). No upgrades, coins, saves or unlocks; first to 3, 5 (default, remembered), 7 or 11. Player 1 is left (W/S or the first gamepad), player 2 right (arrows or the second gamepad). Each match uses a random floor's colours and music. Rematch or back to title at the end; pausing works as in a run, and a saved run is left untouched.
+**Versus (built Dec 1; removed from Paddle Punk 3D on Dec 17, Dave: online 2-player maybe later):** local 2-player versus from the title screen ("Versus (2 players)"). No upgrades, coins, saves or unlocks; first to 3, 5 (default, remembered), 7 or 11. Player 1 is left (W/S or the first gamepad), player 2 right (arrows or the second gamepad). Each match uses a random floor's colours and music. Rematch or back to title at the end; pausing works as in a run, and a saved run is left untouched.
 
 **Sprint (built Dec 1):** a 3-floor run from the pre-run screen ("Sprint (3 floors)", next to Start run), about 15–20 minutes, for itch.io visitors and short sessions. Same map, opponents, upgrades, shops and heat as a full run; it ends at the floor 3 boss. A Sprint win doesn't unlock heats, free rerolls or the run-win achievements, and pays Sparks for floors cleared only (no win bonus). Boss-locked upgrades and coin unlocks still unlock. Sprint runs save and continue like full runs and are marked in the run history and run summary.
 
@@ -125,7 +125,6 @@ Built in Godot 4 (GDScript, no physics engine: everything is drawn with `_draw()
 | `sfx.gd` | Procedural synth: every sound generated at startup |
 | `ui_style.gd` | Shared neon card/button styling |
 | `steam.gd`, `achievements.gd` | Steam achievements via GodotSteam (no-op without it); the achievement list |
-| `versus_setup.gd` | Versus (bonus mode) setup: match length, controls |
 | `fonts/` | Neon Sans (titles and headings), Orbitron (small neon labels under 24 px), Exo 2 (all other text); OFL licences alongside; set up in `ui_style.gd` |
 
 ## Core gameplay

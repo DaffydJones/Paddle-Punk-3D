@@ -127,7 +127,6 @@ func _ready() -> void:
 		clip.position = Vector2.ZERO
 		vp.add_child(clip)
 		arena.show_reel(vp.get_texture(), UI.COLOR_BOSS if _boss else Color(1.0, 0.85, 0.3))
-		arena.stage = arena.Stage.WHEEL
 	else:
 		add_child(clip)
 	_strip = Control.new()
@@ -179,8 +178,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if arena != null:
 		arena.hide_reel()
-		if arena.stage == arena.Stage.WHEEL:
-			arena.stage = arena.Stage.DRIFT
 
 
 func _start_spin() -> void:

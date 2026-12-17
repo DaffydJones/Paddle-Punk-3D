@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D menus and end screens | Dec 17 | Local versus removed; skill tree, Compendium, Settings, match won and daily run won each get their own camera shot |
 | 3D goal laser | Dec 17 | A thin laser on each goal line zaps the ball on a goal (replaces the gate and the light wall) |
 | 3D opponents and menus | Dec 17 | All 32 opponents checked in 3D (Eclipse goes dark, Squeeze and Shield Wall stand up); the wheel turns on a drum over the arena; game-over crane shot |
 | 3D art pass 4 | Dec 17 | Blender goal gate over the far end, lit in the opponent's colour; sky tinted per floor |
@@ -250,6 +251,13 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: versus out, every screen staged (Dec 17, PR 8)
+
+- **Claude:** listed what was left for the 3D game, including that local 2-player versus still used the 2D controls and camera.
+- **Dave:** "2 will be removed. Maybe do an online mode for 2 players later". Approved staging the other menus and the match-won and run-won screens.
+- **Claude:** removed local versus (title button, setup screen, controls, its achievement). Each screen now has its own camera shot: the skill tree looks up at the sky over the skyline, the Compendium dollies along the rail, Settings sits close and low by your paddle, a match win swings the camera down beside your paddle, and a won daily run circles high over the arena. Menus dim the arena less so it shows through.
+- **On its own:** fixed the won daily run's results saying "GAME OVER" and "Beaten by" (now "RUN COMPLETE!" and "Beat … on floor N"). Updated the move controls text to A/D and the arrows. The screen behind Settings now steps aside while Settings is open.
 
 ## Paddle Punk 3D: the goal laser (Dec 17, PR 7)
 
