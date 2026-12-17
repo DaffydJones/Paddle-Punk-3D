@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D art pass | Dec 17 | Blender sky and skyline, Blender rails and posts, paddle housings, ball glow, floor reflections, 3D title tag |
 | 3D 3.0.0-dev | Dec 17 | Paddle Punk 3D: the game played from the itch cover's camera angle (new repo) |
 | 2.0.13 | Dec 16 | Crispness pass: MSAA, 3x art, lossless floors, MSDF titles |
 | 2.0.12 | Dec 16 | Art lab removed: the final art and sound |
@@ -244,6 +245,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: first art pass (Dec 17, PR 2)
+
+- **Dave:** asked to merge PR 1 and start an art pass. He also heard the wheel ticking after the match had started in the first clip.
+- **Claude:** that sound was Claude's own mistake when editing the video (the sound track started 6.7 s early), not a game bug, so the clip was re-cut. The art pass followed Dave's Blender rule: tools/blender/arena3d_art.py renders a dusk panorama (stars, a magenta horizon glow and a ring of neon towers fading into haze) and models the chrome kerbs, rail tubes and end posts as glTF. Paddles and the ball stay code-drawn: paddles now have a dark chrome housing with a neon lip and a lit foot strip, and the ball has a soft halo that grows with speed. The floor is slightly see-through over mirrored copies of everything on it, so paddles, balls and rails reflect. The title has a magenta "3D" tag.
+- **On its own:** the old code-built towers were replaced by the panorama, and the far floor now fades into the panorama's horizon colour.
 
 ## Paddle Punk 3D: the cover's camera angle (Dec 17, new repo, PR 1)
 

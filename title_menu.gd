@@ -31,7 +31,18 @@ func _ready() -> void:
 	var column := UI.menu_column(self, 0.72, 16)   # the attract-mode rally shows through
 	var title := UI.label("PADDLE PUNK", 72, COLOR_TITLE)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(UI.title_marquee(title))     # Blender marquee behind it (classic: just the text)
+	var marquee := UI.title_marquee(title)        # Blender marquee behind it (classic: just the text)
+	column.add_child(marquee)
+	# Paddle Punk 3D: a magenta neon "3D" tag on the marquee's corner.
+	var tag := UI.label("3D", 46, Color(1.0, 0.25, 0.75))
+	tag.add_theme_color_override("font_shadow_color", Color(1.0, 0.25, 0.75, 0.6))
+	tag.add_theme_constant_override("shadow_outline_size", 16)
+	tag.add_theme_constant_override("shadow_offset_x", 0)
+	tag.add_theme_constant_override("shadow_offset_y", 0)
+	tag.position = Vector2(574, 70)
+	tag.rotation = -0.14
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marquee.add_child(tag)
 	var sub := UI.label("every point counts  ·  one loss ends the game  ·  come back stronger", 18, COLOR_SUB)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(sub)

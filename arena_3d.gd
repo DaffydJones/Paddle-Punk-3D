@@ -10,8 +10,12 @@ extends Node3D
 ##   - paddles, walls and blocks stand up from it as glowing 3D slabs whose
 ##     tops show that same drawing (so marks, curved faces and flashes carry
 ##     over), and balls are glowing spheres above it;
-##   - around it: a grid floor running to the horizon, neon rails, end posts,
-##     distant towers and a dusk sky, with bloom.
+##   - around it: a grid floor running to the horizon, the Blender-modelled
+##     rails, kerbs and end posts (assets/art/3d/arena_set.glb), and the
+##     Blender-rendered dusk sky with its neon skyline (assets/art/3d/sky.webp),
+##     both from tools/blender/arena3d_art.py; bloom on top;
+##   - the floor is a little see-through, and everything standing on it has a
+##     mirrored twin below, so paddles, balls and rails reflect in it.
 ## 2D field point (x, y) -> 3D: X = (y - 324) * U (screen left/right),
 ## Z = (576 - x) * U * DEPTH (you near the camera), Y = height.
 
@@ -34,6 +38,7 @@ const CAM_FOV := 60.0              # vertical degrees
 const BLOCK_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_always, cull_back;
+uniform float dim = 1.0;           // reflections are drawn dimmer
 uniform sampler2D field_tex : source_color, filter_linear;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float flash = 0.0;
@@ -59,9 +64,14 @@ void fragment() {
 		// Sides: dark chrome with a lit strip along the top edge and a glow at the foot.
 		float top = smoothstep(0.72, 0.95, hfrac);
 		float foot = 1.0 - smoothstep(0.0, 0.22, hfrac);
-		col = base * (0.18 + 0.25 * hfrac + 1.6 * top + 0.7 * foot) * energy;
+		// Dark chrome housing: a neon lip along the top, a lit strip at the foot,
+		// and a faint vertical sheen so the slab reads as metal.
+		float lip = smoothstep(0.80, 0.97, hfrac);
+		float strip = smoothstep(0.08, 0.14, hfrac) * (1.0 - smoothstep(0.2, 0.26, hfrac));
+		vec3 chrome = vec3(0.05, 0.05, 0.07) * (0.6 + 0.8 * hfrac);
+		col = chrome + base * (0.12 + 1.9 * lip + 1.4 * strip) * energy;
 	}
-	ALBEDO = col;
+	ALBEDO = col * dim;
 	ALPHA = tint.a;
 }
 """
@@ -69,20 +79,22 @@ void fragment() {
 const BALL_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_always;
+uniform float dim = 1.0;
 uniform vec4 tint : source_color = vec4(1.0, 0.95, 0.55, 1.0);
 uniform float energy = 2.2;
 uniform float ghost = 0.0;
 void fragment() {
 	float rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 core = mix(vec3(1.0), tint.rgb, smoothstep(0.0, 0.8, rim));
-	ALBEDO = core * energy * (1.0 - 0.6 * ghost);
+	ALBEDO = core * energy * (1.0 - 0.6 * ghost) * dim;
 	ALPHA = tint.a * mix(1.0, 0.25 + rim, ghost);
 }
 """
 
 const FIELD_SHADER := """
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode unshaded, cull_disabled, blend_mix;
+uniform float opacity = 0.86;      // the rest is the reflection showing through
 uniform sampler2D field_tex : source_color, filter_linear;
 uniform vec4 map = vec4(0.01, 0.72, 1152.0, 648.0);
 uniform float energy = 1.7;
@@ -91,15 +103,18 @@ void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 f = vec2(map.z * 0.5 - wpos.z / (map.x * map.y), wpos.x / map.x + map.w * 0.5);
 	ALBEDO = texture(field_tex, f / map.zw).rgb * energy;
+	ALPHA = opacity;
 }
 """
 
 const GROUND_SHADER := """
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded, blend_mix;
+uniform float opacity = 0.84;
 uniform vec4 line_color : source_color = vec4(0.2, 0.95, 1.0, 1.0);
 uniform vec4 base_color : source_color = vec4(0.012, 0.008, 0.03, 1.0);
-uniform vec4 haze_color : source_color = vec4(0.2, 0.06, 0.23, 1.0);   // the sky's horizon, so the floor melts into it
+uniform vec4 haze_color : source_color = vec4(0.13, 0.055, 0.14, 1.0);
+uniform vec4 glow_color : source_color = vec4(0.3, 0.12, 0.3, 1.0);    // the horizon glow, far out   // the sky's horizon, so the floor melts into it
 uniform vec2 cell = vec2(0.48, 0.3456);   // the field grid (48 px) with the depth squeeze
 uniform vec2 offset = vec2(0.0, 0.5);      // lines up with the field's own grid
 uniform float energy = 0.9;
@@ -113,9 +128,42 @@ void fragment() {
 	float far = clamp(max(w.x, w.y) * 1.2, 0.0, 1.0);          // thin out where cells get tiny
 	float fade = exp(-length(wpos.xz) * 0.045);
 	vec3 col = base_color.rgb + line_color.rgb * line * (1.0 - far) * fade * energy;
-	ALBEDO = mix(col, haze_color.rgb, smoothstep(15.0, 110.0, length(wpos.xz)));
+	float dist = length(wpos.xz);
+	float h = smoothstep(4.0, 26.0, dist);
+	ALBEDO = mix(mix(col, haze_color.rgb, h), glow_color.rgb, smoothstep(26.0, 140.0, dist));
+	ALPHA = mix(opacity, 1.0, h);
 }
 """
+
+const GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.95, 0.55, 1.0);
+uniform float strength = 0.9;
+void vertex() {
+	// Billboard: face the camera.
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0, 0, 0), vec4(0, length(MODEL_MATRIX[1].xyz), 0, 0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1));
+}
+void fragment() {
+	float d = length(UV - 0.5) * 2.0;
+	float g = pow(clamp(1.0 - d, 0.0, 1.0), 2.2);
+	ALBEDO = tint.rgb * g * strength * tint.a;
+}
+"""
+
+# Render order of the see-through floor: reflections, then the grid ground,
+# then the field, then everything standing on it.
+const PRI_TWIN := -3
+const PRI_GROUND := -2
+const PRI_FIELD := -1
+const PRI_ABOVE := 1
+const REFLECT_DIM := 0.55          # twins are this bright (the floor then dims them further)
+
+const SKY_ENERGY := 0.55          # the panorama is lit for Blender's Standard view; Filmic + glow brighten it
+const SKY_YAW := 0.0               # turns the panorama so its city faces down the field
+const SET_SCENE := "res://assets/art/3d/arena_set.glb"
+const SKY_TEX := "res://assets/art/3d/sky.webp"
 
 var main: Node                     # main.gd
 var viewport: SubViewport          # the field drawing
@@ -131,6 +179,12 @@ var _block_mat_base: ShaderMaterial
 var _ball_mat_base: ShaderMaterial
 var _blocks: Array[MeshInstance3D] = []
 var _balls: Array[MeshInstance3D] = []
+var _block_twins: Array[MeshInstance3D] = []
+var _ball_twins: Array[MeshInstance3D] = []
+var _glows: Array[MeshInstance3D] = []
+var _glow_mat_base: ShaderMaterial
+var _rail_tint_mats: Array = []    # their energies, in the same order as _rail_mats
+var _twin_tints: Array = []        # [reflection material, the lit material it copies]
 var _n_blocks := 0
 var _n_balls := 0
 var _trail_mesh: ImmediateMesh   # every ball's streak, rebuilt each frame
@@ -160,14 +214,18 @@ func _ready() -> void:
 	_build_ground()
 	_build_field(tex)
 	_build_rails()
-	_build_towers()
 
 	_block_mat_base = ShaderMaterial.new()
 	_block_mat_base.shader = _shader(BLOCK_SHADER)
 	_block_mat_base.set_shader_parameter("field_tex", tex)
 	_block_mat_base.set_shader_parameter("map", Vector4(U, DEPTH, FIELD.x, FIELD.y))
+	_block_mat_base.render_priority = PRI_ABOVE
 	_ball_mat_base = ShaderMaterial.new()
 	_ball_mat_base.shader = _shader(BALL_SHADER)
+	_ball_mat_base.render_priority = PRI_ABOVE
+	_glow_mat_base = ShaderMaterial.new()
+	_glow_mat_base.shader = _shader(GLOW_SHADER)
+	_glow_mat_base.render_priority = PRI_ABOVE + 1
 
 	_trail_mesh = ImmediateMesh.new()
 	var trail_mi := MeshInstance3D.new()
@@ -201,19 +259,16 @@ func _shader(code: String) -> Shader:
 
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.015, 0.008, 0.04)
-	sky_mat.sky_horizon_color = Color(0.32, 0.1, 0.36)
-	sky_mat.sky_curve = 0.09
-	sky_mat.ground_bottom_color = Color(0.01, 0.005, 0.02)
-	sky_mat.ground_horizon_color = Color(0.32, 0.1, 0.36)
-	sky_mat.sun_angle_max = 0.0
-	sky_mat.sky_energy_multiplier = 1.0
+	# The Blender-rendered dusk panorama (tools/blender/arena3d_art.py "sky").
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = load(SKY_TEX)
+	sky_mat.energy_multiplier = SKY_ENERGY
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	env.sky_rotation = Vector3(0.0, SKY_YAW, 0.0)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.1, 0.06, 0.15)
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -225,7 +280,7 @@ func _build_environment() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	for i in 7:
 		env.set_glow_level(i, 1.0 if i in [1, 2, 3, 4] else 0.0)
-	env.fog_enabled = true
+	env.fog_enabled = false
 	env.fog_light_color = Color(0.22, 0.07, 0.26)
 	env.fog_density = 0.006
 	env.fog_sky_affect = 0.0
@@ -267,6 +322,7 @@ func _build_ground() -> void:
 	mi.mesh = pm
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = _shader(GROUND_SHADER)
+	_ground_mat.render_priority = PRI_GROUND
 	mi.material_override = _ground_mat
 	mi.position = Vector3(0, -0.004, -120)
 	add_child(mi)
@@ -279,59 +335,76 @@ func _build_field(tex: Texture2D) -> void:
 	mi.mesh = pm
 	var m := ShaderMaterial.new()
 	m.shader = _shader(FIELD_SHADER)
+	m.render_priority = PRI_FIELD
 	m.set_shader_parameter("field_tex", tex)
 	m.set_shader_parameter("map", Vector4(U, DEPTH, FIELD.x, FIELD.y))
 	mi.material_override = m
 	add_child(mi)
 
 
-## Neon rails along both long walls (the ones the ball bounces off), dark
-## kerbs under them and end posts capped in each side's colour, as on the cover.
+## Neon rails along both long walls (the ones the ball bounces off), chrome
+## kerbs under them and end posts capped in each side's colour, as on the
+## cover: Blender-modelled pieces (arena_set.glb), each placed twice: once
+## standing on the floor and once mirrored under it, for the reflection.
 func _build_rails() -> void:
+	var set_root: Node3D = load(SET_SCENE).instantiate()
+	var piece := func(name: String) -> MeshInstance3D:
+		return set_root.find_child(name, true, false) as MeshInstance3D
 	var length := FIELD.x * U * DEPTH + 0.8
-	var kerb := _dark_metal()
-	for sx in [-1.0, 1.0]:
-		var x: float = sx * (FIELD.y / 2.0 + 4.0) * U
-		var rail_mat := _emissive(Color(0.2, 0.95, 1.0), 3.0)
-		_rail_mats.append(rail_mat)
-		_box(Vector3(0.045, 0.045, length), Vector3(x, 0.07, 0), rail_mat)
-		_box(Vector3(0.1, 0.04, length), Vector3(x + sx * 0.04, 0.02, 0), kerb)
-		for sz in [-1.0, 1.0]:
-			var z: float = sz * length / 2.0
-			_box(Vector3(0.14, 0.3, 0.14), Vector3(x, 0.15, z), kerb)
-			var cap := Color(0.2, 0.95, 1.0) if sz > 0 else Color(1.0, 0.25, 0.75)
-			_box(Vector3(0.15, 0.03, 0.15), Vector3(x, 0.315, z), _emissive(cap, 1.6))
+	for mirror in [1.0, -1.0]:
+		for sx in [-1.0, 1.0]:
+			var x: float = sx * (FIELD.y / 2.0 + 4.0) * U
+			# Kerb + its lit groove, then the rail tube above.
+			_place(piece.call("Kerb"), Vector3(x + sx * 0.04, 0.0, 0.0), Vector3(1, 1, length), mirror, null)
+			_place(piece.call("KerbGlow"), Vector3(x + sx * 0.04, 0.0, 0.0), Vector3(1, 1, length), mirror, _tint_mat(1.2))
+			_place(piece.call("RailTube"), Vector3(x, 0.07, 0.0), Vector3(1, 1, length), mirror, _tint_mat(3.0))
+			for sz in [-1.0, 1.0]:
+				var z: float = sz * length / 2.0
+				var cap := Color(0.2, 0.95, 1.0) if sz > 0 else Color(1.0, 0.25, 0.75)
+				_place(piece.call("Post"), Vector3(x, 0.0, z), Vector3.ONE, mirror, null)
+				_place(piece.call("PostCap"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 2.0))
+				_place(piece.call("PostRing"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 1.5))
+	set_root.free()
 
 
-## Distant monoliths with neon bands, all round the arena (as on the cover:
-## the same seed-free layout rules as paddle_punk_key_art.py's towers).
-func _build_towers() -> void:
-	var rnd := RandomNumberGenerator.new()
-	rnd.seed = 7
-	var body := StandardMaterial3D.new()
-	body.albedo_color = Color(0.015, 0.012, 0.025)
-	body.metallic = 0.6
-	body.roughness = 0.3
-	var neon := [Color(0.2, 0.95, 1.0), Color(1.0, 0.25, 0.75), Color(0.65, 0.4, 1.0), Color(0.65, 0.4, 1.0), Color(1.0, 0.45, 0.15)]
-	for i in 60:
-		var ang := rnd.randf_range(-0.9, 3.3)
-		var dist := rnd.randf_range(70.0, 140.0)
-		var pos := Vector3(-sin(ang) * dist, 0.0, -cos(ang) * dist)
-		var w := rnd.randf_range(2.0, 6.0)
-		var h := rnd.randf_range(2.5, 10.0) * dist / 100.0
-		var t := Node3D.new()
-		t.position = pos
-		t.rotation.y = rnd.randf_range(0.0, PI)
-		add_child(t)
-		var d := w * rnd.randf_range(0.6, 1.4)
-		var tower := _box(Vector3(w, h, d), Vector3(0, h / 2.0, 0), body)
-		tower.reparent(t, false)
-		var c: Color = neon[rnd.randi() % neon.size()]
-		var band := _box(Vector3(w * 1.01, 0.18, d * 1.01), Vector3(0, h * rnd.randf_range(0.55, 1.0), 0), _emissive(c, rnd.randf_range(1.0, 1.8)))
-		band.reparent(t, false)
-		if rnd.randf() < 0.5:
-			var v := _box(Vector3(0.14, h * 0.8, 0.14), Vector3(w / 2.0, h * 0.4, d / 2.0), _emissive(c, rnd.randf_range(0.8, 1.4)))
-			v.reparent(t, false)
+## A rail tint material: white emissive pieces take the floor's colour.
+func _tint_mat(energy: float) -> StandardMaterial3D:
+	var m := _emissive(Color(0.2, 0.95, 1.0), energy)
+	_rail_mats.append(m)
+	_rail_tint_mats.append(energy)
+	return m
+
+
+## Copies a set piece into the arena at `pos`, its long axis (glTF -Z after
+## import, Blender +X) along the field, scaled by `sc` (z = length).
+## `mirror` -1 places the reflection under the floor, dimmed.
+func _place(src: MeshInstance3D, pos: Vector3, sc: Vector3, mirror: float, mat: Material) -> void:
+	if src == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = src.mesh
+	var t := src.transform
+	# Blender X (the length) comes in as glTF X; turn it to run along Z.
+	var b3 := Basis(Vector3.UP, PI / 2.0) * t.basis
+	var origin := Basis(Vector3.UP, PI / 2.0) * t.origin
+	b3 = Basis.from_scale(sc) * b3
+	origin = origin * sc
+	if mirror < 0.0:
+		b3 = Basis.from_scale(Vector3(1, -1, 1)) * b3
+		origin.y = -origin.y
+	mi.transform = Transform3D(b3, origin + pos)
+	if mat != null:
+		mi.material_override = mat
+	if mirror < 0.0:
+		var m: Material = mi.material_override if mi.material_override != null else (mi.mesh.surface_get_material(0) if mi.mesh.get_surface_count() > 0 else null)
+		if m != null:
+			m = m.duplicate()
+			if m is StandardMaterial3D:
+				(m as StandardMaterial3D).albedo_color *= Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
+			mi.material_override = m
+			if mat != null:
+				_twin_tints.append([m, mat])
+	add_child(mi)
 
 
 # --- Per frame ----------------------------------------------------------------
@@ -378,9 +451,26 @@ func begin_frame() -> void:
 func end_frame() -> void:
 	for i in range(_n_blocks, _blocks.size()):
 		_blocks[i].visible = false
+		_block_twins[i].visible = false
 	for i in range(_n_balls, _balls.size()):
 		_balls[i].visible = false
+		_ball_twins[i].visible = false
+		_glows[i].visible = false
 	_build_trails()
+
+
+## A pooled mesh with its own copy of `base`; `twin` = the mirrored
+## reflection under the floor (dimmer, drawn before the floor).
+func _pooled(mesh: Mesh, base: ShaderMaterial, twin: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m: ShaderMaterial = base.duplicate()
+	if twin:
+		m.render_priority = PRI_TWIN
+		m.set_shader_parameter("dim", REFLECT_DIM)
+	mi.material_override = m
+	add_child(mi)
+	return mi
 
 
 ## A ball's streak (oldest point first), drawn at the ball's height.
@@ -426,51 +516,62 @@ func _build_trails() -> void:
 ## A paddle, wall or block standing on the field over `rect` (field px).
 func add_block(rect: Rect2, color: Color, flash: float, height := PADDLE_H) -> void:
 	if _n_blocks == _blocks.size():
-		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3.ONE
-		mi.mesh = bm
-		mi.material_override = _block_mat_base.duplicate()
-		add_child(mi)
-		_blocks.append(mi)
-	var mi := _blocks[_n_blocks]
+		_blocks.append(_pooled(bm, _block_mat_base, false))
+		_block_twins.append(_pooled(bm, _block_mat_base, true))
+	var size := Vector3(rect.size.y * U, height * U, rect.size.x * U * DEPTH)
+	var at := to_3d(rect.get_center(), height / 2.0)
+	for k in 2:
+		var mi: MeshInstance3D = (_blocks if k == 0 else _block_twins)[_n_blocks]
+		mi.visible = true
+		mi.position = at if k == 0 else Vector3(at.x, -at.y, at.z)
+		mi.scale = size if k == 0 else Vector3(size.x, -size.y, size.z)
+		var m: ShaderMaterial = mi.material_override
+		m.set_shader_parameter("tint", color)
+		m.set_shader_parameter("flash", flash)
 	_n_blocks += 1
-	mi.visible = true
-	mi.position = to_3d(rect.get_center(), height / 2.0)
-	mi.scale = Vector3(rect.size.y * U, height * U, rect.size.x * U * DEPTH)
-	var m: ShaderMaterial = mi.material_override
-	m.set_shader_parameter("tint", color)
-	m.set_shader_parameter("flash", flash)
 
 
 ## A ball at field point `pos`, radius `r` px.
-func add_ball(pos: Vector2, r: float, squash: Vector2, alpha := 1.0, ghost := false) -> void:
+func add_ball(pos: Vector2, r: float, squash: Vector2, alpha := 1.0, ghost := false, glow := 8.0) -> void:
 	if _n_balls == _balls.size():
-		var mi := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 1.0
 		sm.height = 2.0
 		sm.radial_segments = 24
 		sm.rings = 12
-		mi.mesh = sm
-		mi.material_override = _ball_mat_base.duplicate()
-		add_child(mi)
-		_balls.append(mi)
-	var mi := _balls[_n_balls]
+		_balls.append(_pooled(sm, _ball_mat_base, false))
+		_ball_twins.append(_pooled(sm, _ball_mat_base, true))
+		var qm := QuadMesh.new()
+		qm.size = Vector2(1, 1)
+		_glows.append(_pooled(qm, _glow_mat_base, false))
+	var at := to_3d(pos, BALL_Y)
+	var size := Vector3(r * squash.y, r * minf(squash.x, squash.y), r * squash.x) * U
+	for k in 2:
+		var mi: MeshInstance3D = (_balls if k == 0 else _ball_twins)[_n_balls]
+		mi.visible = true
+		mi.position = at if k == 0 else Vector3(at.x, -at.y, at.z)
+		mi.scale = size
+		var m: ShaderMaterial = mi.material_override
+		m.set_shader_parameter("tint", Color(1.0, 0.95, 0.55, alpha))
+		m.set_shader_parameter("ghost", 1.0 if ghost else 0.0)
+	# A soft halo round the ball, bigger the faster it flies.
+	var g := _glows[_n_balls]
+	g.visible = not ghost
+	g.position = at
+	g.scale = Vector3.ONE * r * U * glow
+	(g.material_override as ShaderMaterial).set_shader_parameter("tint", Color(1.0, 0.85, 0.45, alpha))
 	_n_balls += 1
-	mi.visible = true
-	mi.position = to_3d(pos, BALL_Y)
-	mi.scale = Vector3(r * squash.y, r * minf(squash.x, squash.y), r * squash.x) * U
-	var m: ShaderMaterial = mi.material_override
-	m.set_shader_parameter("tint", Color(1.0, 0.95, 0.55, alpha))
-	m.set_shader_parameter("ghost", 1.0 if ghost else 0.0)
 
 
 ## The rails and the outer grid take the floor's tint.
 func set_tint(c: Color, rail_alpha: float) -> void:
-	for m in _rail_mats:
-		var e := 3.0 * rail_alpha / 0.55
-		m.albedo_color = Color(c.r * e, c.g * e, c.b * e)
+	for i in _rail_mats.size():
+		var e: float = _rail_tint_mats[i] * rail_alpha / 0.55
+		_rail_mats[i].albedo_color = Color(c.r * e, c.g * e, c.b * e)
+	for pair in _twin_tints:
+		pair[0].albedo_color = pair[1].albedo_color * Color(REFLECT_DIM, REFLECT_DIM, REFLECT_DIM)
 	_ground_mat.set_shader_parameter("line_color", c)
 
 
