@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D art pass 3 | Dec 17 | Hit sparks fly up in 3D, goal light walls, opponents' marks on their paddle ends |
 | 3D art pass 2 | Dec 17 | Closer, detailed skyline; Blender Architect walls and Fortress blocks; chrome lighting |
 | 3D art pass | Dec 17 | Blender sky and skyline, Blender rails and posts, paddle housings, ball glow, floor reflections, 3D title tag |
 | 3D 3.0.0-dev | Dec 17 | Paddle Punk 3D: the game played from the itch cover's camera angle (new repo) |
@@ -246,6 +247,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: third art pass (Dec 17, PR 4)
+
+- **Dave:** asked to merge PR 3 and keep going with the art pass, leaving the next pieces to Claude under the Blender rule.
+- **Claude:** picked hit effects, goal effects and opponent marks. Hit sparks now fly up off the floor and fall back in 3D, using the Blender spark sprite, with a faint glint left on the floor. A goal raises a scanlined light wall on that goal line in the scorer's colour. Opponents' paddles show their 2D marks on the end face you look at, so you can tell who you're playing from behind your paddle.
+- **On its own:** kept the light wall at your own goal much softer, since it sits right under the camera. The sparks' lift comes from their own speed rather than new random numbers, so the game's random sequence (and the daily run) is unchanged. Added effect shots to scripts/shot_3d.gd.
 
 ## Paddle Punk 3D: second art pass (Dec 17, PR 3)
 
