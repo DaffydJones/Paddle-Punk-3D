@@ -44,6 +44,8 @@ Tests: `scripts/loop_test.gd` (tree, gates, wheel slowdown, one loop, coins and 
 
 ## Information shown: design build vs. finished game
 
+**Dec 17 (Dave): the Design info option is gone.** The game always plays names-only, except the skill tree (every node keeps its short description) and the end-of-loop twist picker (each choice shows a short, precise description). The rest of this section is history.
+
 **The current build shows as much information as possible on purpose: exact numbers, twists, phases, unlock conditions and tuning values.** That makes playtesting and balancing fast. **The finished product will remove a lot of it.** Players should discover and learn through gameplay: what an opponent does, how upgrades combine, when a boss changes phase, what unlocks what.
 
 Working rules for the finished game (to refine during milestone 8 polish):

@@ -21,20 +21,20 @@ const COLD_START_SPEED := 1050.0   # Cold Start: the first serve of a match, at 
 const LOCKDOWN := 1.5              # Active cooldowns this much longer
 
 const ALL := {
-	"double_trouble": {name = "Double Trouble", desc = "Every serve launches two balls; the first one in scores"},
-	"overclock": {name = "Overclock", desc = "Balls start each point at 900 px/s instead of 630"},
-	"redline": {name = "Redline", desc = "The rally speed cap rises from 1,425 to 1,725"},
-	"deuce": {name = "Deuce", desc = "Matches must be won by 2 points"},
-	"long_game": {name = "Long Game", desc = "Matches are first to 4 (Overtime makes it 3)"},
-	"big_guns": {name = "Big Guns", desc = "Opponent paddles are 15% taller"},
-	"fast_hands": {name = "Fast Hands", desc = "Opponent paddles move 15% faster"},
-	"headwind": {name = "Headwind", desc = "Your returns are 10% slower"},
-	"cramped": {name = "Cramped", desc = "Your paddle is 10% shorter"},
-	"tax_man": {name = "Tax Man", desc = "Each point you concede takes 1 coin from this game's earnings"},
-	"bodyguard": {name = "Bodyguard", desc = "Every boss gets one extra upgrade"},
-	"wobble": {name = "Wobble", desc = "The ball's path wobbles gently up and down"},
-	"cold_start": {name = "Cold Start", desc = "The first serve of every match comes at you, fast"},
-	"lockdown": {name = "Lockdown", desc = "Your Active's cooldown is 50% longer"},
+	"double_trouble": {name = "Double Trouble", desc = "Two balls every serve; the first goal counts"},
+	"overclock": {name = "Overclock", desc = "Serves start faster: 900 instead of 630"},
+	"redline": {name = "Redline", desc = "Top ball speed 1,725 instead of 1,425"},
+	"deuce": {name = "Deuce", desc = "Win every match by 2 points"},
+	"long_game": {name = "Long Game", desc = "Matches go to 4 points"},
+	"big_guns": {name = "Big Guns", desc = "Opponent paddles 15% wider"},
+	"fast_hands": {name = "Fast Hands", desc = "Opponents move 15% faster"},
+	"headwind": {name = "Headwind", desc = "Your returns 10% slower"},
+	"cramped": {name = "Cramped", desc = "Your paddle 10% smaller"},
+	"tax_man": {name = "Tax Man", desc = "Lose 1 coin per point conceded"},
+	"bodyguard": {name = "Bodyguard", desc = "Bosses get 1 extra upgrade"},
+	"wobble": {name = "Wobble", desc = "The ball weaves side to side"},
+	"cold_start": {name = "Cold Start", desc = "Each match opens with a fast serve at you"},
+	"lockdown": {name = "Lockdown", desc = "Your Active recharges 50% slower"},
 }
 
 

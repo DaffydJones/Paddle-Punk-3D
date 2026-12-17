@@ -147,6 +147,7 @@ var glow_tex: GradientTexture2D    # soft round glow, white -> clear (tinted whe
 var vignette_tex: GradientTexture2D  # darkens the field's edges
 var floor_texs: Array[Texture2D] = []   # Blender-rendered arena floors, one per floor (tools/blender/match_art.py)
 var background: Node2D             # grid + vignette, drawn behind the labels (z -2)
+var _menu_up_3d := false           # a menu is over the arena (the score HUD steps aside)
 var arena: Arena3D                 # Paddle Punk 3D: the 3D view the field is shown in (arena_3d.gd)
 var cv: CanvasItem = self          # what the field is drawn on: the 3D view's floor canvas
 var attract := false               # a silent AI-vs-AI rally behind the title and pre-run screens
@@ -368,20 +369,13 @@ func _ready() -> void:
 	steam.sync(save.data, Upgrades.UNLOCKED_BY, _all_paddles_unlocked())
 	Settings.release = (not OS.is_debug_build() and not OS.has_feature("playtest")) \
 			or OS.get_cmdline_user_args().has("--release")
-	if Settings.release:
-		save.data.full_info = false        # finished game: learn by playing
-	elif not save.data.has("full_info"):
-		# First launch: start hidden, like the finished game. The public itch.io
-		# page replaced the friends-only A/B test (Dec 3); players can still
-		# switch to full design info in Settings or on the pre-run screen.
-		save.data.full_info = false
-		save.save_file()
+	save.data.erase("full_info")     # the design info option is gone (Dave, Dec 17)
 	settings = save.data.get("settings", {})
 	for k in DEFAULT_SETTINGS:
 		if not settings.has(k):
 			settings[k] = DEFAULT_SETTINGS[k]
 	settings.merge(ART, true)         # the fixed art and sound packs
-	settings.full_info = save.data.full_info
+	settings.erase("full_info")
 	save.data.settings = settings
 	_apply_settings()
 	_show_title()
@@ -525,7 +519,7 @@ func _process(delta: float) -> void:
 	arena.shake_amount = shake * shake         # 3D: the camera shakes, not the HUD
 	_stage_3d()
 	# 3D menus and screens: the score HUD steps aside (it stays for a match win).
-	var hud_on: bool = arena.stage == Arena3D.Stage.DRIFT or arena.stage == Arena3D.Stage.VICTORY
+	var hud_on: bool = not _menu_up_3d and (arena.stage == Arena3D.Stage.DRIFT or arena.stage == Arena3D.Stage.VICTORY)
 	player_score_label.visible = hud_on
 	ai_score_label.visible = hud_on
 	score_label.visible = hud_on and not attract   # as _update_labels has it
@@ -573,6 +567,7 @@ func _update_phantom(delta: float) -> void:
 func _stage_3d() -> void:
 	var st := Arena3D.Stage.DRIFT
 	var menu_up := false
+	var flat := false
 	for c in get_children():
 		if c is SkillTree:
 			st = Arena3D.Stage.TREE
@@ -582,6 +577,9 @@ func _stage_3d() -> void:
 			st = Arena3D.Stage.SETTINGS
 		elif c is Wheel:
 			st = Arena3D.Stage.WHEEL
+		elif c is TwistPicker or c is RunSetup or c is TitleMenu:
+			flat = true                # flat menus: the arena drifts behind them
+	_menu_up_3d = flat or st != Arena3D.Stage.DRIFT
 	if st != Arena3D.Stage.DRIFT:
 		menu_up = true
 	elif attract:
@@ -650,11 +648,7 @@ func _apply_settings() -> void:
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != want and not (DisplayServer.get_name() == "headless"):
 		DisplayServer.window_set_mode(want)
-	if Settings.release:
-		settings.full_info = false
-	Settings.full_info = settings.full_info
 	Settings.reduce_flashing = settings.reduce_flashing
-	save.data.full_info = settings.full_info
 
 
 func _show_title() -> void:
@@ -1205,10 +1199,6 @@ func _announce_combo(id: String) -> void:
 	var title := UIStyle.label("COMBO: %s" % c.name.to_upper(), 40, Color(1.0, 0.85, 0.3))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	if Settings.full_info:
-		var d := UIStyle.label(c.desc, 18, UIStyle.COLOR_TEXT)
-		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(d)
 	add_child(layer)
 	col.modulate.a = 0.0
 	var t := layer.create_tween()
@@ -2606,10 +2596,7 @@ func _collector_serve() -> void:
 			opponent[k] = Opponents.ALL[id][k]
 	blink_timer = opponent.get("blink_interval", 0.0)
 	pendulum_vel = 0.0
-	if not Settings.full_info:
-		return                     # hidden info: you work out what it borrowed
-	_add_banner("%s borrows: %s" % [opponent.name.to_upper(), ", ".join(picks.map(func(id):
-			return "%s (%s)" % [Opponents.ALL[id].name, Opponents.COLLECTOR_TWISTS[id].label]))])
+	# You work out what it borrowed by playing.
 
 
 ## The Champion learns Pulse Shot once you've scored enough.
@@ -2871,8 +2858,6 @@ func _score(side: int, b: Ball = null) -> void:
 		if opponent.has("phase2_text") and not phase2 and scores[0] == _win_target(0) - 1:
 			phase2 = true
 			phase_banner = "%s — PHASE 2" % opponent.name.to_upper()
-			if Settings.full_info:
-				phase_banner += "\n" + opponent.phase2_text   # hidden info: you find out in play
 			sfx.play("phase")
 			_start_phase2()
 		_champion_check()
@@ -3058,10 +3043,6 @@ func _show_run_setup() -> void:
 	setup.skill_tree_requested.connect(_open_skill_tree.bind(_show_run_setup))
 	setup.continue_run.connect(_continue_run)
 	setup.back.connect(_show_title)
-	setup.info_changed.connect(func(full: bool):
-		settings.full_info = full
-		_apply_settings()
-		save.save_file())
 	add_child(setup)
 	_update_labels()
 
@@ -3297,8 +3278,8 @@ func _continue_run() -> void:
 func _run_summary(_won: bool) -> String:
 	var lines := [
 		"Paddle Punk game summary · %s" % ProjectSettings.get_setting("application/config/version", "dev"),
-		"%s · heat %d · %s · info %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
-				paddle_def.name, "FULL" if Settings.full_info else "HIDDEN",
+		"%s · heat %d · %s%s" % [Time.get_datetime_string_from_system(false, true), heat,
+				paddle_def.name,
 				(" · GOD MODE" if god_mode else "") + (" · DAILY " + daily_date if daily else "")],
 		"Result: score %s · lost to %s on floor %d at heat %d, %d–%d" % [Scoring.format(run_score),
 				opponent.name, floor_number, heat, scores[0], scores[1]],
@@ -3635,8 +3616,6 @@ func _update_labels() -> void:
 			_final_floor(), _stop_title()]
 	if state != State.MAP:         # on the map the next opponent isn't chosen yet
 		match_label.text += "  ·  %s" % opponent.name.to_upper()
-		if Settings.full_info:
-			match_label.text += " (%s)" % opponent.tier.to_upper()   # AI tier: design info
 	if heat > 0:
 		match_label.text += "  ·  HEAT %d" % heat
 	if god_mode:
@@ -3666,8 +3645,7 @@ func _update_labels() -> void:
 		ai_names.append(Upgrades.ALL[id].name + (" x%d" % n if n > 1 else ""))
 	for id in ai_actives:
 		ai_names.append(Upgrades.ALL[id].name)
-	ai_upgrades_label.text = "" if ai_names.is_empty() or state == State.MAP or not Settings.full_info \
-			else "%s: %s" % [opponent.name.to_upper(), "  ·  ".join(ai_names)]
+	ai_upgrades_label.text = ""      # names only: what the opponent holds is found out in play
 
 	match state:
 		State.MAP:
@@ -3693,8 +3671,6 @@ func _update_labels() -> void:
 			elif scores == [0, 0]:
 				# Twist reminder before the first serve (DESIGN.md: shown before the match).
 				var hint := "VS %s" % opponent.name.to_upper()
-				if Settings.full_info:
-					hint += " — " + opponent.twist      # hidden info: just the name
 				if floor_number == 1 and step == 0 and matches_won == 0:
 					hint += "\nA/D, arrows, stick or mouse to move — first to %d" % _win_target(0)
 					hint += "\nEsc to pause · one life: lose a match and the game is over"

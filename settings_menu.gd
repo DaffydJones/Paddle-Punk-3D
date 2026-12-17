@@ -23,7 +23,7 @@ const CONTROLS := [
 var _settings: Dictionary
 var _back: Button
 
-## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing, full_info (bools)}.
+## `settings`: {master, sfx, music, shake (0..1), fullscreen, reduce_flashing (bools)}.
 func setup(settings: Dictionary) -> void:
 	_settings = settings
 
@@ -48,8 +48,6 @@ func _ready() -> void:
 	_slider_row(grid, "Screen shake", "shake")
 	_toggle_row(grid, "Fullscreen", "fullscreen", "On", "Off")
 	_toggle_row(grid, "Reduce flashing", "reduce_flashing", "On (softer flashes)", "Off")
-	if not Settings.release:       # release builds always hide design info
-		_toggle_row(grid, "Design info", "full_info", "FULL (exact numbers)", "HIDDEN (learn by playing)")
 
 	var controls := UI.label("CONTROLS", 18, COLOR_HEAD)
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

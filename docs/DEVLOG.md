@@ -14,7 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
-| 3D menus and end screens | Dec 17 | Local versus removed; skill tree, Compendium, Settings, match won and daily run won each get their own camera shot |
+| 3D menus and end screens | Dec 17 | Local versus and the Design info option removed; twist descriptions; skill tree, Compendium, Settings, match won and daily run won each get their own camera shot |
 | 3D goal laser | Dec 17 | A thin laser on each goal line zaps the ball on a goal (replaces the gate and the light wall) |
 | 3D opponents and menus | Dec 17 | All 32 opponents checked in 3D (Eclipse goes dark, Squeeze and Shield Wall stand up); the wheel turns on a drum over the arena; game-over crane shot |
 | 3D art pass 4 | Dec 17 | Blender goal gate over the far end, lit in the opponent's colour; sky tinted per floor |
@@ -257,6 +257,9 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** listed what was left for the 3D game, including that local 2-player versus still used the 2D controls and camera.
 - **Dave:** "2 will be removed. Maybe do an online mode for 2 players later". Approved staging the other menus and the match-won and run-won screens.
 - **Claude:** removed local versus (title button, setup screen, controls, its achievement). Each screen now has its own camera shot: the skill tree looks up at the sky over the skyline, the Compendium dollies along the rail, Settings sits close and low by your paddle, a match win swings the camera down beside your paddle, and a won daily run circles high over the arena. Menus dim the arena less so it shows through.
+- **Dave (same PR):** "remove the design info options entirely, keep the description in the skill tree like any incrementals, and give small short precise description for the twists choices at the end of a loop. In both versions."
+- **Claude:** removed the Design info switch from Settings and the pre-run screen, and everything it unlocked (opponent twists and AI tiers on the HUD, boss phase-2 text, combo text, the Collector's banner, wheel card notes). The skill tree keeps its descriptions; each loop twist now shows a one-line description, e.g. "Two balls every serve; the first goal counts".
+- **On its own:** the score display also steps aside behind the flat menus (title, pre-run screen, twist picker).
 - **On its own:** fixed the won daily run's results saying "GAME OVER" and "Beaten by" (now "RUN COMPLETE!" and "Beat … on floor N"). Updated the move controls text to A/D and the arrows. The screen behind Settings now steps aside while Settings is open.
 
 ## Paddle Punk 3D: the goal laser (Dec 17, PR 7)
