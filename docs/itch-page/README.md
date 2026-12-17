@@ -1,6 +1,6 @@
 # itch.io page media
 
-Captured from the 2.x game at 1152×648 on Dec 14, 2026, with `scripts/shot_itch.gd`
+Captured from the 2.0.12 game (Blender art) at 1152×648 on Dec 16, 2026, with `scripts/shot_itch.gd`
 (a bot steers the player paddle). The page text, settings and step-by-step
 instructions are in the "Paddle Punk itch page kit" doc in the Claude project
 (https://claude.ai/artifact/6kJX9VtJDPFpGCpasYHkjv).
