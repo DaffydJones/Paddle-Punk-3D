@@ -14,6 +14,7 @@ Paddle Punk went from a 3-floor roguelike paddle game to a one-life incremental 
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 3D goal laser | Dec 17 | A thin laser on each goal line zaps the ball on a goal (replaces the gate and the light wall) |
 | 3D opponents and menus | Dec 17 | All 32 opponents checked in 3D (Eclipse goes dark, Squeeze and Shield Wall stand up); the wheel turns on a drum over the arena; game-over crane shot |
 | 3D art pass 4 | Dec 17 | Blender goal gate over the far end, lit in the opponent's colour; sky tinted per floor |
 | 3D art pass 3 | Dec 17 | Hit sparks fly up in 3D, goal light walls, opponents' marks on their paddle ends |
@@ -249,6 +250,12 @@ These two came from Dave's own sessions at home, outside this project's threads.
 - **Claude:** scripted `tools/blender/match_art.py` to render a different floor for each floor (metal tiles, hex armour plates, circuit board), chrome rails for the walls, all 32 opponent paddles with their marks in chrome, amber and white trim (bosses keep their crown), armoured blocks for The Architect's walls and The Fortress, and new hit, goal and spark effects. All made from primitives and procedural shaders, no outside or AI-made art.
 - **Claude:** kept Dave's earlier call that your paddle and the ball stay code-drawn, since that reads best at play size, but added a Blender paddle and ball as an Art lab option ("Your paddle & ball"), off by default.
 - **On its own:** fixed the notes from the first test: tubes are now their own colour all over instead of white-hot, and the gold trim is a darker amber, not yellow. Rendered the lit parts as grey layers that the game tints, so one render works for magenta, Elite orange and every floor colour. Added Art lab switches for Opponents and Effects (Blender by default, Classic keeps the old look), a screenshot script (`scripts/shot_match_art.gd`), and kept the art at about 3 MB for the web build.
+
+## Paddle Punk 3D: the goal laser (Dec 17, PR 7)
+
+- **Dave:** merged PR 6 but didn't like the goal: "a small lazer on the floor that zaps the ball would be more clean less clunky and feel on brand".
+- **Claude:** removed the far goal gate and the goal light walls. A thin laser now lies on each goal line in the defender's colour, fed by small Blender emitters at both ends. On a goal it fires a jagged bolt where the ball crossed and two pulses run out along the line, in the scorer's colour.
+- **On its own:** read "the goal" as both the gate and the light wall, since both were the goal effects. Kept the zap softer at your own end, under the camera.
 
 ## Paddle Punk 3D: opponents and menus in 3D (Dec 17, PR 6)
 

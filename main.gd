@@ -3912,6 +3912,7 @@ func _on_goal(side: int, b: Ball) -> void:
 	goal_flash[edge] = FLASH_TIME * 2.0
 	var x := 0.0 if edge == 0 else FIELD.x
 	var burst_y := clampf(b.pos.y, 0.0, FIELD.y) if b != null else FIELD.y / 2.0
+	arena.goal_zap(edge, burst_y, _paddle_color(side))   # 3D: the goal laser zaps the ball
 	_spawn_sparks(Vector2(x, burst_y), Vector2(1 if edge == 0 else -1, 0), _paddle_color(side), 48)
 	rings.append({pos = Vector2(x, burst_y), life = 0.45, max_life = 0.45, radius = 170.0, color = _paddle_color(side)})
 	screen_flash = SCREEN_FLASH_TIME
@@ -4013,7 +4014,7 @@ func _draw_scene() -> void:
 				a *= 0.35
 			var gx := 0.0 if edge == 0 else FIELD.x - 6.0
 			var scorer_color := _paddle_color(1 - edge)
-			arena.goal_curtain(edge, a, scorer_color)
+			arena.goal_laser(edge, a, scorer_color)
 			cv.draw_rect(Rect2(gx - 6.0, 0, 18.0, FIELD.y), Color(scorer_color, 0.25 * a))
 			cv.draw_rect(Rect2(gx, 0, 6.0, FIELD.y), Color(scorer_color, 0.9 * a))
 
@@ -4274,7 +4275,7 @@ func _draw_field() -> void:
 	if opponent.has("eclipse_light") and state != State.MAP:
 		alpha = 0.0 if opponent.get("eclipse_lines", false) else 0.12   # The Eclipse: dark walls
 	arena.set_tint(_floor_tint(), alpha)
-	arena.set_gate_color(_paddle_color(1))
+	arena.set_side_colors(_paddle_color(0), _paddle_color(1))
 	arena.darkness = 1.0 if opponent.has("eclipse_light") and state != State.MAP else 0.0
 	if alpha <= 0.0:
 		return

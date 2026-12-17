@@ -170,12 +170,14 @@ const PRI_FIELD := -1
 const PRI_ABOVE := 1
 const REFLECT_DIM := 0.55          # twins are this bright (the floor then dims them further)
 
-# Hit sparks fly up off the floor; a goal raises a light wall on its goal line.
+# Hit sparks fly up off the floor; a goal laser on each goal line zaps the ball.
 const SPARK_TEX := "res://assets/art/match/fx_spark.png"
 const SPARK_MAX := 256
 const SPARK_AGE := 0.35            # main's SPARK_LIFE, s
 const SPARK_FALL := 1400.0         # px/s²
-const CURTAIN_H := 1.1             # m
+const LASER_W := 0.05             # m, the goal laser's glow width on the floor
+const ZAP_TIME := 0.4              # s, the zap bolt's life
+const ZAP_H := 0.8                 # m
 const SPARK_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
@@ -195,17 +197,54 @@ void fragment() {
 	ALBEDO = col.rgb * t.rgb * t.a * col.a * 2.0;
 }
 """
-const CURTAIN_SHADER := """
+const LASER_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
-uniform vec4 tint : source_color = vec4(1.0);
-uniform float strength = 0.0;
+uniform vec4 color : source_color = vec4(1.0);
+uniform vec4 zap_color : source_color = vec4(1.0);
+uniform float idle = 1.0;
+uniform float flash = 0.0;
+uniform float hit_u = 0.5;
+uniform float hit_age = 0.0;
 uniform float time = 0.0;
 void fragment() {
-	float rise = pow(UV.y, 1.6);                       // bright at the floor, gone at the top
-	float scan = 0.7 + 0.3 * sin(UV.y * 70.0 - time * 14.0);
-	float ends = smoothstep(0.0, 0.04, UV.x) * smoothstep(1.0, 0.96, UV.x);
-	ALBEDO = tint.rgb * strength * rise * scan * ends * 1.4;
+	float d = abs(UV.y - 0.5) * 2.0;
+	float core = exp(-d * d * 30.0);
+	float halo = exp(-d * d * 4.0) * 0.3;
+	float ends = smoothstep(0.0, 0.01, UV.x) * smoothstep(1.0, 0.99, UV.x);
+	float shimmer = 0.8 + 0.2 * sin(UV.x * 120.0 - time * 10.0);
+	// The zap: a hot spot where the ball crossed, and two pulses running out
+	// along the line from it.
+	float off = abs(UV.x - hit_u);
+	float wave = exp(-pow((off - hit_age * 1.4) * 22.0, 2.0));
+	float spot = exp(-off * 16.0);
+	vec3 c = color.rgb * idle * shimmer * (core + halo);
+	c += zap_color.rgb * flash * ((wave + spot * 2.0) * (core * 2.5 + halo) + core * 0.5);
+	ALBEDO = c * ends;
+}
+"""
+const ZAP_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 zap_color : source_color = vec4(1.0);
+uniform float strength = 0.0;
+uniform float seed = 0.0;
+float h(float n) { return fract(sin(n * 91.345 + seed * 17.13) * 43758.5453) - 0.5; }
+void vertex() {
+	// Turn to face the camera round the vertical axis.
+	vec3 up = MODEL_MATRIX[1].xyz;
+	vec3 right = normalize(cross(up, INV_VIEW_MATRIX[2].xyz)) * length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(right, 0.0), vec4(up, 0.0),
+			vec4(normalize(cross(right, up)), 0.0), MODEL_MATRIX[3]);
+}
+void fragment() {
+	// A jagged bolt from the floor up (UV.y = 1 at the floor).
+	float k = (1.0 - UV.y) * 7.0;
+	float jag = mix(h(floor(k)), h(floor(k) + 1.0), fract(k)) * 0.5 * (1.0 - UV.y * 0.6);
+	float x = UV.x - 0.5 - jag;
+	float core = exp(-x * x * 800.0) + exp(-x * x * 70.0) * 0.4;
+	float rise = smoothstep(0.0, 0.35, UV.y);
+	ALBEDO = zap_color.rgb * core * rise * strength * 3.0;
 }
 """
 
@@ -219,7 +258,7 @@ void sky() {
 }
 """
 const SKY_TINT := 0.22             # how far the sky leans toward the floor's colour
-const GATE_GLOW := 2.2             # the far gate's lit strips (x3 on a goal)
+const LASER_IDLE := 1.1           # the goal lasers' resting glow
 
 const SKY_ENERGY := 0.55          # the panorama is lit for Blender's Standard view; Filmic + glow brighten it
 const SKY_YAW := PI                # turns the panorama so its city (Blender +X) faces down the field
@@ -287,7 +326,6 @@ var _rail_mats: Array[StandardMaterial3D] = []
 var _ground_mat: ShaderMaterial
 var _sparks: MultiMeshInstance3D
 var _sky_mat: ShaderMaterial
-var _gate_mat: StandardMaterial3D
 var _lights: Array[DirectionalLight3D] = []
 var _line_color := Color(0.2, 0.95, 1.0)
 var stage := Stage.DRIFT           # set by main / the wheel
@@ -299,10 +337,12 @@ var darkness := 0.0                # set by main: 1 = The Eclipse has the lights
 var _dark := 0.0                   # eased toward darkness
 var _barriers: Array[MeshInstance3D] = []
 var _n_barriers := 0
-var _gate_color := Color(1.0, 0.25, 0.75)
+var _side_colors := [Color(0.2, 0.95, 1.0), Color(1.0, 0.25, 0.75)]   # you, the opponent
+var _lens_mats: Array[StandardMaterial3D] = []   # emitter lenses, per goal line
 var _n_sparks := 0
-var _curtains: Array[ShaderMaterial] = []   # goal edge 0 (player's) and 1
-var _curtain_a := [0.0, 0.0]
+var _lasers: Array[ShaderMaterial] = []   # goal edge 0 (yours) and 1
+var _laser_a := [0.0, 0.0]         # this frame's goal flash per edge
+var _zaps: Array = []              # per edge: {mi, mat, age}
 
 
 func _ready() -> void:
@@ -328,7 +368,7 @@ func _ready() -> void:
 	_build_rails()
 	_load_armour()
 	_build_sparks()
-	_build_curtains()
+	_build_lasers()
 
 	_block_mat_base = ShaderMaterial.new()
 	_block_mat_base.shader = _shader(BLOCK_SHADER)
@@ -496,13 +536,16 @@ func _build_rails() -> void:
 				_place(piece.call("Post"), Vector3(x, 0.0, z), Vector3.ONE, mirror, null)
 				_place(piece.call("PostCap"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 2.0))
 				_place(piece.call("PostRing"), Vector3(x, 0.0, z), Vector3.ONE, mirror, _emissive(cap, 1.5))
-	# The gate over the far goal line, lit in the opponent's colour (its
-	# reflection follows through _twin_tints).
-	var gz := -(FIELD.x / 2.0 * U * DEPTH + 0.25)
-	_gate_mat = _emissive(_gate_color, GATE_GLOW)
-	for mirror in [1.0, -1.0]:
-		_place(piece.call("Gate"), Vector3(0.0, 0.0, gz), Vector3.ONE, mirror, null)
-		_place(piece.call("GateGlow"), Vector3(0.0, 0.0, gz), Vector3.ONE, mirror, _gate_mat)
+	# Goal laser emitters at both ends of each goal line, facing along it.
+	for e in 2:
+		var lens := _emissive(_side_colors[e], 2.0)
+		_lens_mats.append(lens)
+		var z: float = to_3d(Vector2(0.0 if e == 0 else FIELD.x, 0.0)).z
+		for sx in [-1.0, 1.0]:
+			var x: float = sx * (FIELD.y / 2.0 + 1.0) * U
+			for mirror in [1.0, -1.0]:
+				_place(piece.call("LaserEmitter"), Vector3(x, 0.0, z), Vector3(-sx, 1, 1), mirror, null)
+				_place(piece.call("LaserLens"), Vector3(x, 0.0, z), Vector3(-sx, 1, 1), mirror, lens)
 	set_root.free()
 
 
@@ -588,7 +631,7 @@ func begin_frame() -> void:
 	_n_balls = 0
 	_n_sparks = 0
 	_n_barriers = 0
-	_curtain_a = [0.0, 0.0]
+	_laser_a = [0.0, 0.0]
 	_trails.clear()
 
 
@@ -615,11 +658,14 @@ func end_frame() -> void:
 	_sky_mat.set_shader_parameter("energy", SKY_ENERGY * (1.0 - 0.6 * _dark))
 	_lights[0].light_energy = 0.9 * lit
 	_lights[1].light_energy = 0.35 * lit
-	var flare: float = GATE_GLOW * (1.0 + 2.0 * _curtain_a[1]) * (1.0 - 0.8 * _dark)
-	_gate_mat.albedo_color = Color(_gate_color.r * flare, _gate_color.g * flare, _gate_color.b * flare)
 	for e in 2:
-		_curtains[e].set_shader_parameter("strength", _curtain_a[e])
-		_curtains[e].set_shader_parameter("time", _time)
+		var c: Color = _side_colors[e]
+		_lasers[e].set_shader_parameter("color", c)
+		_lasers[e].set_shader_parameter("idle", LASER_IDLE * (1.0 - 0.7 * _dark))
+		_lasers[e].set_shader_parameter("flash", _laser_a[e])
+		_lasers[e].set_shader_parameter("time", _time)
+		var lit_lens: float = 2.0 * (1.0 + 2.0 * _laser_a[e]) * (1.0 - 0.6 * _dark)
+		_lens_mats[e].albedo_color = Color(c.r * lit_lens, c.g * lit_lens, c.b * lit_lens)
 
 
 ## A pooled mesh with its own copy of `base`; `twin` = the mirrored
@@ -816,9 +862,9 @@ func set_tint(c: Color, rail_alpha: float) -> void:
 	_sky_mat.set_shader_parameter("tint", Vector3.ONE.lerp(t, SKY_TINT))
 
 
-## The far gate's glow: the opponent's colour.
-func set_gate_color(c: Color) -> void:
-	_gate_color = c
+## The goal lasers rest in their defender's colour: yours, the opponent's.
+func set_side_colors(you: Color, them: Color) -> void:
+	_side_colors = [you, them]
 
 
 func _build_sparks() -> void:
@@ -843,28 +889,65 @@ func _build_sparks() -> void:
 	add_child(_sparks)
 
 
-## A light wall standing on each goal line, lit by goal_curtain.
-func _build_curtains() -> void:
+## A thin laser lying along each goal line, and its zap bolt.
+func _build_lasers() -> void:
 	for e in 2:
-		var quad := QuadMesh.new()
-		quad.size = Vector2(FIELD.y * U + 0.1, CURTAIN_H)
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(FIELD.y * U, LASER_W)
 		var mat := ShaderMaterial.new()
-		mat.shader = _shader(CURTAIN_SHADER)
-		mat.render_priority = PRI_ABOVE + 1
-		quad.material = mat
+		mat.shader = _shader(LASER_SHADER)
+		mat.render_priority = PRI_ABOVE
+		plane.material = mat
 		var mi := MeshInstance3D.new()
-		mi.mesh = quad
+		mi.mesh = plane
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = to_3d(Vector2(0.0 if e == 0 else FIELD.x, FIELD.y / 2.0), CURTAIN_H / U / 2.0)
+		mi.position = to_3d(Vector2(1.5 if e == 0 else FIELD.x - 1.5, FIELD.y / 2.0), 0.4)
 		add_child(mi)
-		_curtains.append(mat)
+		_lasers.append(mat)
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.3, ZAP_H)
+		var zm := ShaderMaterial.new()
+		zm.shader = _shader(ZAP_SHADER)
+		zm.render_priority = PRI_ABOVE + 1
+		quad.material = zm
+		var z := MeshInstance3D.new()
+		z.mesh = quad
+		z.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		z.visible = false
+		add_child(z)
+		_zaps.append({mi = z, mat = zm, age = ZAP_TIME})
 
 
-## Light the goal line of `edge` (0 = the player's end) at strength `a` this frame.
-func goal_curtain(edge: int, a: float, color: Color) -> void:
-	# The player's own goal line is right under the camera: keep it softer.
-	_curtain_a[edge] = maxf(_curtain_a[edge], a * (0.3 if edge == 0 else 1.0))
-	_curtains[edge].set_shader_parameter("tint", color)
+## The goal flash on `edge`'s laser this frame (0 = your end), `a` 0..1.
+func goal_laser(edge: int, a: float, color: Color) -> void:
+	# Your own goal line is right under the camera: keep it softer.
+	_laser_a[edge] = maxf(_laser_a[edge], a * (0.5 if edge == 0 else 1.0))
+	_lasers[edge].set_shader_parameter("zap_color", color)
+
+
+## A goal: the laser on `edge` zaps the ball where it crossed (`y`, field px).
+func goal_zap(edge: int, y: float, color: Color) -> void:
+	var z: Dictionary = _zaps[edge]
+	z.age = 0.0
+	z.mi.position = to_3d(Vector2(0.0 if edge == 0 else FIELD.x, y), ZAP_H / U / 2.0)
+	z.mi.visible = true
+	z.mat.set_shader_parameter("zap_color", color)
+	_lasers[edge].set_shader_parameter("hit_u", clampf(y / FIELD.y, 0.0, 1.0))
+	_lasers[edge].set_shader_parameter("hit_age", 0.0)
+
+
+func _update_zaps(delta: float) -> void:
+	for e in _zaps.size():
+		var z: Dictionary = _zaps[e]
+		if z.age >= ZAP_TIME:
+			continue
+		z.age += delta
+		_lasers[e].set_shader_parameter("hit_age", z.age)
+		var k: float = clampf(1.0 - z.age / ZAP_TIME, 0.0, 1.0)
+		z.mat.set_shader_parameter("strength", k * k * (0.5 if e == 0 else 1.0))
+		z.mat.set_shader_parameter("seed", floorf(_time * 30.0))
+		if z.age >= ZAP_TIME:
+			z.mi.visible = false
 
 
 ## One hit spark this frame: it flies along `vel` on the field and arcs up and
@@ -981,6 +1064,7 @@ func _stage_pose() -> Transform3D:
 func _process(delta: float) -> void:
 	_time += delta
 	_dark = move_toward(_dark, darkness, delta / 0.6)
+	_update_zaps(delta)
 	if stage != _last_stage:
 		_last_stage = stage
 		_stage_clock = 0.0
