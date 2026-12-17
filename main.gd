@@ -4141,7 +4141,7 @@ func _draw_scene() -> void:
 		# Ball, squashed briefly on impact.
 		var squash_k: float = b.squash_timer / SQUASH_TIME
 		var ball_scale: Vector2 = Vector2.ONE.lerp(b.squash_scale, squash_k)
-		arena.add_ball(b.pos, r, ball_scale, 1.0, b.ghost_timer > 0.0)
+		arena.add_ball(b.pos, r, ball_scale, 1.0, b.ghost_timer > 0.0, 7.0 + 5.0 * _speed_frac(b))
 		cv.draw_set_transform(b.pos, 0.0, ball_scale)
 		if stasis_timer > 0.0:
 			cv.draw_arc(Vector2.ZERO, r + 7.0, 0.0, TAU, 20, Color(COLOR_GHOST, 0.6), 2.0)   # Stasis
