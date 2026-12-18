@@ -332,6 +332,7 @@ func _make_card(def: Dictionary) -> Control:
 	if cabinet:
 		content.add_child(MapIcon.make("star", color))
 		content.add_child(UI.neon_label("Arcade Cabinet", 17, color))
+		content.add_child(_note("Bonus: a 20 s rally for score, then spin again"))
 	else:
 		content.add_child(MapIcon.paddle(def))
 		content.add_child(UI.neon_label(def.name, 17, color))

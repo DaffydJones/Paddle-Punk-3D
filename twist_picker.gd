@@ -40,7 +40,7 @@ func _ready() -> void:
 		var card := UI.card_button(Vector2(260, 180), Twists.COLOR)
 		var content: VBoxContainer = card.get_meta("content")
 		content.add_child(UI.label(Twists.ALL[id].name, 26, Twists.COLOR))
-		content.add_child(UI.label(Twists.ALL[id].desc, 17, UI.COLOR_TEXT, true))
+		content.add_child(UI.label(Twists.describe(id), 16, UI.COLOR_TEXT, true))
 		card.pressed.connect(_pick.bind(id))
 		row.add_child(card)
 		_buttons.append(card)
